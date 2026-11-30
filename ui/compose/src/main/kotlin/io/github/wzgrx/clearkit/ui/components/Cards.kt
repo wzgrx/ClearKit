@@ -74,7 +74,7 @@ fun CardSegment(top: Boolean, bottom: Boolean, content: @Composable ColumnScope.
 @Composable
 fun CardRow(divider: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val flow = LocalCardFlow.current
-    val top = remember { !flow.open }
+    val top = remember(flow) { !flow.open }
     flow.open = divider
     CardSegment(top, !divider) {
         content()
@@ -86,7 +86,7 @@ fun CardRow(divider: Boolean, content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun CloseCard() {
     val flow = LocalCardFlow.current
-    val wasOpen = remember { flow.open }
+    val wasOpen = remember(flow) { flow.open }
     flow.open = false
     if (wasOpen) CardSegment(top = false, bottom = true) { Spacer(Modifier.height(6.dp)) }
 }
@@ -95,7 +95,7 @@ fun CloseCard() {
 @Composable
 fun InCard(last: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val flow = LocalCardFlow.current
-    val top = remember { !flow.open }
+    val top = remember(flow) { !flow.open }
     flow.open = !last
     CardSegment(top, last) { Column(Modifier.fillMaxWidth().padding(horizontal = CardPadding, vertical = 10.dp), content = content) }
 }

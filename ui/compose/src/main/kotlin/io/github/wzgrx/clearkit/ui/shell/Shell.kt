@@ -23,12 +23,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +60,8 @@ import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.Glass
 import io.github.wzgrx.clearkit.ui.motion.LocalGlassBackdrop
 import io.github.wzgrx.clearkit.ui.theme.Clear
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 
 /** 页签页底部要让出的高度（悬浮底栏 + 系统导航条）；二级页是 0。 */
@@ -63,6 +69,55 @@ val LocalTabBarInset = staticCompositionLocalOf { 0.dp }
 
 /** 仅悬浮底栏读取这项预算；调用方可在列表滚动期间暂停背景取景。 */
 val LocalTabBackdropEnabled = staticCompositionLocalOf<() -> Boolean> { { true } }
+
+/**
+ * 页签列表滚动预算控制器：由 [ClearShell] 内置提供，[PageFrame] 与 [LazyPageFrame] 在根页签滑动期间自动暂停
+ * 悬浮底栏的全屏 `layerBackdrop` 模糊取景，停稳 120ms 后平滑恢复，避免 120Hz 快速滚动每帧重绘整屏模糊。
+ */
+@Stable
+class ScrollBackdropBudget {
+    private val activeKeys = HashSet<String>()
+    var activeCount by mutableIntStateOf(0)
+        private set
+    var backdropAllowed by mutableStateOf(true)
+        private set
+
+    fun setScrolling(key: String, scrolling: Boolean) {
+        val changed = if (scrolling) activeKeys.add(key) else activeKeys.remove(key)
+        if (!changed) return
+        activeCount = activeKeys.size
+        if (activeCount > 0) backdropAllowed = false
+    }
+
+    fun restoreIfIdle() {
+        if (activeCount == 0) backdropAllowed = true
+    }
+}
+
+val LocalScrollBackdropBudget = compositionLocalOf<ScrollBackdropBudget?> { null }
+
+/** 将任意滚动容器的 `isScrollInProgress` 接入 [LocalScrollBackdropBudget]（仅根页签需要调用）。 */
+@Composable
+internal fun BindTabScrollBackdropBudget(key: String, isScrollInProgress: () -> Boolean) {
+    val budget = LocalScrollBackdropBudget.current ?: return
+    LaunchedEffect(budget, key) {
+        snapshotFlow(isScrollInProgress)
+            .distinctUntilChanged()
+            .collect { active ->
+                budget.setScrolling(key, active)
+                if (!active) {
+                    delay(120L)
+                    budget.restoreIfIdle()
+                }
+            }
+    }
+    DisposableEffect(budget, key) {
+        onDispose {
+            budget.setScrolling(key, false)
+            budget.restoreIfIdle()
+        }
+    }
+}
 
 /** 回到页签的次数，见 [rememberTabReturns]。 */
 private val LocalTabReturns = staticCompositionLocalOf<State<Int>> { mutableIntStateOf(0) }
@@ -96,6 +151,7 @@ fun ClearShell(
     val stack = remember { mutableStateListOf<String>().apply { if (single) add(entry) } }
     val saved = rememberSaveableStateHolder()
     val nav = remember { Navigator(stack, if (single) onExit else null, saved::removeState) }
+    val scrollBudget = remember { ScrollBackdropBudget() }
     var current by rememberSaveable { mutableIntStateOf(tabOf(entry) ?: 0) }
     // 返回：栈里有页时由页面栈处理（预测式返回跟手）；页面有离开确认时先问；单页入口在栈底时退出；页签页不在第一个时回第一个
     val guarded = nav.guard != null
@@ -109,7 +165,7 @@ fun ClearShell(
     val returns = remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { snapshotFlow { stack.isEmpty() }.drop(1).collect { if (it) returns.intValue++ } }
     DropWindowBackground()
-    CompositionLocalProvider(LocalNavigator provides nav) {
+    CompositionLocalProvider(LocalNavigator provides nav, LocalScrollBackdropBudget provides scrollBudget) {
         // 不再铺整屏底色：页面栈的每一页自己画不透明底色，把整屏盖满（多铺一层，GPU 每帧多填一整屏）
         Box(Modifier.fillMaxSize()) {
             PageStack(
@@ -118,10 +174,11 @@ fun ClearShell(
                 gestureEnabled = !guarded && stack.size > root,
                 onBack = { nav.back() },
                 originOf = nav::originOf,
+                onDropOrigin = nav::pruneOrigin,
                 reduceMotion = reduceMotion,
                 base = if (single) null else { shown ->
                     CompositionLocalProvider(LocalTabReturns provides returns) {
-                        TabBase(tabs, current, shown, TabBarSize.space + navBar, navBar, onSelect = { current = it }) { t ->
+                        TabBase(tabs, current, shown, TabBarSize.space + navBar, navBar, scrollBudget, onSelect = { current = it }) { t ->
                             saved.SaveableStateProvider("tab:${t.key}") { tab(t) }
                         }
                     }
@@ -152,8 +209,7 @@ fun DropWindowBackground() {
 /**
  * 页签那一层（页面栈的最底层）：当前页签和它上面浮着的液态玻璃底栏，压上二级页时一起左移、压暗。
  * 访问过的页签都留在组合里，不是当前的不摆放（不画、不接触摸）；切页签只是换一个摆放，不重新组合。
- * 玻璃底栏要取页签内容做背景：这一层画出来时才取。被二级页盖住停着时（透明度 0）不取——系统虽不画这一层的内容，
- * 模糊用的图层还会照样更新（K90 追踪：子页滑动时一半的帧在画它）；开始返回、这一层要露出来时再取。
+ * 玻璃底栏要取页签内容做背景：这一层画出来、且未处于高速滑动节流时才取。被二级页盖住停着时（透明度 0）不取。
  */
 @Composable
 private fun TabBase(
@@ -162,22 +218,23 @@ private fun TabBase(
     shown: State<Boolean>,
     inset: Dp,
     navBar: Dp,
+    scrollBudget: ScrollBackdropBudget,
     onSelect: (Int) -> Unit,
     tab: @Composable (ShellTab) -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
-    val capture = Clear.glass && Glass.supported && shown.value && LocalTabBackdropEnabled.current()
+    val capture = Clear.glass && Glass.supported && shown.value && LocalTabBackdropEnabled.current() && scrollBudget.backdropAllowed
     val visited = remember { mutableStateListOf(current) }
     if (current !in visited) visited += current
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (capture) Modifier.layerBackdrop(backdrop) else Modifier)) {
             visited.forEach { i ->
                 key(i) {
-                    val shown by rememberUpdatedState(i == current)
+                    val isCurrent by rememberUpdatedState(i == current)
                     Box(
                         Modifier.fillMaxSize().layout { measurable, constraints ->
                             val p = measurable.measure(constraints)
-                            layout(p.width, p.height) { if (shown) p.place(0, 0) }
+                            layout(p.width, p.height) { if (isCurrent) p.place(0, 0) }
                         },
                     ) {
                         CompositionLocalProvider(LocalTabBarInset provides inset) { tab(tabs[i.coerceIn(0, tabs.lastIndex)]) }
@@ -222,6 +279,7 @@ fun PageHeader(title: String, subtitle: String, onBack: (() -> Unit)? = null, st
 /**
  * 一页的骨架：页头、可滚动的内容、可选的底部按钮。页签页（[back] 为 false）没有返回键，底部让出悬浮底栏。
  * 内容里的行按顺序拼成卡片（见 [CardFlow]）；[flowKey] 变了重新开始拼。[top] 放在页头下、滚动区外（例如“示意图 / 列表”切换）。
+ * 长列表 / 多区块页面优先使用虚拟化的 [LazyPageFrame]。
  * 不用 [ClearShell] 的模块（自己有导航）传 [onBack]、[bottomInset]（列表底部要让出的高度），[statusBar] 为 false 时页头不再让状态栏。
  */
 @Composable
@@ -241,6 +299,10 @@ fun PageFrame(
 ) {
     val backAction: (() -> Unit)? = if (!back) null else onBack ?: LocalNavigator.current.let { nav -> { nav.back() } }
     val tabInset: Dp = bottomInset ?: if (back) 0.dp else LocalTabBarInset.current
+    val scrollState = rememberScrollState()
+    if (!back) {
+        BindTabScrollBackdropBudget(key = "page:$title") { scrollState.isScrollInProgress }
+    }
     // 在页面栈里时底色已经由页面栈画了，不再叠一层整屏底色
     Column(Modifier.fillMaxSize().then(if (LocalPageGroundDrawn.current) Modifier else Modifier.background(Clear.colors.ground))) {
         PageHeader(title, subtitle, onBack = backAction, statusBar = statusBar, actions = actions)
@@ -249,7 +311,7 @@ fun PageFrame(
             LocalCardFlow provides remember(flowKey) { CardFlow() },
             LocalHideSectionLabels provides hideSectionLabels,
         ) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 4.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState).padding(top = 4.dp)) {
                 content()
                 CloseCard()
                 Spacer(Modifier.height(16.dp + tabInset))

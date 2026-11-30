@@ -18,7 +18,7 @@
 2. 替换占位：包名 io.github.clearkit.starter、模块英文名 ClearStarter / clearstarter、仓库 OWNER/ClearStarter、
    宿主包名 com.example.host、启动页、中文名【模块】【宿主】；
 3. 把源码目录 io/github/clearkit/starter 挪到新包名对应的目录；
-4. 检查替换干净了（还剩占位就报错），打印下一步。
+4. 恢复脚本与 gradlew 可执行权限，并检查替换干净（若残留占位则自动清理半成品目录后报错）。
 
 生成后：cd 到 --out，`git init`、`git config core.hooksPath .githooks`（启用提交前护栏），按新项目的 AGENTS.md 和 docs/TASKS.md 开始。
 """
@@ -26,6 +26,7 @@ import argparse
 import os
 import re
 import shutil
+import stat
 import sys
 from pathlib import Path
 
@@ -66,6 +67,21 @@ def copy_tree(dst: Path) -> None:
     def ignore(_dir, names):
         return [n for n in names if n in SKIP_DIRS or n in SKIP_FILES]
     shutil.copytree(STARTER, dst, ignore=ignore)
+
+
+def ensure_executables(root: Path) -> None:
+    """确保 gradlew、scripts/*、.githooks/* 具备可执行权限。"""
+    candidates = [root / "gradlew"]
+    scripts_dir = root / "scripts"
+    if scripts_dir.is_dir():
+        candidates += [p for p in scripts_dir.iterdir() if p.is_file() and p.suffix in {".sh", ".py"}]
+    hooks_dir = root / ".githooks"
+    if hooks_dir.is_dir():
+        candidates += [p for p in hooks_dir.iterdir() if p.is_file()]
+    for p in candidates:
+        if p.is_file():
+            mode = p.stat().st_mode
+            p.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
 def replacements(a):
@@ -161,21 +177,30 @@ def main() -> None:
     out = Path(os.path.expanduser(a.out)).resolve()
     if out.exists():
         fail(f"{out} 已经存在；换个目录，或者确认没用后自己删掉")
-    copy_tree(out)
-    changed = rewrite_text(out, replacements(a))
-    moved = move_packages(out, a.package)
-    left = leftovers(out, bool(a.launch_activity))
+    try:
+        copy_tree(out)
+        changed = rewrite_text(out, replacements(a))
+        moved = move_packages(out, a.package)
+        ensure_executables(out)
+        left = leftovers(out, bool(a.launch_activity))
+        if left:
+            shutil.rmtree(out, ignore_errors=True)
+            print("错误：还有没替换的占位（已自动清理半成品目录）：", file=sys.stderr)
+            for h in left[:40]:
+                print("  " + h, file=sys.stderr)
+            sys.exit(1)
+    except Exception:
+        shutil.rmtree(out, ignore_errors=True)
+        raise
     print(f"已生成 {out}：替换了 {changed} 个文件，挪了 {moved} 个源码目录")
-    if left:
-        print("错误：还有没替换的占位：", file=sys.stderr)
-        for h in left[:40]:
-            print("  " + h, file=sys.stderr)
-        sys.exit(1)
     dexadapt = out.parent / "dexadapt"
+    clearkit = out.parent / "clear-kit"
     print()
     print("下一步：")
     if not dexadapt.is_dir():
         print(f"  0. 没找到 {dexadapt}：DexAdapt 要和项目并排放（见 ClearKit docs/10-environment.md「DexAdapt」）")
+    if not clearkit.is_dir():
+        print(f"  0b. 如需引用共用 UI 库，请将 ClearKit 并排放在 {clearkit}（见 ClearKit ui/README.md）")
     print(f"  1. cd {out} && git init && git config core.hooksPath .githooks && git add -A && git commit -m '从 ClearKit 模板生成'")
     print("  2. scripts/verify.sh --fast   # 应该全部通过")
     if not a.launch_activity:

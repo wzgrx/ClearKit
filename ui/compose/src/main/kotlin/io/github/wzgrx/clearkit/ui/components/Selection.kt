@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
@@ -38,6 +39,7 @@ import io.github.wzgrx.clearkit.ui.theme.Radius
 /** 分段控件（同级切换，例如“示意图 / 列表”“任务 / 媒体库”）：14 圆角的槽，选中段是白底浮起。 */
 @Composable
 fun Segmented(items: List<String>, selected: Int, modifier: Modifier = Modifier, height: Dp = 32.dp, onSelect: (Int) -> Unit) {
+    if (items.isEmpty()) return
     val c = Clear.colors
     Row(
         modifier.padding(horizontal = PageGutter).fillMaxWidth().clip(RoundedCornerShape(Radius.field)).background(c.seg).padding(4.dp),
@@ -51,7 +53,7 @@ fun Segmented(items: List<String>, selected: Int, modifier: Modifier = Modifier,
                     .semantics { this.selected = on }.clickable(role = Role.Tab, onClick = { onSelect(i) }),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, style = Clear.type.body, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) c.text else c.textSecondary, maxLines = 1)
+                Text(label, style = Clear.type.body, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) c.text else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -116,6 +118,6 @@ fun SearchBar(hint: String, onClick: () -> Unit) {
     ) {
         Icon(ClearIcons.Search, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text(hint, style = Clear.type.body, color = c.textTertiary, maxLines = 1)
+        Text(hint, style = Clear.type.body, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

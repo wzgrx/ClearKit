@@ -90,24 +90,55 @@ data class ClearAccent(val light: AccentSet, val dark: AccentSet) {
             AccentSet(Color(0xFFFF6F98), Color(0xFF3A0A1C), Color(0xFF3A1E2A), Color(0xFFFF8DAE), Color(0xFF45192A), Color(0xFFFFF0F4), Color(0xFFE9B3C5)),
         )
 
-        /** 用户自选的强调色：浅色直接用，深色调亮；浅底、深字、状态卡都由它和底色混出来。 */
+        /** 万象净界：暖铜橙。 */
+        val Copper = from(Color(0xFFA95728))
+
+        /** 用户自选的强调色：浅色直接用，深色调亮；浅底、深字、状态卡都由它和底色混出来，并自动确保文字对比度 ≥ 4.5:1（WCAG AA）。 */
         fun from(seed: Color): ClearAccent {
-            val lightOn = if (seed.luminance() > 0.5f) Color(0xFF1B1D21) else Color.White
-            val light = AccentSet(
-                accent = seed, onAccent = lightOn,
-                accentSoft = mix(Color.White, seed, 0.12f), accentInk = mix(seed, Color.Black, 0.25f),
-                hero = seed, onHero = lightOn, onHeroSecondary = lightOn.copy(alpha = 0.8f),
-            )
-            val darkAccent = mix(seed, Color.White, 0.45f)
+            val opaque = seed.copy(alpha = 1f)
+            val lightSurface = Color.White
+            val darkSurface = Color(0xFF1A1B1E)
             val darkGround = Color(0xFF0F1012)
+            val lightOn = bestOnColor(opaque)
+            val lightInk = ensureContrast(mix(opaque, Color.Black, 0.25f), lightSurface, target = Color(0xFF111317))
+            val light = AccentSet(
+                accent = opaque, onAccent = lightOn,
+                accentSoft = mix(Color.White, opaque, 0.12f), accentInk = lightInk,
+                hero = opaque, onHero = lightOn, onHeroSecondary = lightOn.copy(alpha = 0.84f),
+            )
+            val darkAccent = mix(opaque, Color.White, 0.45f)
+            val darkOn = bestOnColor(darkAccent)
+            val darkInk = ensureContrast(mix(darkAccent, Color.White, 0.30f), darkSurface, target = Color.White)
             val dark = AccentSet(
-                accent = darkAccent, onAccent = if (darkAccent.luminance() > 0.5f) Color(0xFF1B1D21) else Color.White,
-                accentSoft = mix(darkGround, seed, 0.24f), accentInk = mix(darkAccent, Color.White, 0.3f),
-                hero = mix(darkGround, seed, 0.35f), onHero = Color(0xFFEDEEF0), onHeroSecondary = Color(0xFFB5BBC2),
+                accent = darkAccent, onAccent = darkOn,
+                accentSoft = mix(darkGround, opaque, 0.24f), accentInk = darkInk,
+                hero = mix(darkGround, opaque, 0.35f), onHero = Color(0xFFEDEEF0), onHeroSecondary = Color(0xFFB5BBC2),
             )
             return ClearAccent(light, dark)
         }
     }
+}
+
+/** 计算两个不透明颜色的 WCAG 2.1 对比度（1.0 .. 21.0）。 */
+fun contrastRatio(a: Color, b: Color): Double {
+    val la = a.luminance().toDouble() + 0.05
+    val lb = b.luminance().toDouble() + 0.05
+    return if (la >= lb) la / lb else lb / la
+}
+
+private fun bestOnColor(background: Color): Color {
+    val darkText = Color(0xFF1B1D21)
+    return if (contrastRatio(Color.White, background) >= contrastRatio(darkText, background)) Color.White else darkText
+}
+
+private fun ensureContrast(initial: Color, background: Color, target: Color, minRatio: Double = 4.5): Color {
+    var cur = initial
+    if (contrastRatio(cur, background) >= minRatio) return cur
+    for (step in 1..16) {
+        cur = mix(initial, target, step / 16f)
+        if (contrastRatio(cur, background) >= minRatio) return cur
+    }
+    return cur
 }
 
 internal fun mix(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f)

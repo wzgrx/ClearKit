@@ -35,7 +35,7 @@ fun Notice(text: String, tone: Tone = Tone.INFO, action: String? = null, title: 
     // 分组标题下面紧跟的提示放进那张卡片里；其它地方是独立的一块
     val flow = LocalCardFlow.current
     val nested = LocalInCard.current
-    val inCard = remember { flow.open || nested }
+    val inCard = remember(flow, nested) { flow.open || nested }
     if (nested) {
         NoticeBody(text, tone, action, title, onAction, Modifier.padding(vertical = 6.dp))
         return

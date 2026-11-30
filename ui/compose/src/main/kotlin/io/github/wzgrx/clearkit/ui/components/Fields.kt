@@ -10,6 +10,7 @@ import io.github.wzgrx.clearkit.ui.theme.Radius
 /**
  * 输入框（规范 v1）：白底、14 圆角、浅描边，聚焦时强调色描边。参数和 Material 的 OutlinedTextField 一样（常用的那些）。
  */
+@Suppress("DEPRECATION")
 @Composable
 fun ClearTextField(
     value: String,
@@ -36,7 +37,7 @@ fun ClearTextField(
     // 在开着的卡片里（分组标题下面）时，放进卡片的一段里；调用方给的左右留白正好是卡片内边距
     val flow = LocalCardFlow.current
     val nested = LocalInCard.current
-    val inCard = remember { flow.open && !nested }
+    val inCard = remember(flow, nested) { flow.open && !nested }
     if (inCard) {
         CardSegment(top = false, bottom = false) {
             ClearTextFieldBody(value, onValueChange, modifier, enabled, readOnly, label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions, singleLine, maxLines, minLines, textStyle)
@@ -46,6 +47,7 @@ fun ClearTextField(
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
 private fun ClearTextFieldBody(
     value: String,

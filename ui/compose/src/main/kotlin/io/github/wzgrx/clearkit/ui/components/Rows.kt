@@ -234,7 +234,7 @@ fun CategoryRow(
             HueTile(icon, hue, 40.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = Clear.type.itemStrong, color = c.text, maxLines = 1)
+                Text(title, style = Clear.type.itemStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))

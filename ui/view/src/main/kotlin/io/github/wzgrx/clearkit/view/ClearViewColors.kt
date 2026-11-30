@@ -1,8 +1,11 @@
 package io.github.wzgrx.clearkit.view
 
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
 /**
  * 宿主端界面的颜色（规范 v1，和 App 端 clearkit-ui 的 ClearColors 同一套值），ARGB 整数。
- * 中性色两个模块一样，强调色按模块（[ViewAccent.Teal] 哔哩净界、[ViewAccent.Rose] 红薯净界）。
+ * 中性色所有模块共用，强调色按模块预设（[ViewAccent.Teal] / [ViewAccent.Rose] / [ViewAccent.Copper]）或用 [ViewAccent.from] 从任意种子色推导。
  */
 data class ClearViewColors(
     val accent: Int,
@@ -39,9 +42,95 @@ data class ClearViewColors(
 /** 一个模块的强调色（浅色、深色各一组：强调、强调上的字、浅底、浅底上的字）。 */
 class ViewAccent(val light: IntArray, val dark: IntArray) {
     companion object {
-        val Teal = ViewAccent(intArrayOf(0xFF0B6E69.toInt(), 0xFFFFFFFF.toInt(), 0xFFDCF1EE.toInt(), 0xFF08524E.toInt()), intArrayOf(0xFF4FD1C5.toInt(), 0xFF00302C.toInt(), 0xFF1C3B39.toInt(), 0xFF7FE3DA.toInt()))
-        val Rose = ViewAccent(intArrayOf(0xFFD6336C.toInt(), 0xFFFFFFFF.toInt(), 0xFFFDECF2.toInt(), 0xFFB8245A.toInt()), intArrayOf(0xFFFF6F98.toInt(), 0xFF3A0A1C.toInt(), 0xFF3A1E2A.toInt(), 0xFFFF8DAE.toInt()))
+        val Teal = ViewAccent(
+            intArrayOf(0xFF0B6E69.toInt(), 0xFFFFFFFF.toInt(), 0xFFDCF1EE.toInt(), 0xFF08524E.toInt()),
+            intArrayOf(0xFF4FD1C5.toInt(), 0xFF00302C.toInt(), 0xFF1C3B39.toInt(), 0xFF7FE3DA.toInt()),
+        )
+        val Rose = ViewAccent(
+            intArrayOf(0xFFD6336C.toInt(), 0xFFFFFFFF.toInt(), 0xFFFDECF2.toInt(), 0xFFB8245A.toInt()),
+            intArrayOf(0xFFFF6F98.toInt(), 0xFF3A0A1C.toInt(), 0xFF3A1E2A.toInt(), 0xFFFF8DAE.toInt()),
+        )
+        val Copper = from(0xFFA95728.toInt())
+
+        /**
+         * 从任意 ARGB 种子色推导浅色 / 深色强调组（与 Compose 端 `ClearAccent.from` 同构，
+         * 自动保障 `accentInk` 在卡片底上的对比度 ≥ 4.5:1，且不依赖 Android Framework 以便纯 JVM 单测）。
+         */
+        fun from(seedArgb: Int): ViewAccent {
+            val opaque = seedArgb or 0xFF000000.toInt()
+            val white = 0xFFFFFFFF.toInt()
+            val black = 0xFF000000.toInt()
+            val darkGround = 0xFF0F1012.toInt()
+            val darkSurface = 0xFF1A1B1E.toInt()
+            val lightOn = bestViewOnColor(opaque)
+            val lightSoft = mixArgb(white, opaque, 0.12f)
+            val lightInk = ensureViewContrast(mixArgb(opaque, black, 0.25f), white, target = 0xFF111317.toInt())
+            val darkAccent = mixArgb(opaque, white, 0.45f)
+            val darkOn = bestViewOnColor(darkAccent)
+            val darkSoft = mixArgb(darkGround, opaque, 0.24f)
+            val darkInk = ensureViewContrast(mixArgb(darkAccent, white, 0.30f), darkSurface, target = white)
+            return ViewAccent(
+                light = intArrayOf(opaque, lightOn, lightSoft, lightInk),
+                dark = intArrayOf(darkAccent, darkOn, darkSoft, darkInk),
+            )
+        }
     }
+}
+
+/** 强调色 `RRGGBB` / `AARRGGBB`（可带 `#`）→ 不透明 ARGB 整数；空或格式非法返回 null。 */
+fun parseViewAccent(text: String): Int? {
+    val hex = text.trim().removePrefix("#")
+    if (hex.length != 6 && hex.length != 8) return null
+    val value = hex.toLongOrNull(16) ?: return null
+    return ((if (hex.length == 6) 0xFF000000L or value else value) or 0xFF000000L).toInt()
+}
+
+/** 计算两个不透明 ARGB 颜色的 WCAG 2.1 对比度（1.0 .. 21.0）。 */
+fun viewContrastRatio(a: Int, b: Int): Double {
+    val la = relativeLuminance(a) + 0.05
+    val lb = relativeLuminance(b) + 0.05
+    return if (la >= lb) la / lb else lb / la
+}
+
+private fun relativeLuminance(argb: Int): Double {
+    fun linear(channel: Int): Double {
+        val c = channel / 255.0
+        return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+    val r = linear((argb ushr 16) and 0xFF)
+    val g = linear((argb ushr 8) and 0xFF)
+    val b = linear(argb and 0xFF)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+private fun mixArgb(a: Int, b: Int, t: Float): Int {
+    val clamped = t.coerceIn(0f, 1f)
+    val ar = (a ushr 16) and 0xFF
+    val ag = (a ushr 8) and 0xFF
+    val ab = a and 0xFF
+    val br = (b ushr 16) and 0xFF
+    val bg = (b ushr 8) and 0xFF
+    val bb = b and 0xFF
+    val r = (ar + (br - ar) * clamped).roundToInt().coerceIn(0, 255)
+    val g = (ag + (bg - ag) * clamped).roundToInt().coerceIn(0, 255)
+    val bl = (ab + (bb - ab) * clamped).roundToInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
+}
+
+private fun bestViewOnColor(background: Int): Int {
+    val white = 0xFFFFFFFF.toInt()
+    val darkText = 0xFF1B1D21.toInt()
+    return if (viewContrastRatio(white, background) >= viewContrastRatio(darkText, background)) white else darkText
+}
+
+private fun ensureViewContrast(initial: Int, background: Int, target: Int, minRatio: Double = 4.5): Int {
+    var cur = initial
+    if (viewContrastRatio(cur, background) >= minRatio) return cur
+    for (step in 1..16) {
+        cur = mixArgb(initial, target, step / 16f)
+        if (viewContrastRatio(cur, background) >= minRatio) return cur
+    }
+    return cur
 }
 
 fun clearViewColors(accent: ViewAccent, dark: Boolean): ClearViewColors {
@@ -76,6 +165,16 @@ object ViewRadius {
     const val CARD = 20f
     const val HERO = 24f
     const val SHEET = 28f
+}
+
+/** 间距（dp，规范 v1，与 Compose 端 `Space` 对齐）。 */
+object ViewSpace {
+    const val TIGHT = 4f
+    const val CHIP = 8f
+    const val CARD = 12f
+    const val GUTTER = 16f
+    const val SECTION = 20f
+    const val SHEET_BOTTOM = 24f
 }
 
 /** 字号（sp，规范 v1）。 */

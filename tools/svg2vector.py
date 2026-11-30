@@ -5,22 +5,29 @@ SVG → Android VectorDrawable（主题图标 ic_launcher_monochrome.xml、快�
     python3 tools/svg2vector.py 线稿.svg -o ic_launcher_monochrome.xml               # 自适应图标：108dp 画布，内容缩进中间 60%
     python3 tools/svg2vector.py 线稿.svg -o ic_tile.xml --size 24 --fit 0.9          # 24dp 小图标
 
-支持：<path>（d、fill、stroke、stroke-width、stroke-linecap、stroke-linejoin、fill-rule）、<rect>、<circle>、<ellipse>、<line>、
-<polygon>、<polyline>，以及 <g> 上的 translate / scale 变换。颜色一律输出成黑色（主题图标和磁贴由系统上色）；
-fill="none" 的只保留描边。不支持：渐变、滤镜、蒙版、文字、旋转变换（先在绘图软件里“转为路径”）。
+支持：<path>（d、fill、stroke、stroke-width、stroke-linecap、stroke-linejoin、fill-rule，含 SVGO 紧凑弧线标志位）、
+<rect>（含 SVG 规范半径限幅）、<circle>、<ellipse>、<line>、<polygon>、<polyline>，以及 <g> 上的 translate / scale 变换。
+颜色一律输出成黑色（主题图标和磁贴由系统上色）；fill="none" 的只保留描边。
+不支持：渐变、滤镜、蒙版、文字、旋转变换（先在绘图软件里“转为路径”）。
 """
 import argparse
+from pathlib import Path
 import re
 import sys
 import xml.etree.ElementTree as ET
 
 SVG_NS = '{http://www.w3.org/2000/svg}'
+NUM_RE = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
+CMD_RE = re.compile(r'[MmLlHhVvCcSsQqTtAaZz]')
+FLAG_RE = re.compile(r'[01]')
+SEP_RE = re.compile(r'[\s,]+')
+ARGC = {'M': 2, 'L': 2, 'H': 1, 'V': 1, 'C': 6, 'S': 4, 'Q': 4, 'T': 2, 'A': 7, 'Z': 0}
 
 
 def num(v, default=0.0):
     if v is None:
         return default
-    m = re.match(r'\s*(-?[\d.]+(?:e-?\d+)?)', str(v))
+    m = re.match(r'\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)', str(v))
     return float(m.group(1)) if m else default
 
 
@@ -35,58 +42,99 @@ def parse_transform(t):
     tx = ty = 0.0
     for kind, args in re.findall(r'(translate|scale|rotate|matrix|skew\w*)\s*\(([^)]*)\)', t or ''):
         vals = [float(x) for x in re.split(r'[\s,]+', args.strip()) if x]
-        if kind == 'translate':
+        if kind == 'translate' and vals:
             tx += vals[0] * sx
-            ty += (vals[1] if len(vals) > 1 else 0) * sy
-        elif kind == 'scale':
+            ty += (vals[1] if len(vals) > 1 else 0.0) * sy
+        elif kind == 'scale' and vals:
             sx *= vals[0]
             sy *= vals[1] if len(vals) > 1 else vals[0]
-        else:
+        elif kind not in ('translate', 'scale'):
             sys.exit(f'不支持 {kind} 变换：先在绘图软件里把形状转成路径、去掉变换')
     return sx, sy, tx, ty
 
 
-TOKEN = re.compile(r'[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
-ARGC = {'M': 2, 'L': 2, 'H': 1, 'V': 1, 'C': 6, 'S': 4, 'Q': 4, 'T': 2, 'A': 7, 'Z': 0}
+def _skip_sep(s, pos):
+    m = SEP_RE.match(s, pos)
+    return m.end() if m else pos
+
+
+def _read_number(s, pos):
+    pos = _skip_sep(s, pos)
+    m = NUM_RE.match(s, pos)
+    if not m:
+        return None, pos
+    return float(m.group(0)), m.end()
+
+
+def _read_flag(s, pos):
+    pos = _skip_sep(s, pos)
+    m = FLAG_RE.match(s, pos)
+    if not m:
+        return None, pos
+    return int(m.group(0)), m.end()
 
 
 def transform_path(d, sx, sy, tx, ty):
-    """把路径里的坐标按 (sx, sy, tx, ty) 变换（相对命令只缩放不平移）。"""
+    """把路径里的坐标按 (sx, sy, tx, ty) 变换（相对命令只缩放不平移；支持 SVG 紧凑弧线标志位与镜像翻转）。"""
     out = []
-    toks = TOKEN.findall(d)
-    i = 0
+    pos = 0
+    length = len(d)
     cmd = None
-    while i < len(toks):
-        t = toks[i]
-        if re.match(r'[A-Za-z]', t):
-            cmd = t
-            out.append(t)
-            i += 1
+    flip_sweep = (sx * sy) < 0
+
+    while True:
+        pos = _skip_sep(d, pos)
+        if pos >= length:
+            break
+        cm = CMD_RE.match(d, pos)
+        if cm:
+            cmd = cm.group(0)
+            out.append(cmd)
+            pos = cm.end()
             if cmd in 'Zz':
                 continue
         if cmd is None:
             sys.exit('路径数据格式不对：' + d[:40])
-        n = ARGC[cmd.upper()]
-        args = [float(x) for x in toks[i:i + n]]
-        if len(args) < n:
-            break
-        i += n
-        rel = cmd.islower()
+
         up = cmd.upper()
-        if up in 'MLT':
-            x, y = args
-            out += [fmt(x * sx + (0 if rel else tx)), fmt(y * sy + (0 if rel else ty))]
-        elif up == 'H':
-            out.append(fmt(args[0] * sx + (0 if rel else tx)))
-        elif up == 'V':
-            out.append(fmt(args[0] * sy + (0 if rel else ty)))
-        elif up in 'CSQ':
-            for k in range(0, n, 2):
-                out += [fmt(args[k] * sx + (0 if rel else tx)), fmt(args[k + 1] * sy + (0 if rel else ty))]
-        elif up == 'A':
-            rx, ry, rot, large, sweep, x, y = args
-            out += [fmt(rx * abs(sx)), fmt(ry * abs(sy)), fmt(rot), str(int(large)), str(int(sweep)),
-                    fmt(x * sx + (0 if rel else tx)), fmt(y * sy + (0 if rel else ty))]
+        rel = cmd.islower()
+        if up == 'A':
+            rx, pos = _read_number(d, pos)
+            ry, pos = _read_number(d, pos)
+            rot, pos = _read_number(d, pos)
+            large, pos = _read_flag(d, pos)
+            sweep, pos = _read_flag(d, pos)
+            x, pos = _read_number(d, pos)
+            y, pos = _read_number(d, pos)
+            if None in (rx, ry, rot, large, sweep, x, y):
+                break
+            final_sweep = (1 - sweep) if flip_sweep else sweep
+            out += [
+                fmt(rx * abs(sx)), fmt(ry * abs(sy)), fmt(rot),
+                str(large), str(final_sweep),
+                fmt(x * sx + (0 if rel else tx)), fmt(y * sy + (0 if rel else ty)),
+            ]
+        else:
+            n = ARGC[up]
+            args = []
+            for _ in range(n):
+                val, pos = _read_number(d, pos)
+                if val is None:
+                    break
+                args.append(val)
+            if len(args) < n:
+                break
+            if up in 'MLT':
+                x, y = args
+                out += [fmt(x * sx + (0 if rel else tx)), fmt(y * sy + (0 if rel else ty))]
+            elif up == 'H':
+                out.append(fmt(args[0] * sx + (0 if rel else tx)))
+            elif up == 'V':
+                out.append(fmt(args[0] * sy + (0 if rel else ty)))
+            elif up in 'CSQ':
+                for k in range(0, n, 2):
+                    out += [fmt(args[k] * sx + (0 if rel else tx)), fmt(args[k + 1] * sy + (0 if rel else ty))]
+
         # 同一命令后面跟着的重复参数：M 之后隐含 L
         if up == 'M':
             cmd = 'l' if rel else 'L'
@@ -100,21 +148,31 @@ def shape_to_d(el):
         return g('d')
     if tag == 'rect':
         x, y, w, h = num(g('x')), num(g('y')), num(g('width')), num(g('height'))
-        rx = num(g('rx'), num(g('ry')))
-        ry = num(g('ry'), rx)
-        if rx <= 0:
+        if w <= 0 or h <= 0:
+            return None
+        rx = min(max(0.0, num(g('rx'), num(g('ry')))), w / 2.0)
+        ry = min(max(0.0, num(g('ry'), rx)), h / 2.0)
+        if rx <= 0 or ry <= 0:
             return f'M{x},{y} H{x + w} V{y + h} H{x} Z'
-        return (f'M{x + rx},{y} H{x + w - rx} A{rx},{ry} 0 0 1 {x + w},{y + ry} V{y + h - ry} A{rx},{ry} 0 0 1 {x + w - rx},{y + h} '
-                f'H{x + rx} A{rx},{ry} 0 0 1 {x},{y + h - ry} V{y + ry} A{rx},{ry} 0 0 1 {x + rx},{y} Z')
+        return (
+            f'M{x + rx},{y} H{x + w - rx} A{rx},{ry} 0 0 1 {x + w},{y + ry} '
+            f'V{y + h - ry} A{rx},{ry} 0 0 1 {x + w - rx},{y + h} '
+            f'H{x + rx} A{rx},{ry} 0 0 1 {x},{y + h - ry} '
+            f'V{y + ry} A{rx},{ry} 0 0 1 {x + rx},{y} Z'
+        )
     if tag in ('circle', 'ellipse'):
         cx, cy = num(g('cx')), num(g('cy'))
         rx = num(g('r')) if tag == 'circle' else num(g('rx'))
         ry = num(g('r')) if tag == 'circle' else num(g('ry'))
+        if rx <= 0 or ry <= 0:
+            return None
         return f'M{cx - rx},{cy} A{rx},{ry} 0 1 0 {cx + rx},{cy} A{rx},{ry} 0 1 0 {cx - rx},{cy} Z'
     if tag == 'line':
         return f'M{num(g("x1"))},{num(g("y1"))} L{num(g("x2"))},{num(g("y2"))}'
     if tag in ('polygon', 'polyline'):
-        pts = re.split(r'[\s,]+', (g('points') or '').strip())
+        pts = [p for p in re.split(r'[\s,]+', (g('points') or '').strip()) if p]
+        if len(pts) < 2:
+            return None
         pairs = [f'{pts[k]},{pts[k + 1]}' for k in range(0, len(pts) - 1, 2)]
         return 'M' + ' L'.join(pairs) + (' Z' if tag == 'polygon' else '')
     return None
@@ -150,7 +208,9 @@ def convert(svg_path, size, fit, viewport=None):
     if vb:
         vx, vy, vw, vh = [float(x) for x in re.split(r'[\s,]+', vb.strip())]
     else:
-        vx, vy, vw, vh = 0, 0, num(root.get('width'), 24), num(root.get('height'), 24)
+        vx, vy, vw, vh = 0.0, 0.0, num(root.get('width'), 24.0), num(root.get('height'), 24.0)
+    if vw <= 0 or vh <= 0:
+        sys.exit('SVG 画布宽高必须大于 0')
     box = viewport or size
     s = box * fit / max(vw, vh)
     ox = (box - vw * s) / 2 - vx * s
@@ -176,7 +236,8 @@ def convert(svg_path, size, fit, viewport=None):
                 attrs.append('android:fillType="evenOdd"')
         if stroke and stroke != 'none':
             attrs.append('android:strokeColor="#FF000000"')
-            attrs.append(f'android:strokeWidth="{fmt(num(st.get("stroke-width"), 1) * abs(xf[0]))}"')
+            scale_avg = (abs(xf[0]) + abs(xf[1])) / 2.0
+            attrs.append(f'android:strokeWidth="{fmt(num(st.get("stroke-width"), 1) * scale_avg)}"')
             cap = st.get('stroke-linecap')
             if cap in ('round', 'square', 'butt'):
                 attrs.append(f'android:strokeLineCap="{cap}"')
@@ -200,9 +261,10 @@ def main():
     a = ap.parse_args()
     fit = a.fit if a.fit is not None else (0.6 if a.size == 108 else 0.9)
     xml = convert(a.svg, a.size, fit)
-    with open(a.out, 'w', encoding='utf-8') as f:
-        f.write(xml)
-    print('已写入', a.out)
+    out_path = Path(a.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(xml, encoding='utf-8')
+    print('已写入', out_path)
 
 
 if __name__ == '__main__':

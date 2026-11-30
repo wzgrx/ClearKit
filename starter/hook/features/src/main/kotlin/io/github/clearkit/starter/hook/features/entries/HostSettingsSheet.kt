@@ -11,7 +11,7 @@ import io.github.clearkit.starter.model.settings.Setting
 
 /**
  * 打开【宿主】里的设置窗（[SettingsSheet]）：不用跳到 App 就能改设置。
- * 模板里从“模块已加载”提示上的“设置”按钮打开；想在宿主自己的设置页里加入口，参考 BiliClear 的 HostSettingsEntryFeature。
+ * 模板里从“模块已加载”提示上的“设置”按钮打开；想在宿主自己的设置页里加入口，可在宿主设置页生命周期里挂载入口项。
  */
 object HostSettingsSheet {
     fun open(activity: Activity, scene: String? = null) {

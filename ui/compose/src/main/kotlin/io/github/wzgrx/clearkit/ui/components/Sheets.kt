@@ -41,6 +41,7 @@ import io.github.wzgrx.clearkit.ui.theme.Radius
 
 /** 底部弹层的外壳（规范 v1 “弹层”）：28 圆角，标题、副标题，下面可滚动的内容放在白卡里。 */
 @OptIn(ExperimentalMaterial3Api::class)
+@Suppress("DEPRECATION")
 @Composable
 fun ClearSheet(title: String, subtitle: String? = null, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val c = Clear.colors

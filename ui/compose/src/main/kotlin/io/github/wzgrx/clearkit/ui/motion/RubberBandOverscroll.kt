@@ -26,13 +26,13 @@ import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * 橡皮筋回弹（替换系统的拉伸效果）：
- * - 拖到头继续拉，内容跟着走但越拉越费劲（iOS 的阻尼曲线 `(1 - 1 / (x·c / d + 1))·d`，d 是可视区的长度）；
+ * 120Hz 橡皮筋回弹（替换系统的拉伸效果）：
+ * - 拖到头继续拉，内容跟着走但越拉越费劲（iOS 阻尼曲线 `(1 - 1 / (x·c / d + 1))·d`，d 是可视区的长度）；
  *   往回拖时先收回拉出去的部分，再正常滚动。
- * - 松手时有拉出去的部分，按手指速度用弹簧弹回；惯性滑到边界时，按剩下的速度冲出一小段再弹回来。
- * - 只移动绘制层（`placeWithLayer` 里读位移），不触发重新测量、布局。
- *
- * 上下、左右都生效（各自一个方向），系统关了动画时不用它（见 [RubberBandOverscrollFactory]）。
+ * - 严格遵守 Jetpack Compose `OverscrollEffect.applyToFling` 契约：`performFling(velocity)` 返回的是
+ *   **列表已消费的速度**，撞边剩余冲击速度 = `velocity - consumed`，避免中段惯性滑动后误触反向回弹。
+ * - 内置 0.5px 亚像素舍入死区（防止 `ScrollState` 整像素取整残余误触发越界或吞掉惯性）、边界反向拨回即时透传、
+ *   1.15× 主轴跨轴隔离，以及静止态（`x == 0 && y == 0`）零 `placeWithLayer` 离屏层开销。
  */
 class RubberBandOverscroll : OverscrollEffect {
     private var x by mutableFloatStateOf(0f)
@@ -47,7 +47,8 @@ class RubberBandOverscroll : OverscrollEffect {
 
     override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
         if (source != NestedScrollSource.UserInput) return performScroll(delta)
-        // 1. 往回拖：先收回已经拉出去的部分
+
+        // 1. 往回拖：先收回已经拉出去的部分，余量交给真实滚动容器
         var dx = delta.x
         var dy = delta.y
         var takenX = 0f
@@ -55,32 +56,88 @@ class RubberBandOverscroll : OverscrollEffect {
         if (x != 0f && dx != 0f && sign(dx) != sign(x)) {
             val raw = Rubber.raw(x, width)
             val next = raw + dx
-            if (sign(next) == sign(raw)) { x = Rubber.shown(next, width); takenX = dx; dx = 0f } else { x = 0f; takenX = -raw; dx = next }
+            if (sign(next) == sign(raw)) {
+                x = clampPull(Rubber.shown(next, width), width)
+                takenX = dx
+                dx = 0f
+            } else {
+                x = 0f
+                takenX = -raw
+                dx = next
+            }
         }
         if (y != 0f && dy != 0f && sign(dy) != sign(y)) {
             val raw = Rubber.raw(y, height)
             val next = raw + dy
-            if (sign(next) == sign(raw)) { y = Rubber.shown(next, height); takenY = dy; dy = 0f } else { y = 0f; takenY = -raw; dy = next }
+            if (sign(next) == sign(raw)) {
+                y = clampPull(Rubber.shown(next, height), height)
+                takenY = dy
+                dy = 0f
+            } else {
+                y = 0f
+                takenY = -raw
+                dy = next
+            }
         }
+
         // 2. 剩下的交给列表滚动
         val consumed = performScroll(Offset(dx, dy))
-        // 3. 滚到头没用完的部分变成拉伸
+
+        // 3. 滚到头没用完的部分：仅在主方向轴且超过亚像素取整死区时进入越界拉伸，不抢垂直/横向嵌套容器的手势
         val leftX = dx - consumed.x
         val leftY = dy - consumed.y
-        if (leftX != 0f) x = Rubber.shown(Rubber.raw(x, width) + leftX, width)
-        if (leftY != 0f) y = Rubber.shown(Rubber.raw(y, height) + leftY, height)
-        return Offset(takenX + consumed.x + leftX, takenY + consumed.y + leftY)
+        val significantLeftX = abs(leftX) >= SUBPIXEL_DEADZONE
+        val significantLeftY = abs(leftY) >= SUBPIXEL_DEADZONE
+        val allowX = x != 0f || (significantLeftX && abs(delta.x) > abs(delta.y) * CROSS_AXIS_RATIO)
+        val allowY = y != 0f || (significantLeftY && abs(delta.y) >= abs(delta.x) * CROSS_AXIS_RATIO)
+
+        val stretchX = if (allowX && (x != 0f || significantLeftX) && leftX != 0f) {
+            x = clampPull(Rubber.shown(Rubber.raw(x, width) + leftX, width), width)
+            leftX
+        } else {
+            0f
+        }
+        val stretchY = if (allowY && (y != 0f || significantLeftY) && leftY != 0f) {
+            y = clampPull(Rubber.shown(Rubber.raw(y, height) + leftY, height), height)
+            leftY
+        } else {
+            0f
+        }
+        return Offset(takenX + consumed.x + stretchX, takenY + consumed.y + stretchY)
     }
 
     override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-        if (x != 0f || y != 0f) {
-            // 松手时拉出去了：带着手指速度弹回原位，不再惯性滚动
-            settle(velocity.x, velocity.y)
+        val stretchedX = x != 0f
+        val stretchedY = y != 0f
+        if (stretchedX || stretchedY) {
+            // 边界轻拉后立刻反向拨回列表：立即清零拉伸并透传完整惯性速度，不吞掉 fling
+            val reversingY = stretchedY && velocity.y != 0f && sign(velocity.y) != sign(y)
+            val reversingX = stretchedX && velocity.x != 0f && sign(velocity.x) != sign(x)
+            if (reversingY || reversingX) {
+                if (reversingY) y = 0f
+                if (reversingX) x = 0f
+                val consumed = performFling(velocity)
+                settleIfBoundary(velocity - consumed)
+                return
+            }
+            settle(
+                vx = if (stretchedX) velocity.x * RELEASE_VELOCITY_FACTOR else 0f,
+                vy = if (stretchedY) velocity.y * RELEASE_VELOCITY_FACTOR else 0f,
+            )
             return
         }
-        val left = performFling(velocity)
-        // 惯性滑到边界还剩速度：冲出一小段再弹回
-        if (left.x != 0f || left.y != 0f) settle(left.x * EDGE_VELOCITY_FACTOR, left.y * EDGE_VELOCITY_FACTOR)
+
+        // Compose 契约：performFling 返回已消费速度，撞边剩余速度 = velocity - consumed
+        val consumed = performFling(velocity)
+        settleIfBoundary(velocity - consumed)
+    }
+
+    private suspend fun settleIfBoundary(left: Velocity) {
+        val vx = if (abs(left.x) >= EDGE_MIN_VELOCITY) left.x * EDGE_VELOCITY_FACTOR else 0f
+        val vy = if (abs(left.y) >= EDGE_MIN_VELOCITY) left.y * EDGE_VELOCITY_FACTOR else 0f
+        if (vx != 0f || vy != 0f || x != 0f || y != 0f) {
+            settle(vx, vy)
+        }
     }
 
     private suspend fun settle(vx: Float, vy: Float) = coroutineScope {
@@ -99,25 +156,44 @@ class RubberBandOverscroll : OverscrollEffect {
         }
     }
 
+    private fun clampPull(shown: Float, dimension: Float): Float {
+        if (shown == 0f) return 0f
+        val limit = (dimension.coerceAtLeast(1f) * MAX_PULL_RATIO).coerceAtLeast(1f)
+        return shown.coerceIn(-limit, limit)
+    }
+
     private inner class OffsetNode : Modifier.Node(), LayoutModifierNode {
         override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
             val p = measurable.measure(constraints)
             width = p.width.toFloat().coerceAtLeast(1f)
             height = p.height.toFloat().coerceAtLeast(1f)
             return layout(p.width, p.height) {
-                p.placeWithLayer(0, 0) {
-                    translationX = x
-                    translationY = y
+                val ox = x
+                val oy = y
+                if (ox == 0f && oy == 0f) {
+                    p.place(0, 0)
+                } else {
+                    p.placeWithLayer(0, 0) {
+                        translationX = ox
+                        translationY = oy
+                    }
                 }
             }
         }
     }
 
     private companion object {
+        const val SUBPIXEL_DEADZONE = 0.5f
+        const val CROSS_AXIS_RATIO = 1.15f
+        const val MAX_PULL_RATIO = 0.28f
+        /** 惯性撞边速度下限（低于此值不触发多余的微抖回弹）。 */
+        const val EDGE_MIN_VELOCITY = 220f
         /** 惯性撞到边界时用多少剩余速度冲出去（全用会冲得太远）。 */
-        const val EDGE_VELOCITY_FACTOR = 0.35f
-        /** 弹回：临界阻尼，不来回晃。 */
-        val SettleSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 260f, visibilityThreshold = 0.5f)
+        const val EDGE_VELOCITY_FACTOR = 0.22f
+        /** 边缘拖出松手时带入弹簧的手指速度比例。 */
+        const val RELEASE_VELOCITY_FACTOR = 0.35f
+        /** 弹回：临界阻尼，不来回晃，响应干脆。 */
+        val SettleSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f, visibilityThreshold = 0.5f)
     }
 }
 

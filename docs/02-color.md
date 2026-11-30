@@ -20,6 +20,7 @@
 | accentInk | 种子色压暗到对比度 ≥ 4.5 | 种子色提亮到对比度 ≥ 4.5 | 浅底上的强调文字 |
 
 检查：`accentInk` 在 `surface` 上、`onAccent` 在 `accent` 上，对比度都要 ≥ 4.5（WCAG AA）。
+`:clearkit-ui` 的 `ClearAccent.from(seed)` 与 `:clearkit-view` 的 `ViewAccent.from(seedArgb)` 已内置自动对比度修正和 `contrastRatio` / `viewContrastRatio` 校验函数，App 端与宿主 View 端使用同一种子色即可自动对齐。
 
 ## 图标颜色和界面颜色的关系
 
@@ -30,7 +31,8 @@
 
 | 模块 | 界面种子色 | 图标主体渐变 | 第二面 |
 |---|---|---|---|
-| 哔哩净界 | 青绿：浅色 `#0B6E69`，深色 `#4FD1C5` | 粉 → 浅粉 | 晶透蓝 |
-| 红薯净界 | 玫红：`#D6336C`（浅深色同一个） | `#FF2D6F` → `#FF9A3D` | `#3E8BFF` → `#A8E2FF` |
+| 哔哩净界 | 青绿：浅色 `#0B6E69`，深色 `#4FD1C5`（`ClearAccent.Teal`） | 粉 → 浅粉 | 晶透蓝 |
+| 红薯净界 | 玫红：`#D6336C`（`ClearAccent.Rose`） | `#FF2D6F` → `#FF9A3D` | `#3E8BFF` → `#A8E2FF` |
+| 万象净界 | 暖铜橙：`#A95728`（`ClearAccent.Copper`） | 暖铜 → 琥珀 | 晶透蓝 |
 
 新模块的主体色避开已用的，在暖色里选：例如黄橙、珊瑚、品红。

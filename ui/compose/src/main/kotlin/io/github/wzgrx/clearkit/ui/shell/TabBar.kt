@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +39,7 @@ import io.github.wzgrx.clearkit.ui.components.Text
 import io.github.wzgrx.clearkit.ui.motion.ClearSprings
 import io.github.wzgrx.clearkit.ui.motion.liquidGlass
 import io.github.wzgrx.clearkit.ui.theme.Clear
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -62,15 +64,22 @@ object TabBarSize {
  */
 @Composable
 fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modifier = Modifier, progress: () -> Float = { 1f }, onSelect: (Int) -> Unit) {
-    val pill = remember { Animatable(selected.toFloat()) }
+    if (tabs.isEmpty()) return
+    val clampedSelected = selected.coerceIn(0, tabs.lastIndex)
+    val pill = remember { Animatable(clampedSelected.toFloat()) }
     var dragging by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val reduce = Clear.reduceMotion
     // 手势协程跨越选中项变化，结束时读最新状态；不因切页重启正在拖动的手势。
-    val currentSelection by rememberUpdatedState(selected)
+    val currentSelection by rememberUpdatedState(clampedSelected)
     val selectCurrent by rememberUpdatedState(onSelect)
     val reducedMotion by rememberUpdatedState(reduce)
-    LaunchedEffect(selected) { if (!dragging) { if (reduce) pill.snapTo(selected.toFloat()) else pill.animateTo(selected.toFloat(), ClearSprings.pill) } }
+    LaunchedEffect(clampedSelected) {
+        if (!dragging) {
+            if (reduce) pill.snapTo(clampedSelected.toFloat())
+            else pill.animateTo(clampedSelected.toFloat(), ClearSprings.pill)
+        }
+    }
     val c = Clear.colors
     Box(
         modifier
@@ -84,28 +93,42 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
             .height(TabBarSize.height)
             .liquidGlass(Capsule())
             .pointerInput(tabs.size) {
+                var dragJob: Job? = null
                 val step = { size.width.toFloat() / tabs.size }
                 detectHorizontalDragGestures(
-                    onDragStart = { dragging = true },
+                    onDragStart = {
+                        dragJob?.cancel()
+                        dragging = true
+                    },
                     onDragEnd = {
+                        dragJob?.cancel()
                         dragging = false
                         val target = pill.value.roundToInt().coerceIn(0, tabs.lastIndex)
-                        if (target != currentSelection) selectCurrent(target)
-                        else scope.launch {
-                            if (reducedMotion) pill.snapTo(currentSelection.toFloat())
-                            else pill.animateTo(currentSelection.toFloat(), ClearSprings.pill)
+                        if (target != currentSelection) {
+                            selectCurrent(target)
+                        } else {
+                            dragJob = scope.launch {
+                                if (reducedMotion) pill.snapTo(currentSelection.toFloat())
+                                else pill.animateTo(currentSelection.toFloat(), ClearSprings.pill)
+                            }
                         }
                     },
                     onDragCancel = {
+                        dragJob?.cancel()
                         dragging = false
-                        scope.launch {
+                        dragJob = scope.launch {
                             if (reducedMotion) pill.snapTo(currentSelection.toFloat())
                             else pill.animateTo(currentSelection.toFloat(), ClearSprings.pill)
                         }
                     },
                 ) { change, dx ->
                     change.consume()
-                    scope.launch { pill.snapTo((pill.value + dx / step()).coerceIn(-0.15f, tabs.lastIndex + 0.15f)) }
+                    val s = step()
+                    if (s > 0f) {
+                        val next = (pill.value + dx / s).coerceIn(-0.15f, tabs.lastIndex + 0.15f)
+                        dragJob?.cancel()
+                        dragJob = scope.launch { pill.snapTo(next) }
+                    }
                 }
             },
     ) {
@@ -126,7 +149,7 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
         )
         Row(Modifier.fillMaxSize()) {
             tabs.forEachIndexed { i, tab ->
-                val on = i == selected
+                val on = i == clampedSelected
                 val tint = if (on) c.accentInk else c.textSecondary
                 Column(
                     Modifier.weight(1f).fillMaxHeight().selectable(selected = on, onClick = { onSelect(i) }, role = Role.Tab),
@@ -134,7 +157,15 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                    Text(tab.label, color = tint, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    Text(
+                        tab.label,
+                        color = tint,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

@@ -1,6 +1,7 @@
 package io.github.wzgrx.clearkit.ui.motion
 
 import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ val LocalGlassBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 object Glass {
     /** 设备支不支持取背景做模糊（Android 12+）。 */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 }
 

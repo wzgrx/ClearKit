@@ -1,5 +1,8 @@
 out/
 *.blend1
 __pycache__/
+*.pyc
+.pytest_cache/
 build/
 .gradle/
+.kotlin/

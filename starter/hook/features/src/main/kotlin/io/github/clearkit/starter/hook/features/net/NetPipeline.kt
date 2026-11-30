@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * 接口返回数据的改写入口：【宿主】解析返回的 JSON 之前，先把文本交给已启用的规则（[NetRuleFeature.rules]）改一遍。
  *
  * 挂的是 JSON 库的公开方法（[NetSymbols]）：fastjson `parseObject`、Gson `fromJson(Reader, Type)`、kotlinx `decodeFromString`。
- * 宿主没用到的库找不到，只记一行日志，其它照常工作。宿主用 gRPC / protobuf 时这里改不到，参考 BiliClear 的 NetPipeline 加。
+ * 宿主没用到的库找不到，只记一行日志，其它照常工作。宿主用 gRPC / protobuf 时这里改不到，可按需在 NetPipeline 中扩展协议入口。
  *
  * **加规则不用改这个文件**：写一个 [NetRuleFeature]，在 AllFeatures.netRules 里登记。
  */

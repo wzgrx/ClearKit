@@ -20,13 +20,36 @@ object ViewMotion {
     /** 下层完全被盖住时遮罩（黑色）的不透明度。 */
     const val DIM = 0.5f
 
-    /** 小米的物理插值器：欠阻尼弹簧的位移曲线，[response] 秒一个周期、[damping] 阻尼比，在 0..1 的时间上走完。 */
+    /** 小米的物理插值器：弹簧位移曲线，[response] 秒一个周期、[damping] 阻尼比，在 0..1 的时间上走完（临界/过阻尼自动退化，不产生 NaN）。 */
     fun physic(response: Float = 0.8f, damping: Float = 0.95f): TimeInterpolator {
-        val k = (2.0 * PI / response).let { it * it }
-        val c = damping * 4.0 * PI / response
-        val w = sqrt(4.0 * k - c * c) / 2.0
-        val r = -c / 2.0
-        val c2 = r / w
-        return TimeInterpolator { t -> (exp(r * t) * (-cos(w * t) + c2 * sin(w * t)) + 1.0).toFloat().coerceAtMost(1f) }
+        val rSafe = response.coerceAtLeast(0.05f).toDouble()
+        val dSafe = damping.coerceAtLeast(0.05f).toDouble()
+        val omega0 = 2.0 * PI / rSafe
+        return when {
+            dSafe < 0.999 -> {
+                val k = omega0 * omega0
+                val c = 2.0 * dSafe * omega0
+                val w = sqrt(4.0 * k - c * c) / 2.0
+                val r = -c / 2.0
+                val c2 = r / w
+                TimeInterpolator { t ->
+                    if (t <= 0f) 0f
+                    else (exp(r * t) * (-cos(w * t) + c2 * sin(w * t)) + 1.0).toFloat().coerceIn(0f, 1f)
+                }
+            }
+            dSafe <= 1.001 -> TimeInterpolator { t ->
+                if (t <= 0f) 0f
+                else (1.0 - exp(-omega0 * t) * (1.0 + omega0 * t)).toFloat().coerceIn(0f, 1f)
+            }
+            else -> {
+                val s = sqrt(dSafe * dSafe - 1.0)
+                val r1 = -omega0 * (dSafe - s)
+                val r2 = -omega0 * (dSafe + s)
+                TimeInterpolator { t ->
+                    if (t <= 0f) 0f
+                    else (1.0 - (r2 * exp(r1 * t) - r1 * exp(r2 * t)) / (r2 - r1)).toFloat().coerceIn(0f, 1f)
+                }
+            }
+        }
     }
 }

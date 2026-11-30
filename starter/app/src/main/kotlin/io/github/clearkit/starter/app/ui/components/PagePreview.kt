@@ -1,21 +1,19 @@
 package io.github.clearkit.starter.app.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.core.content.edit
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -30,7 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -38,13 +39,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import io.github.clearkit.starter.app.ModuleApp
 import io.github.clearkit.starter.app.ui.theme.Bc
 import io.github.clearkit.starter.model.preview.PagePreviews
 import io.github.clearkit.starter.model.preview.PagePreviews.Block
 import io.github.clearkit.starter.model.preview.PagePreviews.Effect
 import io.github.clearkit.starter.model.preview.PagePreviews.Style
-import kotlinx.coroutines.delay
 
 /** 示意图视图里已经画出来的设置（列表里不再重复）；列表视图时为空。 */
 val LocalDiagramKeys = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
@@ -76,23 +77,25 @@ fun PreviewModeSwitch() {
 
 /**
  * 实物预览卡（6.0）：页面顶上一张【宿主】页面的示意图，点块就改对应设置；
- * 下面列表里改了设置，示意图里对应的块闪一下，知道它管的是哪里。
+ * 下面列表里改了设置，示意图里对应的块通过单卡级绘制期脉冲光环闪一下，零逐块重组开销。
  */
 @Composable
 fun PagePreviewCard(route: String, divider: Boolean = false) {
     val page = PagePreviews.byRoute(route) ?: return
     val app = ModuleApp.instance
     val values by app.settings.values.collectAsState()
-    // 和上一次的值比，找出刚改过的绑定，让它们闪一下
+    // 单卡级脉冲：取代每个块一个 animateColorAsState，联动闪烁只在绘制期读透明度
     var last by remember { mutableStateOf(values) }
     var flash by remember { mutableStateOf(emptySet<String>()) }
+    val pulseAlpha = remember { Animatable(0f) }
     LaunchedEffect(values) {
         val changed = page.binds.filter { PagePreviews.active(it, values) != PagePreviews.active(it, last) || values[it.setting.key] != last[it.setting.key] }
             .map { id(it) }.toSet()
         last = values
         if (changed.isNotEmpty()) {
             flash = changed
-            delay(900)
+            pulseAlpha.snapTo(1f)
+            pulseAlpha.animateTo(0f, tween(durationMillis = 820))
             flash = emptySet()
         }
     }
@@ -118,7 +121,7 @@ fun PagePreviewCard(route: String, divider: Boolean = false) {
             ) {
                 page.blocks.forEach { b ->
                     PreviewBlock(
-                        b, values, flash,
+                        b, values, flash, { pulseAlpha.value },
                         onTap = { block ->
                             if (PagePreviews.tappable(block)) PagePreviews.step(block, values).takeIf { it.isNotEmpty() }?.let { app.settings.setAll(*it.toTypedArray()) }
                             else editing = block.bind?.setting
@@ -136,26 +139,39 @@ fun PagePreviewCard(route: String, divider: Boolean = false) {
 
 private fun id(b: PagePreviews.Bind) = b.setting.key + "#" + b.option
 
+private fun Modifier.previewPulseRing(hit: Boolean, accent: Color, cornerDp: Float, pulseAlpha: () -> Float): Modifier =
+    if (!hit) this else drawBehind {
+        val alpha = pulseAlpha()
+        if (alpha > 0.01f) {
+            val r = cornerDp * density
+            drawRoundRect(
+                color = accent.copy(alpha = alpha),
+                cornerRadius = CornerRadius(r, r),
+                style = Stroke(width = 2.dp.toPx()),
+            )
+        }
+    }
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PreviewBlock(b: Block, values: Map<String, Any?>, flash: Set<String>, onTap: (Block) -> Unit, onHold: (Block) -> Unit) {
+private fun PreviewBlock(b: Block, values: Map<String, Any?>, flash: Set<String>, pulseAlpha: () -> Float, onTap: (Block) -> Unit, onHold: (Block) -> Unit) {
     val c = Bc.colors
     val on = b.bind?.let { PagePreviews.active(it, values) } ?: false
     val hit = b.bind?.let { id(it) in flash } ?: false
-    val glow by animateColorAsState(if (hit) c.accent else Color.Transparent, tween(250), label = "flash")
     when (b.style) {
         Style.ROW -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            b.children.forEach { child -> PreviewBlock(child, values, flash, onTap, onHold) }
+            b.children.forEach { child -> PreviewBlock(child, values, flash, pulseAlpha, onTap, onHold) }
         }
         Style.MEDIA -> Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF1E2523)).border(2.dp, glow, RoundedCornerShape(10.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF1E2523))
+                .previewPulseRing(hit, c.accent, 10f, pulseAlpha)
                 .heightIn(min = 52.dp).padding(7.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(b.label, style = Bc.type.caption, color = Color(0xCCFFFFFF))
             if (b.children.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    b.children.forEach { child -> PreviewBlock(child, values, flash, onTap, onHold) }
+                    b.children.forEach { child -> PreviewBlock(child, values, flash, pulseAlpha, onTap, onHold) }
                 }
             }
         }
@@ -163,7 +179,9 @@ private fun PreviewBlock(b: Block, values: Map<String, Any?>, flash: Set<String>
             val groupOff = on && b.effect == Effect.HIDE
             val shape = RoundedCornerShape(10.dp)
             Column(
-                Modifier.fillMaxWidth().clip(shape).background(if (groupOff) c.seg else c.surface).border(if (hit) 2.dp else 1.dp, if (hit) glow else c.line, shape).padding(horizontal = 7.dp, vertical = 5.dp),
+                Modifier.fillMaxWidth().clip(shape).background(if (groupOff) c.seg else c.surface)
+                    .border(1.dp, c.line, shape).previewPulseRing(hit, c.accent, 10f, pulseAlpha)
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
             ) {
                 if (b.label.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +200,7 @@ private fun PreviewBlock(b: Block, values: Map<String, Any?>, flash: Set<String>
                 }
                 if (!groupOff) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 3.dp)) {
-                        b.children.forEach { child -> PreviewBlock(child, values, flash, onTap, onHold) }
+                        b.children.forEach { child -> PreviewBlock(child, values, flash, pulseAlpha, onTap, onHold) }
                     }
                 }
             }
@@ -193,7 +211,8 @@ private fun PreviewBlock(b: Block, values: Map<String, Any?>, flash: Set<String>
             val added = b.effect == Effect.ADD
             // 数值块：写当前值，改过的用强调色
             val valued = b.effect == Effect.VALUE && PagePreviews.changed(b, values)
-            val shape = RoundedCornerShape(if (overlay) 6.dp else 7.dp)
+            val cornerDp = if (overlay) 6f else 7f
+            val shape = RoundedCornerShape(cornerDp.dp)
             // 没绑设置的块只是陪衬（“视频”“简介”）：不描边、字浅，一眼分得出哪些能点
             val context = b.bind == null
             val bg = when {
@@ -214,7 +233,6 @@ private fun PreviewBlock(b: Block, values: Map<String, Any?>, flash: Set<String>
                 else -> c.text
             }
             val border = when {
-                hit -> glow
                 context -> Color.Transparent
                 added && !on -> c.chipBorder
                 struck -> c.chipBorder
@@ -223,7 +241,8 @@ private fun PreviewBlock(b: Block, values: Map<String, Any?>, flash: Set<String>
             }
             val bind = b.bind
             Row(
-                Modifier.clip(shape).background(bg).border(if (hit) 2.dp else 1.dp, border, shape)
+                Modifier.clip(shape).background(bg).border(1.dp, border, shape)
+                    .previewPulseRing(hit, c.accent, cornerDp, pulseAlpha)
                     .then(if (bind != null) Modifier.combinedClickable(role = Role.Checkbox, onLongClick = { onHold(b) }) { onTap(b) } else Modifier)
                     .semantics { if (bind != null) stateDescription = if (on) (if (b.effect == Effect.HIDE) "已隐藏" else "已开") else "未改" }
                     .heightIn(min = if (overlay) 26.dp else 30.dp).padding(horizontal = 7.dp, vertical = 3.dp),

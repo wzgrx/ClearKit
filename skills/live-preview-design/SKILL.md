@@ -140,6 +140,7 @@ data class Page(val route: String, val title: String, val blocks: List<Block>, v
 - **宿主列表的收起**：单选不能因为示意图里画了部分选项就收起，否则改不回“跟随”。只收 operable 判定为“能改完”的项。
 - **示意图里的单选不画默认项时**：一定要支持“再点回到默认”。
 - **示意图只描述结构**：选项名直接用设置里的选项表，和目标界面的叫法保持一致，不要手抄第二份。
+- **联动闪烁不要逐块建动画**：在每个 `PreviewBlock` 里调用 `animateColorAsState` 会让一张卡同时挂 30–60 个动画实例。正确做法是在卡片外层只维护一个 `Animatable(0f)`，在块上通过 `Modifier.drawBehind` 读取透明度绘制脉冲边框（见 `starter` 的 `PagePreview.kt` 与 `docs/ui-page-stack-performance.md`）。
 - **采样功能**：要注册在所有过滤功能前面，看到的才是原始数据；只读不改。
 
 ## 10. 新模块套用检查表

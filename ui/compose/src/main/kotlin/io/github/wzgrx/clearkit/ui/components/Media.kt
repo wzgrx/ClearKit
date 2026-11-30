@@ -102,11 +102,12 @@ fun CoverCard(
 /** 两列（或 [columns] 列）错落排列：依次分到各列，每列从上往下排。放在页面内容里，不另外滚动。 */
 @Composable
 fun <T> MasonryColumns(items: List<T>, columns: Int = 2, item: @Composable (T) -> Unit) {
+    val cols = columns.coerceAtLeast(1)
     CloseCard()
     Row(Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-        repeat(columns) { col ->
+        repeat(cols) { col ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items.filterIndexed { i, _ -> i % columns == col }.forEach { item(it) }
+                items.filterIndexed { i, _ -> i % cols == col }.forEach { item(it) }
             }
         }
     }

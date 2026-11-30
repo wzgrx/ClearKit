@@ -1,0 +1,210 @@
+package io.github.wzgrx.clearkit.ui
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Velocity
+import io.github.wzgrx.clearkit.ui.motion.Rubber
+import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscroll
+import io.github.wzgrx.clearkit.ui.shell.Navigator
+import io.github.wzgrx.clearkit.ui.shell.PageMotion
+import io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget
+import io.github.wzgrx.clearkit.ui.theme.ClearAccent
+import io.github.wzgrx.clearkit.ui.theme.clearColors
+import io.github.wzgrx.clearkit.ui.theme.contrastRatio
+import io.github.wzgrx.clearkit.ui.theme.parseAccent
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+
+/**
+ * ClearKit Compose 核心单测：
+ * 1. RubberBandOverscroll 120Hz 物理契约（中段下滑零误反弹、亚像素死区、边界反向拨回透传、跨轴隔离、Rubber 可逆性）；
+ * 2. PageMotion.physicEasing 全阻尼域无 NaN 与边界值校验；
+ * 3. Navigator 返回栈、守卫拦截、force 穿透与卡片来源位置回收；
+ * 4. ScrollBackdropBudget 根页签滚动节流与空闲恢复；
+ * 5. ClearAccent / clearColors 浅深色 WCAG AA 对比度保障与十六进制解析。
+ */
+class ClearKitComposeTest {
+
+    @Test
+    fun midListDownwardFlingNeverTriggersUpwardRebound() = runBlocking {
+        val effect = RubberBandOverscroll()
+        var performCalled = 0
+        // Compose 契约：performFling 返回“已消费速度”，中段下滑全额消费 -> velocity - consumed = 0
+        effect.applyToFling(Velocity(0f, -3400f)) { v ->
+            performCalled++
+            v
+        }
+        assertEquals(1, performCalled)
+        assertFalse("中段惯性滑动绝不应触发反向回弹", effect.isInProgress)
+    }
+
+    @Test
+    fun subpixelScrollResidualDoesNotEngageOverscrollOrSwallowFling() = runBlocking {
+        val effect = RubberBandOverscroll()
+        val reported = effect.applyToScroll(
+            delta = Offset(0f, -20.38f),
+            source = NestedScrollSource.UserInput,
+        ) { Offset(0f, -20f) }
+        assertEquals(-20f, reported.y, 0.001f)
+        assertFalse("亚像素取整残余不应进入越界拉伸态", effect.isInProgress)
+
+        var forwarded = Velocity.Zero
+        effect.applyToFling(Velocity(0f, -2600f)) { v ->
+            forwarded = v
+            v
+        }
+        assertEquals(-2600f, forwarded.y, 0.01f)
+        assertFalse(effect.isInProgress)
+    }
+
+    @Test
+    fun reversingFlingFromStretchedEdgeForwardsVelocityToList() = runBlocking {
+        val effect = RubberBandOverscroll()
+        effect.applyToScroll(Offset(0f, 72f), NestedScrollSource.UserInput) { Offset.Zero }
+        assertTrue(effect.isInProgress)
+
+        var forwarded = Velocity.Zero
+        effect.applyToFling(Velocity(0f, -2800f)) { v ->
+            forwarded = v
+            v
+        }
+        assertEquals(-2800f, forwarded.y, 0.01f)
+        assertFalse(effect.isInProgress)
+    }
+
+    @Test
+    fun crossAxisJitterIsNotClaimedByPerpendicularOverscroll() {
+        val effect = RubberBandOverscroll()
+        val reported = effect.applyToScroll(
+            delta = Offset(3f, -48f),
+            source = NestedScrollSource.UserInput,
+        ) { Offset.Zero }
+        assertEquals("纵向拖动中的微小 X 抖动不应被吸收到横向越界", 0f, reported.x, 0.001f)
+        assertTrue(effect.isInProgress)
+    }
+
+    @Test
+    fun rubberCurveIsMonotonicBoundedAndInvertible() {
+        val d = 2000f
+        var prev = 0f
+        for (raw in listOf(100f, 400f, 1000f, 3000f, 20000f)) {
+            val s = Rubber.shown(raw, d)
+            assertTrue("阻尼曲线应单调递增且小于手指距离：$raw -> $s", s > prev && s < raw && s < d)
+            prev = s
+        }
+        for (raw in listOf(-2500f, -300f, -1f, 0f, 1f, 300f, 2500f)) {
+            assertEquals(raw, Rubber.raw(Rubber.shown(raw, d), d), 0.01f * maxOf(1f, abs(raw)))
+        }
+    }
+
+    @Test
+    fun pageMotionPhysicEasingIsFiniteAcrossAllDampingRegimes() {
+        val configs = listOf(
+            0.8f to 0.95f,   // 默认欠阻尼
+            0.8f to 1.0f,    // 临界阻尼（旧公式会 NaN）
+            0.8f to 1.4f,    // 过阻尼（旧公式会 NaN）
+            0.0f to 0.0f,    // 非法非正输入兜底
+        )
+        for ((response, damping) in configs) {
+            val easing = PageMotion.physicEasing(response, damping)
+            assertEquals(0f, easing.transform(0f), 0.0001f)
+            for (step in 1..20) {
+                val t = step / 20f
+                val v = easing.transform(t)
+                assertFalse("($response,$damping) @ t=$t 不应出现 NaN", v.isNaN())
+                assertTrue("($response,$damping) @ t=$t 应在 [0, 1]，实得 $v", v in 0f..1f)
+            }
+            val end = easing.transform(1f)
+            assertTrue("($response,$damping) 终点应趋近 1.0，实得 $end", end > 0.90f)
+        }
+        assertTrue("默认参数终点应 > 0.99", PageMotion.physicEasing(0.8f, 0.95f).transform(1f) > 0.99f)
+    }
+
+    @Test
+    fun navigatorHandlesStackGuardForceAndOriginPruning() {
+        val stack = mutableListOf<String>()
+        val dropped = mutableListOf<String>()
+        var exited = false
+        val nav = Navigator(stack, onExit = { exited = true }, onDrop = { dropped += it })
+
+        val cardRect = Rect(10f, 20f, 200f, 180f)
+        nav.open("detail/1", cardRect)
+        assertEquals("detail/1", nav.top)
+        assertEquals(1, nav.depth)
+        assertEquals(cardRect, nav.originOf("page:1:detail/1"))
+
+        var blocked = 0
+        nav.guard = { blocked++; false }
+        nav.back()
+        assertEquals(1, blocked)
+        assertEquals("守卫返回 false 时不应退栈", 1, nav.depth)
+
+        nav.open("detail/2")
+        assertNull("压新页时自动释放旧守卫引用", nav.guard)
+        assertEquals(2, nav.depth)
+
+        nav.replace("detail/3")
+        assertEquals("detail/3", nav.top)
+        assertEquals(2, nav.depth)
+        assertTrue("page:2:detail/2" in dropped)
+
+        nav.force()
+        assertEquals(1, nav.depth)
+        nav.pruneOrigin("page:1:detail/1")
+        assertNull(nav.originOf("page:1:detail/1"))
+
+        nav.force()
+        assertTrue("单页栈底 force 应回调 onExit", exited)
+    }
+
+    @Test
+    fun scrollBackdropBudgetTracksConcurrentScrollsAndRestoresCleanly() {
+        val budget = ScrollBackdropBudget()
+        assertTrue(budget.backdropAllowed)
+        budget.setScrolling("tab:home", true)
+        budget.setScrolling("tab:apps", true)
+        assertFalse(budget.backdropAllowed)
+        assertEquals(2, budget.activeCount)
+
+        budget.setScrolling("tab:home", false)
+        budget.restoreIfIdle()
+        assertFalse("仍有活跃滚动源时不得提前恢复取景", budget.backdropAllowed)
+
+        budget.setScrolling("tab:apps", false)
+        budget.restoreIfIdle()
+        assertTrue("全部滚动停止后应恢复底栏取景", budget.backdropAllowed)
+    }
+
+    @Test
+    fun clearAccentsAndDerivedSeedsMeetWcagAaContrastInLightAndDark() {
+        val accents = listOf(
+            ClearAccent.Teal,
+            ClearAccent.Rose,
+            ClearAccent.Copper,
+            ClearAccent.from(Color(0xFFF59E0B)), // 高亮琥珀（最难达标的浅色种子）
+            ClearAccent.from(Color(0xFF06B6D4)), // 青色
+            ClearAccent.from(Color(0xFF7C3AED)), // 深紫
+        )
+        for (accent in accents) {
+            for (dark in listOf(false, true)) {
+                val c = clearColors(accent, dark)
+                val inkRatio = contrastRatio(c.accentInk, c.surface)
+                assertTrue("accentInk 在 surface 上对比度应 ≥ 4.5，实测 $inkRatio (dark=$dark)", inkRatio >= 4.5)
+                val textRatio = contrastRatio(c.text, c.surface)
+                assertTrue("正文对比度应 ≥ 7.0，实测 $textRatio", textRatio >= 7.0)
+            }
+        }
+        assertNotNull(parseAccent("#A95728"))
+        assertNotNull(parseAccent("FFA95728"))
+        assertNull(parseAccent(""))
+        assertNull(parseAccent("not-a-color"))
+    }
+}

@@ -36,6 +36,11 @@ class Navigator(
     /** [key] 这一页是从哪张卡片打开的（给 [PageStack] 的 originOf）。 */
     fun originOf(key: String): Rect? = origins[key]
 
+    /** 退出动画结束后回收来源卡片位置，避免深栈长期使用累积残留条目。 */
+    fun pruneOrigin(key: String) {
+        origins.remove(key)
+    }
+
     /** 退回栈底（页签页）：压着的页一起退出。 */
     fun clear() {
         guard = null
@@ -47,7 +52,11 @@ class Navigator(
 
     /** 换掉当前页（不留在返回栈里）。 */
     fun replace(route: String) {
-        if (stack.isEmpty()) stack += route else { drop(pageKey(stack.size, stack.last())); stack[stack.lastIndex] = route }
+        guard = null
+        if (stack.isEmpty()) stack += route else {
+            drop(pageKey(stack.size, stack.last()))
+            stack[stack.lastIndex] = route
+        }
     }
 
     /** 当前页的离开确认：返回 false 表示先不走（页面自己弹确认）。有确认时系统返回手势不跟手（外壳读它）。 */
@@ -70,7 +79,7 @@ class Navigator(
 
     private fun drop(key: String) {
         onDrop(key)
-        // 来源位置留到退出动画画完（缩回卡片要用），下次同一位置压新页时覆盖
+        // 来源位置留到退出动画画完（缩回卡片要用），由 PageStack 动画结束后调用 pruneOrigin 清理
     }
 }
 
@@ -88,19 +97,29 @@ val LocalPageRoute = staticCompositionLocalOf<String?> { null }
 /** 这一页在栈里的位置：页签那一层是 0，压上去的第一页是 1（单页入口的栈底也是 1）。 */
 val LocalPageDepth = staticCompositionLocalOf { 0 }
 
-/** 页面栈已经给这一页画了整屏底色：页面骨架（[PageFrame]）不用再画一遍（多填一整屏，GPU 每帧白做）。 */
+/** 页面栈已经给这一页画了整屏底色：页面骨架（[PageFrame] / [LazyPageFrame]）不用再画一遍（多填一整屏，GPU 每帧白做）。 */
 val LocalPageGroundDrawn = staticCompositionLocalOf { false }
 
 /**
  * 未保存修改：页面有没保存的改动时，返回（页头箭头、系统返回）先问“放弃修改？”。[dirty] 为 false 时直接返回。
+ * 仅在当前页位于栈顶时接管 [Navigator.guard]：压上子页后再退回时会自动重新生效，释放时只清除自己的守卫，不误伤其它页。
  */
 @Composable
 fun UnsavedGuard(dirty: Boolean, onSave: (() -> Unit)? = null) {
     val nav = LocalNavigator.current
+    val myDepth = LocalPageDepth.current
+    val isTop = nav.depth == myDepth
     var asking by remember { mutableStateOf(false) }
-    DisposableEffect(dirty) {
-        nav.guard = if (dirty) ({ asking = true; false }) else null
-        onDispose { if (nav.guard != null) nav.guard = null }
+    DisposableEffect(nav, dirty, isTop) {
+        val myGuard: (() -> Boolean)? = if (dirty && isTop) ({ asking = true; false }) else null
+        if (myGuard != null) {
+            nav.guard = myGuard
+        }
+        onDispose {
+            if (myGuard != null && nav.guard === myGuard) {
+                nav.guard = null
+            }
+        }
     }
     if (asking) {
         AlertDialog(

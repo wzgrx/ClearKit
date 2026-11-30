@@ -180,7 +180,7 @@ object AdaptCard {
      * 当前页面上有没有正在显示的开屏：
      * - 开屏广告都有“跳过 2”“跳过广告 2”这样的倒计时按钮：看得见的、以“跳过”开头的短文字；
      * - 或者类名在 splash 包里、控件 id 带 splash，并且占了大半个屏幕（品牌开屏）。
-     * 小红书的控件 id 是混淆过的，所以主要靠第一条；【宿主】两条都能认出来。
+     * 资源 id 被混淆的宿主主要靠第一条；未混淆的【宿主】两条都能认出来。
      */
     private fun splashShowing(activity: Activity): Boolean {
         val root = activity.window?.decorView ?: return false

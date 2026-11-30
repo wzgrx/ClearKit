@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -73,9 +74,14 @@ fun HeroCard(status: String, action: String? = null, onAction: (() -> Unit)? = n
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(if (c.isDark) c.accent else Color(0xFF9FF0D9)))
+            val dotColor = when {
+                c.isDark -> c.accent
+                c.hero.luminance() > 0.45f -> Color(0xFF0A5C36)
+                else -> Color(0xFF9FF0D9)
+            }
+            Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
             Spacer(Modifier.width(8.dp))
-            Text(status, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.onHero, modifier = Modifier.weight(1f))
+            Text(status, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.onHero, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (action != null && onAction != null) {
                 Row(
                     Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(heroChip).clickable(role = Role.Button, onClick = onAction)
@@ -125,12 +131,13 @@ fun HeroChips(items: List<Pair<String, String>>) {
 /** 两列方块排列（常用开关）：[tile] 拿到每格该用的 Modifier。 */
 @Composable
 fun <T> TileGrid(items: List<T>, columns: Int = 2, tile: @Composable (T, Modifier) -> Unit) {
+    val cols = columns.coerceAtLeast(1)
     CloseCard()
     Column(Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.chunked(columns).forEach { row ->
+        items.chunked(cols).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { tile(it, Modifier.weight(1f)) }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -179,7 +186,7 @@ fun QuickGrid(entries: List<QuickEntry>, onClick: (QuickEntry) -> Unit) {
                         Box(Modifier.size(48.dp).clip(RoundedCornerShape(Radius.small)).background(c.muted), contentAlignment = Alignment.Center) {
                             Icon(e.icon, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
                         }
-                        Text(e.label, style = Clear.type.caption, color = c.text, maxLines = 1)
+                        Text(e.label, style = Clear.type.caption, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
