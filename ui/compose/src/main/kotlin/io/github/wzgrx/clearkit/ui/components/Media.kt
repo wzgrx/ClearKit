@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,15 +31,15 @@ import androidx.compose.ui.unit.sp
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
-import io.github.wzgrx.clearkit.ui.theme.Radius
 import io.github.wzgrx.clearkit.ui.theme.Space
 
 /** 细进度条：浅灰轨道上一段强调色。 */
 @Composable
 fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
     val c = Clear.colors
-    Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.muted)) {
-        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(c.accent))
+    val pill = Clear.shapes.pill
+    Box(modifier.fillMaxWidth().height(6.dp).clip(pill).background(c.muted)) {
+        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp).clip(pill).background(c.accent))
     }
 }
 
@@ -52,7 +51,7 @@ fun ProgressCard(icon: ImageVector, title: String, trailing: String?, line: Stri
     CloseCard()
     val c = Clear.colors
     Column(
-        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface)
+        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(Clear.shapes.rounded(18.dp)).background(c.surface)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -73,7 +72,7 @@ fun ProgressCard(icon: ImageVector, title: String, trailing: String?, line: Stri
 fun BoxScope.CoverBadge(text: String) {
     Text(
         text, fontSize = 11.sp, lineHeight = 18.sp, color = Color.White, maxLines = 1,
-        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Clear.shapes.rounded(6.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp),
     )
 }
 
@@ -88,7 +87,7 @@ fun CoverCard(
 ) {
     val c = Clear.colors
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.small)).background(c.surface)
+        modifier.fillMaxWidth().clip(Clear.shapes.small).background(c.surface)
             .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick),
     ) {
         Box(Modifier.fillMaxWidth().background(c.muted), contentAlignment = Alignment.Center, content = cover)
@@ -163,12 +162,13 @@ fun ThumbRow(
 /** 缩略图的框：16:10 小图，圆角，浅灰底；[content] 放图片或图标，[badge] 标在右下角。 */
 @Composable
 fun ThumbBox(badge: String? = null, content: @Composable BoxScope.() -> Unit) {
-    Box(Modifier.size(width = 76.dp, height = 48.dp).clip(RoundedCornerShape(Radius.block)).background(Clear.colors.muted), contentAlignment = Alignment.Center) {
+    val s = Clear.shapes
+    Box(Modifier.size(width = 76.dp, height = 48.dp).clip(s.block).background(Clear.colors.muted), contentAlignment = Alignment.Center) {
         content()
         if (badge != null) {
             Text(
                 badge, fontSize = 10.sp, lineHeight = 14.sp, color = Color.White, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 4.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(s.rounded(4.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 4.dp),
             )
         }
     }

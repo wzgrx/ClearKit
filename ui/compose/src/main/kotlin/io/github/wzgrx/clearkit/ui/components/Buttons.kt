@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -63,7 +62,7 @@ fun PillButton(
         PillStyle.Danger -> c.dangerSoft to (if (enabled) c.danger else c.textDisabled)
         is PillStyle.Custom -> style.bg to style.fg
     }
-    val shape = RoundedCornerShape(height / 2)
+    val shape = Clear.shapes.pill
     Row(
         modifier.heightIn(min = height).clip(shape).background(bg)
             .then(if (style == PillStyle.Outline) Modifier.border(1.dp, c.line, shape) else Modifier)

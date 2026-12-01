@@ -11,16 +11,17 @@
         --package io.github.wzgrx.fooclear \
         --code FooClear \
         --repo wzgrx/FooClear \
-        [--launch-activity com.foo.video.MainActivity]
+        [--launch-activity com.foo.video.MainActivity] \
+        [--accent "#D6336C"] \
+        [--preset single|multi]
 
 做的事：
 1. 把 starter/ 复制到 --out（不复制 build、.gradle 这些构建产物）；
 2. 替换占位：包名 io.github.clearkit.starter、模块英文名 ClearStarter / clearstarter、仓库 OWNER/ClearStarter、
    宿主包名 com.example.host、启动页、中文名【模块】【宿主】；
-3. 把源码目录 io/github/clearkit/starter 挪到新包名对应的目录；
-4. 恢复脚本与 gradlew 可执行权限，并检查替换干净（若残留占位则自动清理半成品目录后报错）。
-
-生成后：cd 到 --out，`git init`、`git config core.hooksPath .githooks`（启用提交前护栏），按新项目的 AGENTS.md 和 docs/TASKS.md 开始。
+3. 若指定 --accent，按 WCAG AA ≥ 4.5:1 算法自动推导浅/深强调组并同步写入 App 端 Theme.kt 与宿主端 HostTheme.kt；
+4. 若指定 --preset multi，额外生成多目标聚合模块架构指南 docs/MULTI_TARGET_GUIDE.md；
+5. 把源码目录 io/github/clearkit/starter 挪到新包名对应的目录，恢复可执行权限，并校验零占位残留。
 """
 import argparse
 import os
@@ -46,6 +47,136 @@ def fail(msg: str) -> None:
     sys.exit(1)
 
 
+def parse_hex_rgb(text: str) -> tuple[int, int, int]:
+    s = text.strip().lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", s):
+        fail(f"--accent 必须是 6 位十六进制颜色，例如 #D6336C：{text}")
+    return int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16)
+
+
+def _mix_rgb(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    return tuple(max(0, min(255, round(a[i] + (b[i] - a[i]) * t))) for i in range(3))
+
+
+def _rel_luminance(rgb: tuple[int, int, int]) -> float:
+    def ch(v: int) -> float:
+        x = v / 255.0
+        return x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2])
+
+
+def contrast_ratio_rgb(a: tuple[int, int, int], b: tuple[int, int, int]) -> float:
+    la, lb = _rel_luminance(a) + 0.05, _rel_luminance(b) + 0.05
+    return max(la, lb) / min(la, lb)
+
+
+def _ensure_contrast(fg: tuple[int, int, int], bg: tuple[int, int, int], target: tuple[int, int, int], min_ratio: float = 4.5):
+    if contrast_ratio_rgb(fg, bg) >= min_ratio:
+        return fg
+    for step in range(1, 21):
+        cand = _mix_rgb(fg, target, step / 20.0)
+        if contrast_ratio_rgb(cand, bg) >= min_ratio:
+            return cand
+    return target
+
+
+def _best_on(bg: tuple[int, int, int]) -> tuple[int, int, int]:
+    white, dark = (255, 255, 255), (26, 26, 26)
+    return dark if contrast_ratio_rgb(dark, bg) > contrast_ratio_rgb(white, bg) else white
+
+
+def _hex(rgb: tuple[int, int, int]) -> str:
+    return f"{rgb[0]:02X}{rgb[1]:02X}{rgb[2]:02X}"
+
+
+def derive_accent_tokens(seed_hex: str) -> dict[str, str]:
+    seed = parse_hex_rgb(seed_hex)
+    white, black = (255, 255, 255), (0, 0, 0)
+    dark_ground, dark_surface = (15, 20, 19), (24, 32, 32)
+    light_on = _best_on(seed)
+    light_soft = _mix_rgb(white, seed, 0.12)
+    light_ink = _ensure_contrast(_mix_rgb(seed, black, 0.25), white, (17, 19, 23))
+    dark_accent = _mix_rgb(seed, white, 0.45)
+    dark_on = _best_on(dark_accent)
+    dark_soft = _mix_rgb(dark_ground, seed, 0.24)
+    dark_ink = _ensure_contrast(_mix_rgb(dark_accent, white, 0.30), dark_surface, white)
+    dark_hero = _mix_rgb(dark_ground, seed, 0.35)
+    return {
+        "light_accent": _hex(seed),
+        "light_on": _hex(light_on),
+        "light_soft": _hex(light_soft),
+        "light_ink": _hex(light_ink),
+        "dark_accent": _hex(dark_accent),
+        "dark_on": _hex(dark_on),
+        "dark_soft": _hex(dark_soft),
+        "dark_ink": _hex(dark_ink),
+        "dark_hero": _hex(dark_hero),
+    }
+
+
+def apply_accent(root: Path, package: str, seed_hex: str) -> dict[str, str]:
+    t = derive_accent_tokens(seed_hex)
+    pkg_rel = Path(package.replace(".", "/"))
+    theme_kt = root / "app" / "src" / "main" / "kotlin" / pkg_rel / "app" / "ui" / "theme" / "Theme.kt"
+    if theme_kt.is_file():
+        s = theme_kt.read_text(encoding="utf-8")
+        # 浅色与深色基线默认青绿色槽位精准替换
+        repl = [
+            ("accent = Color(0xFF0B6E69),", f"accent = Color(0xFF{t['light_accent']}),"),
+            ("onAccent = Color.White,", f"onAccent = Color(0xFF{t['light_on']}),"),
+            ("accentSoft = Color(0xFFDCF1EE),", f"accentSoft = Color(0xFF{t['light_soft']}),"),
+            ("accentInk = Color(0xFF08524E),", f"accentInk = Color(0xFF{t['light_ink']}),"),
+            ("ok = Color(0xFF0B6E69),", f"ok = Color(0xFF{t['light_accent']}),"),
+            ("hero = Color(0xFF0B6E69),", f"hero = Color(0xFF{t['light_accent']}),"),
+            ("accent = Color(0xFF4FD1C5),", f"accent = Color(0xFF{t['dark_accent']}),"),
+            ("onAccent = Color(0xFF00302C),", f"onAccent = Color(0xFF{t['dark_on']}),"),
+            ("accentSoft = Color(0xFF1E3F3C),", f"accentSoft = Color(0xFF{t['dark_soft']}),"),
+            ("accentInk = Color(0xFF7FE3DA),", f"accentInk = Color(0xFF{t['dark_ink']}),"),
+            ("ok = Color(0xFF4FD1C5),", f"ok = Color(0xFF{t['dark_accent']}),"),
+            ("hero = Color(0xFF133B38),", f"hero = Color(0xFF{t['dark_hero']}),"),
+        ]
+        for old, new in repl:
+            s = s.replace(old, new)
+        theme_kt.write_text(s, encoding="utf-8")
+
+    host_theme = root / "hook" / "ui" / "src" / "main" / "kotlin" / pkg_rel / "hook" / "ui" / "HostTheme.kt"
+    if host_theme.is_file():
+        s = host_theme.read_text(encoding="utf-8")
+        repl = [
+            ('val accent = c("#0B6E69", "#4FD1C5")', f'val accent = c("#{t["light_accent"]}", "#{t["dark_accent"]}")'),
+            ('val onAccent = c("#FFFFFF", "#00302C")', f'val onAccent = c("#{t["light_on"]}", "#{t["dark_on"]}")'),
+            ('val accentText = c("#0B6E69", "#4FD1C5")', f'val accentText = c("#{t["light_ink"]}", "#{t["dark_ink"]}")'),
+            ('val accentSoft = c("#DCF1EE", "#1E3F3C")', f'val accentSoft = c("#{t["light_soft"]}", "#{t["dark_soft"]}")'),
+            ('val onAccentSoft = c("#08524E", "#7FE3DA")', f'val onAccentSoft = c("#{t["light_ink"]}", "#{t["dark_ink"]}")'),
+            ('val ok = c("#0B6E69", "#4FD1C5")', f'val ok = c("#{t["light_accent"]}", "#{t["dark_accent"]}")'),
+            ('val inverseAccent = c("#4FD1C5", "#0B6E69")', f'val inverseAccent = c("#{t["dark_accent"]}", "#{t["light_accent"]}")'),
+            ('val onInverseAccent = c("#00302C", "#FFFFFF")', f'val onInverseAccent = c("#{t["dark_on"]}", "#{t["light_on"]}")'),
+            ('val okSoft = c("#DCF1EE", "#1E3F3C")', f'val okSoft = c("#{t["light_soft"]}", "#{t["dark_soft"]}")'),
+        ]
+        for old, new in repl:
+            s = s.replace(old, new)
+        host_theme.write_text(s, encoding="utf-8")
+    return t
+
+
+def write_multi_target_guide(root: Path, name: str, code: str) -> None:
+    doc = root / "docs" / "MULTI_TARGET_GUIDE.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(
+        f"""# {name}（{code}）多目标聚合架构指引
+
+本项目以 `--preset multi` 生成，适合同时覆盖多个宿主应用（参考 ClearKit 家族多目标模块分层）：
+
+## 推荐模块拆分
+- `:core:model` / `:core:settings` / `:core:symbols`：跨目标共享的数据模型、配置存储与符号描述。
+- `:core:hook-runtime` / `:core:host-ui`：基于 ClearKit `:clearkit-view` 的宿主悬浮胶囊、拖拽抽屉与队列 Toast，各目标共享一套宿主端控件。
+- `:target:<app>`：每个宿主独立成模块，各自维护声明式功能注册表、实物预览与 DexKit 符号查询，互不泄漏包名与内部类。
+- `:app`：聚合全部 `:target:*` 目标面板，复用 `:clearkit-ui` 的 `ClearShell(adaptive = true)`、`LazyPageFrame`、`HeroCarousel` 与 `LivePreviewCanvas`。
+""",
+        encoding="utf-8",
+    )
+
+
 def check_args(a) -> None:
     if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}", a.package):
         fail(f"--package 要像 io.github.你的名字.模块名（全小写，至少三段）：{a.package}")
@@ -57,6 +188,8 @@ def check_args(a) -> None:
         fail(f"--repo 要写成 所有者/仓库名：{a.repo}")
     if a.launch_activity and "." not in a.launch_activity:
         fail(f"--launch-activity 要写完整类名：{a.launch_activity}")
+    if a.accent:
+        parse_hex_rgb(a.accent)
     if not a.name.strip() or not a.host.strip():
         fail("--name 和 --host 不能是空的")
     if not STARTER.is_dir():
@@ -85,7 +218,6 @@ def ensure_executables(root: Path) -> None:
 
 
 def replacements(a):
-    # 顺序有讲究：长的、包含别的占位的先换
     pairs = [
         ("OWNER/ClearStarter", a.repo),
         (OLD_PKG, a.package),
@@ -132,7 +264,6 @@ def move_packages(root: Path, package: str) -> int:
         new = src_root / new_rel
         new.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(old), str(new))
-        # 删掉挪空的 io/github/clearkit 目录
         d = old.parent
         while d != src_root and d.is_dir() and not any(d.iterdir()):
             d.rmdir()
@@ -172,6 +303,8 @@ def main() -> None:
     ap.add_argument("--code", required=True, help="模块英文名（大驼峰），例如 FooClear")
     ap.add_argument("--repo", required=True, help="GitHub 仓库，例如 wzgrx/FooClear")
     ap.add_argument("--launch-activity", default="", help="宿主启动页完整类名（不知道就先不给，见 docs/11「查启动页类名」）")
+    ap.add_argument("--accent", default="", help="可选：6 位强调色种子（例如 #D6336C），自动按 WCAG AA 推导并写入双端主题")
+    ap.add_argument("--preset", choices=["single", "multi"], default="single", help="工程预设：single（单宿主）或 multi（多目标聚合）")
     a = ap.parse_args()
     check_args(a)
     out = Path(os.path.expanduser(a.out)).resolve()
@@ -181,6 +314,9 @@ def main() -> None:
         copy_tree(out)
         changed = rewrite_text(out, replacements(a))
         moved = move_packages(out, a.package)
+        accent_tokens = apply_accent(out, a.package, a.accent) if a.accent else None
+        if a.preset == "multi":
+            write_multi_target_guide(out, a.name, a.code)
         ensure_executables(out)
         left = leftovers(out, bool(a.launch_activity))
         if left:
@@ -193,6 +329,10 @@ def main() -> None:
         shutil.rmtree(out, ignore_errors=True)
         raise
     print(f"已生成 {out}：替换了 {changed} 个文件，挪了 {moved} 个源码目录")
+    if accent_tokens:
+        print(f"已应用强调色种子 #{accent_tokens['light_accent']}（浅色 ink #{accent_tokens['light_ink']} / 深色 accent #{accent_tokens['dark_accent']}）")
+    if a.preset == "multi":
+        print("已生成多目标聚合指引：docs/MULTI_TARGET_GUIDE.md")
     dexadapt = out.parent / "dexadapt"
     clearkit = out.parent / "clear-kit"
     print()

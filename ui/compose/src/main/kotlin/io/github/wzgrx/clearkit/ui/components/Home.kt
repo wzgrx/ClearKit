@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,12 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
-import io.github.wzgrx.clearkit.ui.theme.CardRadius
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
-import io.github.wzgrx.clearkit.ui.theme.Radius
 import io.github.wzgrx.clearkit.ui.theme.Space
 
 /** 首页上的区块标题（“常用开关”“快捷入口”“最近改动”）：卡片外一行大字，右边一个文字动作。 */
@@ -51,7 +50,7 @@ fun BlockHeading(text: String, action: String? = null, onAction: (() -> Unit)? =
         if (action != null && onAction != null) {
             Text(
                 action, style = Clear.type.body, fontWeight = FontWeight.Medium, color = Clear.colors.accentInk,
-                modifier = Modifier.clip(RoundedCornerShape(Radius.block)).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 10.dp, vertical = 8.dp),
+                modifier = Modifier.clip(Clear.shapes.block).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 10.dp, vertical = 8.dp),
             )
         }
     }
@@ -68,8 +67,9 @@ private val heroChip: Color @Composable get() = Color.White.copy(alpha = if (Cle
 fun HeroCard(status: String, action: String? = null, onAction: (() -> Unit)? = null, line: String? = null, content: @Composable ColumnScope.() -> Unit = {}) {
     CloseCard()
     val c = Clear.colors
+    val s = Clear.shapes
     Column(
-        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(RoundedCornerShape(Radius.hero)).background(c.hero)
+        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(s.hero).background(c.hero)
             .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -84,7 +84,7 @@ fun HeroCard(status: String, action: String? = null, onAction: (() -> Unit)? = n
             Text(status, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.onHero, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (action != null && onAction != null) {
                 Row(
-                    Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(heroChip).clickable(role = Role.Button, onClick = onAction)
+                    Modifier.height(32.dp).clip(s.pill).background(heroChip).clickable(role = Role.Button, onClick = onAction)
                         .padding(start = 12.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -118,9 +118,10 @@ fun HeroNumber(label: String?, number: String, unit: String) {
 fun HeroChips(items: List<Pair<String, String>>) {
     if (items.isEmpty()) return
     val c = Clear.colors
+    val chipShape = Clear.shapes.rounded(10.dp)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items.forEach { (label, n) ->
-            Row(Modifier.clip(RoundedCornerShape(10.dp)).background(heroChip).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Row(Modifier.clip(chipShape).background(heroChip).padding(horizontal = 10.dp, vertical = 4.dp)) {
                 Text("$label ", style = Clear.type.caption, color = c.onHero)
                 Text(n, style = Clear.type.caption, fontWeight = FontWeight.Bold, color = c.onHero)
             }
@@ -143,12 +144,16 @@ fun <T> TileGrid(items: List<T>, columns: Int = 2, tile: @Composable (T, Modifie
     }
 }
 
-/** 常用开关的一格：场景色图标 + 右上角开关，下面是名字和它在哪。整格点一下开关。 */
+/** 常用开关的一格：场景色图标 + 右上角开关，下面是名字和它在哪。整格点一下开关并触发触觉反馈。 */
 @Composable
 fun ToggleTile(icon: ImageVector, hue: ClearHue, title: String, subtitle: String?, checked: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Clear.colors
+    val haptics = Clear.haptics
     Column(
-        modifier.clip(RoundedCornerShape(CardRadius)).background(c.surface).clickable(role = Role.Switch, onClickLabel = title, onClick = onClick).padding(14.dp),
+        modifier.clip(Clear.shapes.card).background(c.surface).clickable(role = Role.Switch, onClickLabel = title, onClick = {
+            haptics.perform(if (!checked) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
+            onClick()
+        }).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -164,6 +169,7 @@ fun ToggleTile(icon: ImageVector, hue: ClearHue, title: String, subtitle: String
 }
 
 /** 快捷入口的一项。 */
+@Immutable
 data class QuickEntry(val key: String, val label: String, val icon: ImageVector)
 
 /** 快捷入口：一张卡片里四列图标，点了去对应的页。 */
@@ -171,8 +177,9 @@ data class QuickEntry(val key: String, val label: String, val icon: ImageVector)
 fun QuickGrid(entries: List<QuickEntry>, onClick: (QuickEntry) -> Unit) {
     CloseCard()
     val c = Clear.colors
+    val s = Clear.shapes
     Column(
-        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(c.surface)
+        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(s.card).background(c.surface)
             .padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -180,10 +187,10 @@ fun QuickGrid(entries: List<QuickEntry>, onClick: (QuickEntry) -> Unit) {
             Row {
                 row.forEach { e ->
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(Radius.small)).clickable(role = Role.Button, onClickLabel = e.label) { onClick(e) }.padding(bottom = 6.dp),
+                        Modifier.weight(1f).clip(s.small).clickable(role = Role.Button, onClickLabel = e.label) { onClick(e) }.padding(bottom = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(Radius.small)).background(c.muted), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).clip(s.small).background(c.muted), contentAlignment = Alignment.Center) {
                             Icon(e.icon, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
                         }
                         Text(e.label, style = Clear.type.caption, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -199,6 +206,7 @@ fun QuickGrid(entries: List<QuickEntry>, onClick: (QuickEntry) -> Unit) {
 @Composable
 fun UndoRow(title: String, time: String, divider: Boolean, onUndo: () -> Unit) {
     val c = Clear.colors
+    val haptics = Clear.haptics
     CardRow(divider) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = CardPadding, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -207,7 +215,10 @@ fun UndoRow(title: String, time: String, divider: Boolean, onUndo: () -> Unit) {
             }
             Spacer(Modifier.width(10.dp))
             Row(
-                Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(Radius.field)).background(c.accentSoft).clickable(role = Role.Button, onClick = onUndo)
+                Modifier.heightIn(min = 32.dp).clip(Clear.shapes.field).background(c.accentSoft).clickable(role = Role.Button, onClick = {
+                    haptics.perform(ClearHaptic.CONFIRM)
+                    onUndo()
+                })
                     .padding(start = 8.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {

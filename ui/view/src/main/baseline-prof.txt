@@ -1,0 +1,11 @@
+# 宿主端纯 View 套件基线配置（安装时 AOT 编译高频弹簧物理、悬浮胶囊、抽屉与色板方法）
+HSPLio/github/wzgrx/clearkit/view/ClearViewColorsKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/ViewAccent*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/ViewMotion*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostSpring*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostViewSpring;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostFloatingCapsule*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostSheet*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostToast*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostUi;->**(**)**
+Lio/github/wzgrx/clearkit/view/**;

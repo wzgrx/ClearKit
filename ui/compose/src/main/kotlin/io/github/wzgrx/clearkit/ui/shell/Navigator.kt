@@ -1,7 +1,5 @@
 package io.github.wzgrx.clearkit.ui.shell
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -10,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
-import io.github.wzgrx.clearkit.ui.components.Text
+import io.github.wzgrx.clearkit.ui.components.ConfirmDialog
 
 /** 页面间跳转：[open] 压一页，[back] 退一页（栈底时退出单页入口）。 */
 class Navigator(
@@ -122,15 +120,36 @@ fun UnsavedGuard(dirty: Boolean, onSave: (() -> Unit)? = null) {
         }
     }
     if (asking) {
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            title = { Text("还有没保存的修改") },
-            text = { Text("离开后这些修改会丢掉。") },
-            confirmButton = {
-                if (onSave != null) TextButton(onClick = { asking = false; onSave(); nav.force() }) { Text("保存并离开") }
-                else TextButton(onClick = { asking = false }) { Text("继续编辑") }
-            },
-            dismissButton = { TextButton(onClick = { asking = false; nav.force() }) { Text("放弃修改") } },
-        )
+        if (onSave != null) {
+            ConfirmDialog(
+                title = "还有没保存的修改",
+                message = "离开后这些修改会丢掉，也可以直接保存并离开。",
+                confirmText = "保存并离开",
+                dismissText = "放弃修改",
+                danger = false,
+                onDismiss = {
+                    asking = false
+                    nav.force()
+                },
+                onConfirm = {
+                    asking = false
+                    onSave()
+                    nav.force()
+                },
+            )
+        } else {
+            ConfirmDialog(
+                title = "还有没保存的修改",
+                message = "离开后这些修改会丢掉。",
+                confirmText = "放弃修改",
+                dismissText = "继续编辑",
+                danger = true,
+                onDismiss = { asking = false },
+                onConfirm = {
+                    asking = false
+                    nav.force()
+                },
+            )
+        }
     }
 }

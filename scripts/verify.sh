@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ClearKit 仓库统一本地门禁：
-#   bash scripts/verify.sh          # Python 工具与模板卫生单测 + :clearkit-ui / :clearkit-view 单测与 Release Lint
+#   bash scripts/verify.sh          # Python 工具/API/文档门禁 + :clearkit-ui / :clearkit-view / :catalog 单测、视觉回归、Release Lint(0 问题) 与 MavenLocal 发布
 #   bash scripts/verify.sh --full   # 额外执行 AGENTS.md 规定的完整流程：生成临时模块 -> git init -> 跑完生成项目 verify.sh -> 验证 guard.sh 拦截 -> 清理临时目录
 set -euo pipefail
 
@@ -15,8 +15,10 @@ for arg in "$@"; do
   esac
 done
 
-echo "==> [1/3] 运行 Python 工具与模板卫生单测（tests/test_tools.py）"
+echo "==> [1/3] 运行 Python 工具单测、公开 API 守护与文档死链校验"
 python3 -m unittest discover -s "$REPO/tests" -v
+python3 "$REPO/tools/check_api.py"
+python3 "$REPO/tools/check_docs.py"
 
 : "${ANDROID_HOME:=$HOME/Android/Sdk}"
 export ANDROID_HOME
@@ -25,61 +27,27 @@ if [[ ! -d "$ANDROID_HOME" ]]; then
   exit 1
 fi
 
-HARNESS="$(mktemp -d /tmp/clearkit-ui-verify.XXXXXX)"
 TEMP_MOD=""
 cleanup() {
-  rm -rf "$HARNESS"
   if [[ -n "$TEMP_MOD" && -d "$TEMP_MOD" ]]; then
     rm -rf "$TEMP_MOD"
   fi
 }
 trap cleanup EXIT
 
-echo "==> [2/3] 构建、单测并 Lint :clearkit-ui 与 :clearkit-view"
-mkdir -p "$HARNESS/gradle"
-cp "$REPO/starter/gradle/libs.versions.toml" "$HARNESS/gradle/libs.versions.toml"
-cp "$REPO/starter/gradle.properties" "$HARNESS/gradle.properties"
-cat > "$HARNESS/settings.gradle.kts" <<EOF
-pluginManagement {
-    repositories {
-        google {
-            content {
-                includeGroupByRegex("com\\\\.android.*")
-                includeGroupByRegex("com\\\\.google.*")
-                includeGroupByRegex("androidx.*")
-            }
-        }
-        mavenCentral()
-        gradlePluginPortal()
-    }
-}
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-rootProject.name = "clearkit-ui-verify"
-include(":clearkit-ui", ":clearkit-view")
-project(":clearkit-ui").projectDir = file("$REPO/ui/compose")
-project(":clearkit-view").projectDir = file("$REPO/ui/view")
-EOF
-cat > "$HARNESS/build.gradle.kts" <<'EOF'
-plugins {
-    alias(libs.plugins.android.library) apply false
-    alias(libs.plugins.kotlin.compose) apply false
-}
-EOF
-
-"$REPO/starter/gradlew" -p "$HARNESS" --console=plain --no-configuration-cache \
+echo "==> [2/3] 构建、单测、视觉渲染回归、Release Lint 与 Maven Local 发布"
+"$REPO/gradlew" --console=plain \
   :clearkit-ui:testDebugUnitTest \
   :clearkit-view:testDebugUnitTest \
+  :catalog:testDebugUnitTest \
   :clearkit-ui:lintRelease \
-  :clearkit-view:lintRelease
+  :clearkit-view:lintRelease \
+  :catalog:lintRelease \
+  :catalog:assembleRelease \
+  publishToMavenLocal
 
 lint_issues=0
-for mod in "$REPO/ui/compose" "$REPO/ui/view"; do
+for mod in "$REPO/ui/compose" "$REPO/ui/view" "$REPO/catalog"; do
   xml="$mod/build/reports/lint-results-release.xml"
   if [[ ! -f "$xml" ]]; then
     echo "错误：未找到 Lint 报告 $xml" >&2
@@ -93,10 +61,10 @@ for mod in "$REPO/ui/compose" "$REPO/ui/view"; do
   fi
 done
 if [[ "$lint_issues" -gt 0 ]]; then
-  echo "错误：ClearKit UI 库存在 $lint_issues 个 Lint 问题" >&2
+  echo "错误：ClearKit 存在 $lint_issues 个 Release Lint 问题" >&2
   exit 1
 fi
-echo "✓ :clearkit-ui 与 :clearkit-view 单测与 Release Lint（0 问题）全部通过"
+echo "✓ :clearkit-ui / :clearkit-view / :catalog 单测、视觉回归、Release Lint（0 问题）与 MavenLocal 全部通过"
 
 if $FULL; then
   PARENT="$(dirname "$REPO")"

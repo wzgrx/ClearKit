@@ -33,7 +33,13 @@ Jetpack Compose `OverscrollEffect.applyToFling(velocity, performFling)` 中，**
 
 ## 5. 实物预览与卡片流的重组纪律
 
-- **严禁在每个预览块内独立挂载 `animateColorAsState`**：单卡 30~60 个独立动画会在联动闪烁时引发明显掉帧；改为**单卡级 `Animatable` + 绘制期 `Modifier.drawBehind`** 统一渲染脉冲光环（见 `starter` 的 `PagePreview.kt`）。
+- **严禁在每个预览块内独立挂载 `animateColorAsState`**：单卡 30~60 个独立动画会在联动闪烁时引发明显掉帧；优先直接复用 `:clearkit-ui` 的 `LivePreviewCanvas` / `LivePreviewController`（单卡级 `Animatable` + 绘制期 `drawBehind` 脉冲光环 + 「已净化 / 原貌」对比切换）。
 - **`CardFlow` 记忆必须带键**：`CardRow` / `CloseCard` / `InCard` 必须以 `remember(flow)` 记忆首尾状态，切换 `flowKey` 时圆角才不会错乱。
+
+## 6. Compose 稳定性白名单与精细化基线配置
+
+- `:clearkit-ui` 已配置 `ui/compose/compose_compiler_config.conf`（`composeCompiler.stabilityConfigurationFiles`），将主题、形状、动效、页签与预览热点模型标记为稳定，避免跨模块调用触发非必要重组。
+- `:clearkit-ui` 与 `:clearkit-view` 均随库打包精细化 `baseline-prof.txt`（覆盖主题、动效、页面栈、预览与宿主弹簧/浮层热路径），各下游模块打包 APK 时自动合并。
+- `:catalog` 附带 `CatalogVisualRegressionTest`（JVM Robolectric 原生图形模式），每次门禁自动回归浅/深色、大字号 `1.5×` 与平板大屏自适应布局。
 
 > 其它模块复用同一套源码时，仍需保留各自的发布门禁与真机 `dumpsys gfxinfo` 帧率验收；库源码测试通过不能替代各模块的实机验收。

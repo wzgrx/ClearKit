@@ -80,6 +80,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":clearkit-ui"))
     implementation(project(":hook:features"))
     compileOnly(libs.libxposed.api)
     implementation(libs.libxposed.service)

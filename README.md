@@ -1,25 +1,20 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/release-v2.0.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.0.0)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
 [![Compose](https://img.shields.io/badge/Compose%20BOM-2026.11.01-4285F4)](#共用-ui-库clearkit-ui--clearkit-view)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本：**[v1.1.0](https://github.com/wzgrx/ClearKit/releases/tag/v1.1.0)**（2026-12-01）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
+> 当前版本：**[v2.0.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.0.0)**（2026-12-01）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
 
-**ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**共用界面库、设计规范、脚手架模板与自动化工具集**：
-- **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——主题色板、WCAG AA 自动对比度推导、HyperOS 物理转场 `PageStack`、液态玻璃底栏（滚动自动节流取景）、修复速度契约的 `RubberBandOverscroll`、`LazyPageFrame` 虚拟化页骨架、`HeroCarousel` 多卡轮播、卡片流拼接与统一线条图标。
-- **`ui/view`（`:clearkit-view`）**：宿主进程纯代码 Android View 色板与转场参数库——零资源依赖、支持 `ViewAccent.from(seedArgb)` 与 App 端像素级同源。
-- **`starter/` + `tools/new_module.py`**：一条命令生成开箱即构建、带完整门禁与防越界护栏的新模块工程。
-- **`blender/` + `tools/svg2vector.py`**：一条命令渲染水晶玻璃家族图标与 Android 自适应矢量资源。
-- **`docs/` + `skills/` + `scripts/verify.sh`**：面向人与 AI 的全链路规范、踩坑经验与一键本地门禁。
-
-### v1.1.0 重点升级
-
-- **120Hz 顺滑滚动与回弹根治**：重写 `RubberBandOverscroll` 修正 `applyToFling` 速度契约（根治列表中段下滑松手误反弹），补齐亚像素死区、边界反向透传、跨轴隔离与静止零 GPU 离屏层。
-- **虚拟化页面骨架与玻璃底栏自动节流**：新增 `LazyPageFrame` / `LazyCardGroup` / `ScrollPageFrame` 与 `ScrollBackdropBudget`，根页签高速滑动期间自动暂停底栏全屏模糊取景并在停稳 `120ms` 后恢复。
-- **多卡轮播与全端配色对齐**：新增 `HeroCarousel` 全套 Bento 轮播组件；`ClearAccent` 与宿主端 `ViewAccent` 共同支持 `from(seed)` WCAG AA ≥ 4.5:1 自动对比度修正、新增 `Copper` 预设与 `ViewSpace`。
-- **工程健壮性与统一门禁**：修复 `PageMotion` / `ViewMotion` 过阻尼 `NaN`、`UnsavedGuard` 栈深归属、`Navigator` 来源矩形泄漏、`GlassTabBar` 拖拽竞态与 `CardFlow` 记忆键；新增 `scripts/verify.sh` 与全套 Python / Compose / View 自动化单测（Release Lint 0 问题）。
+**ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**：
+- **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色、HyperOS 物理转场 `PageStack`、液态玻璃底栏与滚动渐进页头 `headerGlass`、大屏自适应玻璃侧轨 `GlassNavRail` / `AdaptiveTwoPane`、`LazyPageFrame` 虚拟化页骨架、`HeroCarousel` 多卡轮播、`LivePreviewCanvas` 实物预览引擎及全套高频业务组件。
+- **`ui/view`（`:clearkit-view`）**：宿主进程**零 Compose、零 AndroidX、零资源依赖**纯代码 View 套件——像素级同源色板 `ViewAccent.from`、120Hz 物理弹簧 `HostViewSpring`、免悬浮窗权限 `HostFloatingCapsule` 悬浮球、可拖拽 `HostSheet` 底部抽屉（支持 Android 12+ 虚化）、队列化 `HostToast` 提示与进度胶囊及 `HostUi` 原子控件。
+- **`catalog/`（`:catalog`）**：独立可视化陈列馆 App 与 Robolectric 视觉渲染回归测试套件，支持一键调参体验 App 端与宿主端全部能力。
+- **`starter/` + `tools/new_module.py`**：一条命令（支持 `--accent` 与 `--preset single|multi`）生成开箱即构建、带完整门禁与防越界护栏的新模块工程。
+- **`blender/` + `tools/svg2vector.py`**：一条命令渲染水晶玻璃家族图标与 Android 自适应矢量资源（支持 `<use>`、透明度与整目录批量转换）。
+- **`docs/` + `skills/` + `scripts/verify.sh` + `scripts/release.sh` + `.github/workflows/ci.yml`**：全链路规范、公开 API 守护、文档死链门禁、自动化发版与 CI。
 
 ![家族图标：哔哩净界、红薯净界、红果映境](examples/family/family.png)
 
@@ -29,8 +24,9 @@
 
 | 你要做的事 | 看这里 |
 |---|---|
-| **接入共用 UI 库（Compose & View）** | [ui/README.md](ui/README.md)：组件全览、120Hz `LazyPageFrame`、液态玻璃与接入代码 |
-| **120Hz 滚动、回弹与页面栈性能规范** | [docs/ui-page-stack-performance.md](docs/ui-page-stack-performance.md)：`RubberBandOverscroll`、`PageStack` 与取景节流原理 |
+| **接入共用 UI 库（Compose & View / Maven / `includeBuild`）** | [ui/README.md](ui/README.md)：组件全览、G² 圆角、触觉、实物预览引擎、大屏自适应与接入代码 |
+| **开发宿主内悬浮球、抽屉与 Toast（纯 View 零依赖）** | [docs/12-host-view-kit.md](docs/12-host-view-kit.md)：`:clearkit-view` 完整开发指南与宿主安全纪律 |
+| **120Hz 滚动、回弹、稳定性与页面栈性能规范** | [docs/ui-page-stack-performance.md](docs/ui-page-stack-performance.md)：`RubberBandOverscroll`、`PageStack`、稳定性白名单与基线配置 |
 | 第一次了解净界家族与分工边界 | [docs/00-overview.md](docs/00-overview.md)：哪些统一、哪些各自定、8 阶段过关条件 |
 | 给新模块起名与定强调色 | [docs/01-naming.md](docs/01-naming.md) · [docs/02-color.md](docs/02-color.md) |
 | 设计与一键渲染家族图标 | [docs/03-icon-design.md](docs/03-icon-design.md) · [docs/04-icon-pipeline.md](docs/04-icon-pipeline.md) |
@@ -45,46 +41,49 @@
 
 ## 共用 UI 库（`:clearkit-ui` & `:clearkit-view`）
 
-将 ClearKit 与业务模块仓库并排放在同一父目录（如 `~/projects/clear-kit`、`~/projects/<模块>`），在业务模块的 `settings.gradle.kts` 直接源码引入：
+支持三种接入方式（详见 [ui/README.md](ui/README.md)）：
 
-```kotlin
-include(":clearkit-ui", ":clearkit-view")
-project(":clearkit-ui").projectDir = file("../clear-kit/ui/compose")
-project(":clearkit-view").projectDir = file("../clear-kit/ui/view")
-```
-
-```kotlin
-// App 模块（Compose）
-implementation(project(":clearkit-ui"))
-
-// 宿主进程 UI 模块（纯代码 View，无 Compose 与模块资源依赖）
-implementation(project(":clearkit-view"))
-```
+1. **家族并排源码直连（零发版延迟，默认推荐）**：
+   ```kotlin
+   // settings.gradle.kts
+   include(":clearkit-ui", ":clearkit-view")
+   project(":clearkit-ui").projectDir = file("../clear-kit/ui/compose")
+   project(":clearkit-view").projectDir = file("../clear-kit/ui/view")
+   ```
+2. **Gradle 复合构建（`includeBuild`）**：
+   ```kotlin
+   includeBuild("../clear-kit")
+   // 依赖：implementation("io.github.wzgrx.clearkit:clearkit-ui")
+   ```
+3. **本地 Maven 构件发布**：在 ClearKit 根目录执行 `./gradlew publishToMavenLocal` 即可输出 `io.github.wzgrx.clearkit:clearkit-ui` 与 `io.github.wzgrx.clearkit:clearkit-view`（含 sources jar）。
 
 ### 核心能力一览
 
 | 维度 | 说明 |
 |---|---|
-| **120Hz 顺滑滚动与回弹** | `RubberBandOverscroll` 严格遵守 `velocity - consumed` 契约，根治中段下滑误反弹；内置 `0.5px` 亚像素死区、边缘反向拨回透传、`1.15×` 跨轴隔离、静止零 GPU 离屏层 |
-| **虚拟化页面骨架** | `LazyPageFrame` + `LazyCardGroup` 原生基于 `LazyColumn`，配合 `ScrollBackdropBudget` 在高速滚动期间自动暂停底栏全屏玻璃取景，停稳 `120ms` 后恢复 |
-| **HyperOS 物理页面栈** | `PageStack` + `PageMotion` 实现 1:1 预测式返回、下层 1/4 视差压暗、卡片展开缩放、完全离屏层零重测、独立 Lifecycle/ViewModel 存储与自动来源清理 |
-| **主题与 WCAG AA 对比度** | `ClearTheme` + `ClearAccent`（内置 `Teal` / `Rose` / `Copper` 及任意 `from(seed)`），与宿主端 `ViewAccent.from(seedArgb)` 保持像素级同源且自动保障 `accentInk` 对比度 ≥ 4.5:1 |
-| **丰富家族组件** | `HeroCard`、`HeroCarousel`（Bento 多卡轮播）、`TileGrid`、`QuickGrid`、`CardFlow` 自动拼接行组件、`Segmented`、`FilterPills`、`ClearSwitch`、`ClearSheet`、`ClearIcons` 线条图标集 |
-
-详细接口与最佳实践见 [ui/README.md](ui/README.md)。
+| **G² 连续圆角与触觉反馈** | 基于已引入 `kyant-shapes` 封装全库 `ClearShapes`（`RoundedCornerStyle.Continuous`）；新增 `ClearHaptics` 自动按 Android 14+ / 旧版分级触发线性马达触感 |
+| **120Hz 顺滑滚动与回弹** | `RubberBandOverscroll` 严守 `velocity - consumed` 契约，根治中段下滑误反弹；`LazyPageFrame` + `ScrollBackdropBudget` 自动节流底栏取景；内置 `compose_compiler_config.conf` 稳定性白名单与精细化 Baseline Profile |
+| **全套高频业务组件** | 除基础卡片流与 `HeroCarousel` 外，补齐 `ClearSlider` / `SliderRow`、`ClearDialog` / `ConfirmDialog` / `InputDialog`、`ClearToastHost` / `FloatingUndoBar`、`ExpandableCard`、`CheckboxRow`、`ClearDropdown`、`SplitButton`、`FloatingActionBar`、`ClearPullToRefresh`、`ClearShimmer` / `SkeletonRow` 与 80+ 统一线条图标 |
+| **可复用实物预览引擎** | `LivePreviewCanvas` + `LivePreviewController`：单卡级 `Animatable` 绘制期脉冲光环、双向配置联动、内置「已净化 / 原貌」一键对比视图 |
+| **大屏自适应壳层与液态玻璃** | `ClearShell(adaptive = true)` 自动按 `ClearWindowSizeClass` 在折叠屏/平板切换侧边 `GlassNavRail` 与 `AdaptiveTwoPane` 双栏；页头内置滚动渐进磨砂 `headerGlass` 与低功耗降级 `LocalClearLowPower` |
+| **宿主端纯 View 完整套件** | `:clearkit-view` 内置 `HostFloatingCapsule`（免权限 `decorView` 悬浮球 + 120Hz 弹簧贴边 + 6dp 自动收折把手）、`HostSheet`（阻尼拖拽抽屉 + Android 12+ 可选虚化）、`HostToast`（队列提示 + 环形进度胶囊）与 `HostUi` 原子控件 |
 
 ---
 
-## 仓库验证（一条命令跑全套门禁）
-
-修改 ClearKit 源码、工具或模板后，在仓库根目录直接运行统一门禁：
+## 独立陈列馆、本地门禁与一键发版
 
 ```bash
-# 快速门禁（~20s）：Python 工具与模板卫生单测 + :clearkit-ui / :clearkit-view 单测与 Release Lint（0 警告）
+# 运行独立可视化陈列馆 App（安装到真机同屏体验 Compose 全组件与宿主 View 悬浮球/抽屉/Toast）
+./gradlew :catalog:installDebug
+
+# 快速门禁：Python 单测 + 公开 API 守护 + 文档死链校验 + :clearkit-ui / :clearkit-view / :catalog 单测、视觉回归、Release Lint(0 问题) 与 MavenLocal 发布
 bash scripts/verify.sh
 
 # 完整门禁：额外执行 AGENTS.md 全流程（生成临时模块 -> git init -> 跑通生成项目 verify.sh -> 验证 guard.sh 越界拦截 -> 自动清理）
 bash scripts/verify.sh --full
+
+# 发版演练（不修改 git / GitHub，完整产出 ClearKit-<ver>.zip、validation.json 与 SHA256SUMS.txt）
+bash scripts/release.sh --dry-run
 ```
 
 ---
@@ -97,13 +96,16 @@ python3 tools/new_module.py \
   --name 某某净界 --host 某某 \
   --host-package com.foo.app \
   --package io.github.wzgrx.fooclear \
-  --code FooClear --repo wzgrx/FooClear
+  --code FooClear --repo wzgrx/FooClear \
+  --accent "#D6336C" --preset single
 
 cd ~/projects/foo-clear && git init && git config core.hooksPath .githooks && git add -A && git commit -m "从 ClearKit 模板生成"
 scripts/verify.sh        # 单测 + lint + release 包，首次生成即应通过
 ```
 
-生成的项目自带：两个示例功能（JSON 接口改写、按特征挂方法）、两个通用拦截示例（广告 SDK、摇一摇传感器）、防越界改动护栏（`scripts/guard.sh`）、模块 App（自动生成功能页、实物预览、本机适配、诊断、备份）、宿主设置窗、冒烟脚本及 AI 交接文档（`AGENTS.md`、`docs/STATUS.md`、`docs/TASKS.md`）。
+- `--accent "#RRGGBB"`：按 WCAG AA ≥ 4.5:1 算法自动推导浅/深色强调组并同步写入 App 端 `Theme.kt` 与宿主端 `HostTheme.kt`。
+- `--preset multi`：额外生成多目标聚合模块架构指引 `docs/MULTI_TARGET_GUIDE.md`。
+- 生成的项目默认已接入 ClearKit 的 `LivePreviewCanvas` 实物预览引擎与完整防越界护栏（`scripts/guard.sh`）。
 
 > 需与 [DexAdapt](docs/10-environment.md) 并排放于 `../dexadapt`。
 
@@ -114,22 +116,16 @@ scripts/verify.sh        # 单测 + lint + release 包，首次生成即应通�
 需要 Blender 4.2 以上（推荐 5.2），无额外插件依赖：
 
 ```bash
-# 1. 复制模板，修改名称、颜色与形状（字段见 docs/04-icon-pipeline.md）
 cp blender/specs/template.json blender/specs/mymodule.json
-
-# 2. 快速预览（512px / 64 采样，数秒出图）
 blender -b --python blender/build_icon.py -- blender/specs/mymodule.json --out out/mymodule --quick
-
-# 3. 正式渲染（1024px / 512 采样）
 blender -b --python blender/build_icon.py -- blender/specs/mymodule.json --out out/mymodule
 ```
 
-输出包含母版 `master.png`、四种桌面效果 `preview.png`、Android 自适应资源 `android/res/`、商店图标 `store/icon-512.png`、宿主品牌图 `host/brand_mark_192.png` 以及安全区检查报告 `report.txt`。
-
-Android 13+ 单色主题图标与磁贴矢量转换：
+Android 13+ 单色主题图标与磁贴矢量转换（支持单文件或 `--batch-dir` 整目录批量转换）：
 
 ```bash
 python3 tools/svg2vector.py 线稿.svg -o app/src/main/res/drawable/ic_launcher_monochrome.xml
+python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable --size 24
 ```
 
 ![红薯净界的桌面效果预览](examples/renders/shuclear-preview.png)
@@ -150,26 +146,27 @@ python3 tools/svg2vector.py 线稿.svg -o app/src/main/res/drawable/ic_launcher_
 
 ```text
 clear-kit/
+├── settings.gradle.kts / build.gradle.kts / gradlew   独立根工程（支持 includeBuild 与 MavenLocal 分发）
 ├── ui/
 │   ├── README.md            共用界面库接入与组件文档
-│   ├── compose/             :clearkit-ui（Compose 主题、120Hz 滚动/回弹、PageStack、LazyPageFrame、组件、图标、单测）
-│   └── view/                :clearkit-view（宿主端 View 配色推导、间距/圆角/字号、ViewMotion 转场、单测）
-├── starter/                 新模块工程骨架（可直接构建，零具体宿主硬编码）
+│   ├── api/                 公开 Kotlin API 签名基线（tools/check_api.py 自动守护）
+│   ├── compose/             :clearkit-ui（G² 圆角、触觉、120Hz 动效、组件、实物预览引擎、自适应壳层、稳定性配置与单测）
+│   └── view/                :clearkit-view（宿主端零依赖色板、120Hz 弹簧、悬浮胶囊、拖拽抽屉、队列 Toast 与单测）
+├── catalog/                 :catalog 独立可视化陈列馆 App + Robolectric 视觉渲染与交互回归测试
+├── starter/                 新模块工程骨架（零具体宿主硬编码，已接入 LivePreviewCanvas）
 ├── tools/
-│   ├── new_module.py        从 starter/ 一键生成新模块工程（失败自动清理、自动恢复脚本权限）
-│   └── svg2vector.py        SVG → Android VectorDrawable（支持 SVGO 紧凑弧线与半径限幅）
-├── tests/
-│   └── test_tools.py        Python 工具链与 starter 模板卫生自动化单测
+│   ├── new_module.py        新模块生成器（支持 --accent WCAG 推导、--preset single|multi、失败自动清理）
+│   ├── svg2vector.py        SVG → Android VectorDrawable（支持 SVGO 紧凑弧线、<use>、opacity 与 --batch-dir）
+│   ├── check_api.py         公开 Kotlin API 表面守护工具
+│   └── check_docs.py        Markdown 站内死链与版本一致性门禁
+├── tests/test_tools.py      Python 工具、模板卫生与治理门禁单测
 ├── scripts/
-│   └── verify.sh            ClearKit 仓库统一本地门禁（--full 含临时模块生成与 guard 越界测试）
-├── blender/
-│   ├── crystal_kit.py       水晶玻璃图标材质、灯光、外发光与导出引擎（家族视觉基准）
-│   ├── build_icon.py        命令行入口：读 JSON 生成全套图标资源
-│   ├── specs/               图标配置与示例 SVG 线稿
-│   └── scenes/              定稿 Blender 参考场景
-├── docs/                    编号化完整设计/工程规范与检查清单（docs/checklists/）
-├── templates/               新模块文档模板（AGENTS、品牌说明、更新日志）
-├── skills/                  AI 技能文件（实物预览设计、家族出图）
+│   ├── verify.sh            ClearKit 仓库统一本地门禁（--full 含临时模块生成与 guard 越界拦截）
+│   └── release.sh           一键发版与本地演练脚本（--dry-run / --publish）
+├── .github/workflows/ci.yml GitHub Actions 自动化 CI（单测、视觉回归、Lint、APK 与 API/文档守护）
+├── blender/                 水晶玻璃家族图标渲染引擎、配置与示例线稿
+├── docs/                    编号化全链路规范与检查清单（含 docs/12-host-view-kit.md）
+├── templates/ & skills/     新模块文档模板与 AI 技能文件
 └── examples/                家族图标合影与示例渲染图
 ```
 

@@ -1,0 +1,448 @@
+package io.github.wzgrx.clearkit.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.kyant.shapes.Capsule
+import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
+import io.github.wzgrx.clearkit.ui.motion.liquidGlass
+import io.github.wzgrx.clearkit.ui.theme.CardPadding
+import io.github.wzgrx.clearkit.ui.theme.Clear
+import io.github.wzgrx.clearkit.ui.theme.ClearHue
+import io.github.wzgrx.clearkit.ui.theme.PageGutter
+import io.github.wzgrx.clearkit.ui.theme.Space
+
+/** 多选框行：点击整行勾选，带分段触觉反馈与无障碍状态播报。 */
+@Composable
+fun CheckboxRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    summary: String? = null,
+    divider: Boolean = true,
+    enabled: Boolean = true,
+    badge: String? = null,
+    leading: @Composable (() -> Unit)? = null,
+) {
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    val boxShape = Clear.shapes.rounded(6.dp)
+    ListRow(
+        title = title,
+        summary = summary,
+        divider = divider,
+        enabled = enabled,
+        onClick = {
+            val next = !checked
+            haptics.perform(if (next) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
+            onCheckedChange(next)
+        },
+        role = Role.Checkbox,
+        badge = badge,
+        leading = leading,
+    ) {
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(boxShape)
+                .background(if (checked) c.accent else c.surface)
+                .border(2.dp, if (checked) c.accent else c.outline, boxShape)
+                .semantics { stateDescription = if (checked) "已勾选" else "未勾选" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(ClearIcons.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(14.dp))
+            }
+        }
+    }
+}
+
+/**
+ * 可折叠卡片（Accordion）：适合把低频规则或高级参数收拢为一张可展开卡片，支持 `reduceMotion` 与平滑箭头旋转。
+ */
+@Composable
+fun ExpandableCard(
+    title: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    badge: String? = null,
+    icon: ImageVector? = null,
+    hue: ClearHue? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    CloseCard()
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    val reduce = Clear.reduceMotion
+    val arrowAngle by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(durationMillis = if (reduce) 0 else 200),
+        label = "expandableArrow",
+    )
+    Column(
+        modifier = modifier
+            .padding(horizontal = PageGutter)
+            .padding(bottom = Space.card)
+            .fillMaxWidth()
+            .clip(Clear.shapes.card)
+            .background(c.surface),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = if (expanded) "收起 $title" else "展开 $title") {
+                    haptics.perform(ClearHaptic.TICK)
+                    onExpandedChange(!expanded)
+                }
+                .heightIn(min = 56.dp)
+                .padding(horizontal = CardPadding, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                if (hue != null) HueTile(icon, hue, 36.dp) else IconTile(icon, 34.dp)
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = Clear.type.itemStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (badge != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Badge(badge, Tone.INFO)
+                    }
+                }
+                if (!subtitle.isNullOrEmpty()) {
+                    Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                ClearIcons.Chevron,
+                contentDescription = null,
+                tint = c.textTertiary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { rotationZ = arrowAngle },
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = if (reduce) fadeIn() else expandVertically() + fadeIn(),
+            exit = if (reduce) fadeOut() else shrinkVertically() + fadeOut(),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                HorizontalDivider(Modifier.padding(horizontal = CardPadding), color = c.line)
+                CompositionLocalProvider(LocalInCard provides true) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = CardPadding, vertical = 12.dp),
+                        content = content,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 锚点轻量下拉菜单项。 */
+@Immutable
+data class SplitMenuAction(
+    val label: String,
+    val icon: ImageVector? = null,
+    val danger: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/** 轻量锚点下拉菜单（规范 v2）：不拉起整页底弹层，适合页头更多操作或分组菜单。 */
+@Composable
+fun ClearDropdown(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    items: List<SplitMenuAction>,
+    modifier: Modifier = Modifier,
+) {
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = modifier.background(c.surface),
+        shape = Clear.shapes.small,
+        containerColor = c.surface,
+    ) {
+        items.forEach { item ->
+            val fg = if (item.danger) c.danger else c.text
+            DropdownMenuItem(
+                text = { Text(item.label, style = Clear.type.body, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = item.icon?.let { ic ->
+                    { Icon(ic, contentDescription = null, tint = if (item.danger) c.danger else c.textSecondary, modifier = Modifier.size(18.dp)) }
+                },
+                onClick = {
+                    haptics.perform(if (item.danger) ClearHaptic.REJECT else ClearHaptic.TICK)
+                    onDismiss()
+                    item.onClick()
+                },
+            )
+        }
+    }
+}
+
+/**
+ * 组合分裂按钮（借鉴 Material 3 Expressive `SplitButton`）：
+ * 左侧执行主动作，右侧触发关联菜单（如「导出配置 ▾」「立即适配 ▾」）。
+ */
+@Composable
+fun SplitButton(
+    text: String,
+    onPrimaryClick: () -> Unit,
+    menuItems: List<SplitMenuAction>,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    style: PillStyle = PillStyle.Primary,
+    enabled: Boolean = true,
+    height: Dp = 44.dp,
+) {
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    var menuOpen by remember { mutableStateOf(false) }
+    val (bg, fg, borderColor) = when (style) {
+        PillStyle.Primary -> Triple(if (enabled) c.accent else c.muted, if (enabled) c.onAccent else c.textDisabled, Color.Transparent)
+        PillStyle.Tonal -> Triple(c.accentSoft, if (enabled) c.accentInk else c.textDisabled, Color.Transparent)
+        PillStyle.Outline -> Triple(Color.Transparent, if (enabled) c.text else c.textDisabled, c.line)
+        PillStyle.Text -> Triple(Color.Transparent, if (enabled) c.accentInk else c.textDisabled, Color.Transparent)
+        PillStyle.Danger -> Triple(c.dangerSoft, if (enabled) c.danger else c.textDisabled, Color.Transparent)
+        is PillStyle.Custom -> Triple(style.bg, style.fg, Color.Transparent)
+    }
+    val leftShape = Clear.shapes.uneven(topStart = height / 2, bottomStart = height / 2, topEnd = 6.dp, bottomEnd = 6.dp)
+    val rightShape = Clear.shapes.uneven(topStart = 6.dp, bottomStart = 6.dp, topEnd = height / 2, bottomEnd = height / 2)
+
+    Box(modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .heightIn(min = height)
+                    .clip(leftShape)
+                    .background(bg)
+                    .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, leftShape) else Modifier)
+                    .clickable(enabled = enabled, role = Role.Button) {
+                        haptics.perform(ClearHaptic.CONFIRM)
+                        onPrimaryClick()
+                    }
+                    .padding(start = 16.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (icon != null) {
+                    Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(text, style = Clear.type.body, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(
+                Modifier
+                    .size(width = 38.dp, height = height)
+                    .clip(rightShape)
+                    .background(bg)
+                    .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, rightShape) else Modifier)
+                    .clickable(enabled = enabled && menuItems.isNotEmpty(), role = Role.Button, onClickLabel = "更多选项") {
+                        haptics.perform(ClearHaptic.TICK)
+                        menuOpen = true
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(ClearIcons.ChevronDown, contentDescription = "更多选项", tint = fg, modifier = Modifier.size(16.dp))
+            }
+        }
+        ClearDropdown(expanded = menuOpen, onDismiss = { menuOpen = false }, items = menuItems)
+    }
+}
+
+/**
+ * 悬浮上下文工具栏（借鉴 Material 3 Expressive `FloatingToolbar`）：
+ * 采用液态玻璃胶囊（受 `Clear.glass` 控制），适合多选批处理、搜索工具栏、媒体快捷操作。
+ */
+@Composable
+fun FloatingActionBar(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val reduce = Clear.reduceMotion
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = if (reduce) fadeIn() else fadeIn() + slideInVertically { it / 2 },
+        exit = if (reduce) fadeOut() else fadeOut() + slideOutVertically { it / 2 },
+    ) {
+        Row(
+            Modifier
+                .liquidGlass(Capsule())
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            content = content,
+        )
+    }
+}
+
+/** 与 ClearKit 主题色与触觉对齐的下拉刷新容器（封装 M3 `PullToRefreshBox`）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClearPullToRefresh(
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    val state = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            haptics.perform(ClearHaptic.TICK)
+            onRefresh()
+        },
+        modifier = modifier,
+        state = state,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = state,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = c.surface,
+                color = c.accent,
+            )
+        },
+        content = content,
+    )
+}
+
+/** 120Hz 呼吸微光骨架占位块（`reduceMotion` 时保持静态浅底零动画开销）。 */
+@Composable
+fun ClearShimmer(
+    modifier: Modifier = Modifier,
+    radius: Dp = 10.dp,
+) {
+    val c = Clear.colors
+    val base = c.muted
+    val highlight = if (c.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.65f)
+    val shape = Clear.shapes.rounded(radius)
+    if (Clear.reduceMotion) {
+        Box(modifier.clip(shape).background(base))
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "clearShimmer")
+    val phase by transition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "clearShimmerPhase",
+    )
+    Box(
+        modifier
+            .clip(shape)
+            .drawBehind {
+                drawRect(base)
+                val w = size.width.coerceAtLeast(1f)
+                val x = phase * w
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, highlight, Color.Transparent),
+                        start = Offset(x - w * 0.45f, 0f),
+                        end = Offset(x + w * 0.45f, size.height),
+                    ),
+                )
+            },
+    )
+}
+
+/** 卡片内骨架占位行（替代异步读取规则/日志时的单调转圈）。 */
+@Composable
+fun SkeletonRow(divider: Boolean = true, showLeading: Boolean = true) {
+    CardRow(divider) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .padding(horizontal = CardPadding, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showLeading) {
+                ClearShimmer(Modifier.size(36.dp), radius = 11.dp)
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ClearShimmer(Modifier.fillMaxWidth(0.55f).height(14.dp), radius = 6.dp)
+                ClearShimmer(Modifier.fillMaxWidth(0.82f).height(11.dp), radius = 5.dp)
+            }
+            Spacer(Modifier.width(12.dp))
+            ClearShimmer(Modifier.size(width = 44.dp, height = 24.dp), radius = 12.dp)
+        }
+    }
+}

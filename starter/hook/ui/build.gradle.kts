@@ -30,7 +30,8 @@ android {
 }
 
 dependencies {
-    // 悬浮球工具直接用 core 的 Settings 定义（和 App 共用一份）。
+    // 宿主端纯 View 套件与 core 的 Settings 定义
+    api(project(":clearkit-view"))
     api(project(":core:model"))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

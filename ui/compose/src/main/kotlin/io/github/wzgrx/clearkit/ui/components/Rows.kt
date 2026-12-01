@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +40,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
@@ -146,13 +146,22 @@ fun ValueRow(title: String, summary: String? = null, value: String, divider: Boo
     }
 }
 
-/** 开关行：整行可点。[badge] 写“重开生效”这类标签。 */
+/** 开关行：整行可点，切换时自动触发分级触觉反馈。[badge] 写“重开生效”这类标签。 */
 @Composable
 fun SwitchRow(
     title: String, summary: String? = null, checked: Boolean, divider: Boolean = true, enabled: Boolean = true, badge: String? = null,
     icon: ImageVector? = null, changed: Boolean = false, onChange: (Boolean) -> Unit,
 ) {
-    ListRow(title, summary, divider, enabled, onClick = { onChange(!checked) }, role = Role.Switch, badge = badge, leading = icon?.let { { IconTile(it) } }, changed = changed) {
+    val haptics = Clear.haptics
+    ListRow(
+        title, summary, divider, enabled,
+        onClick = {
+            val next = !checked
+            haptics.perform(if (next) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
+            onChange(next)
+        },
+        role = Role.Switch, badge = badge, leading = icon?.let { { IconTile(it) } }, changed = changed,
+    ) {
         ClearSwitch(checked, enabled)
     }
 }
@@ -195,24 +204,24 @@ fun Badge(text: String, tone: Tone = Tone.WARN) {
     }
     Text(
         text, fontSize = 11.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(bg).padding(horizontal = 6.dp),
+        modifier = Modifier.clip(Clear.shapes.rounded(6.dp)).background(bg).padding(horizontal = 6.dp),
     )
 }
 
-/** 场景图标：场景色的圆角方块里放线条图标。 */
+/** 场景图标：场景色的连续曲率圆角方块里放线条图标。 */
 @Composable
 fun HueTile(icon: ImageVector, hue: ClearHue, size: Dp = 36.dp) {
     val dark = Clear.colors.isDark
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.31f)).background(hue.bg(dark)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(Clear.shapes.rounded(size * 0.31f)).background(hue.bg(dark)), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = hue.fg(dark), modifier = Modifier.size(size * 0.53f))
     }
 }
 
-/** 入口行的图标：浅灰圆角方块里放正文色的线条图标（“我的”、设置窗里的入口）。 */
+/** 入口行的图标：浅灰连续曲率圆角方块里放正文色的线条图标（“我的”、设置窗里的入口）。 */
 @Composable
 fun IconTile(icon: ImageVector, size: Dp = 32.dp) {
     val c = Clear.colors
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.31f)).background(c.muted), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(Clear.shapes.rounded(size * 0.31f)).background(c.muted), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = c.text, modifier = Modifier.size(size * 0.56f))
     }
 }
@@ -245,7 +254,7 @@ fun CategoryRow(
                 }
                 Text(
                     "$on / $total", style = Clear.type.caption, fontWeight = FontWeight.Bold, color = if (on > 0) c.accentInk else c.textSecondary, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(if (on > 0) c.accentSoft else c.muted).padding(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.clip(Clear.shapes.rounded(9.dp)).background(if (on > 0) c.accentSoft else c.muted).padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             } else {
                 Icon(ClearIcons.Chevron, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))

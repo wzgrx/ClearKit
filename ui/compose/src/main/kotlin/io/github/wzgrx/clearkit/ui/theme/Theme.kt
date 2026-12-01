@@ -8,8 +8,12 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer
+import io.github.wzgrx.clearkit.ui.motion.LocalClearHaptics
+import io.github.wzgrx.clearkit.ui.motion.LocalClearHapticsEnabled
 import io.github.wzgrx.clearkit.ui.motion.PressIndication
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscrollFactory
+import io.github.wzgrx.clearkit.ui.motion.rememberClearHaptics
 
 val LocalClearColors = staticCompositionLocalOf { clearColors(ClearAccent.Teal, dark = false) }
 val LocalClearType = staticCompositionLocalOf { ClearType() }
@@ -22,17 +26,19 @@ val LocalClearGlass = staticCompositionLocalOf { true }
 /** 界面文字的转换（哔哩净界的简体 / 繁体）；组件里的文字都经过它。 */
 val LocalTextTransform = staticCompositionLocalOf<(String) -> String> { { it } }
 
-/** 组件里取主题：`Clear.colors.accent`、`Clear.type.item`。 */
+/** 组件里取主题：`Clear.colors.accent`、`Clear.type.item`、`Clear.shapes.card`、`Clear.haptics`。 */
 object Clear {
     val colors: ClearColors @Composable get() = LocalClearColors.current
     val type: ClearType @Composable get() = LocalClearType.current
+    val shapes: ClearShapeTokens @Composable get() = LocalClearShapes.current
     val compact: Boolean @Composable get() = LocalClearCompact.current
     val reduceMotion: Boolean @Composable get() = LocalClearReduceMotion.current
     val glass: Boolean @Composable get() = LocalClearGlass.current
+    val haptics: ClearHapticPerformer @Composable get() = LocalClearHaptics.current
 }
 
 /**
- * 家族统一的主题：颜色、字号、密度、动效偏好，再把 Material 3 的配色映射过去（对话框、输入框不出现 M3 默认的淡紫）。
+ * 家族统一的主题：颜色、字号、G² 连续曲率圆角、触觉反馈、密度、动效偏好，再把 Material 3 的配色映射过去（对话框、输入框不出现 M3 默认的淡紫）。
  * 按压反馈换成轻微缩小 + 弹回，列表到头是橡皮筋回弹（[reduceMotion] 时都不用）。
  */
 @Composable
@@ -42,18 +48,24 @@ fun ClearTheme(
     reduceMotion: Boolean = false,
     glass: Boolean = true,
     textTransform: (String) -> String = { it },
+    haptics: Boolean = true,
+    shapes: ClearShapeTokens = ClearShapes,
     content: @Composable () -> Unit,
 ) {
     val motion = if (reduceMotion) arrayOf() else arrayOf(
         LocalIndication provides PressIndication,
         LocalOverscrollFactory provides RubberBandOverscrollFactory,
     )
+    val hapticPerformer = rememberClearHaptics(enabled = haptics && !reduceMotion)
     CompositionLocalProvider(
         LocalClearColors provides colors,
         LocalClearType provides ClearType(),
+        LocalClearShapes provides shapes,
         LocalClearCompact provides compact,
         LocalClearReduceMotion provides reduceMotion,
         LocalClearGlass provides glass,
+        LocalClearHapticsEnabled provides haptics,
+        LocalClearHaptics provides hapticPerformer,
         LocalTextTransform provides textTransform,
     ) {
         MaterialTheme(colorScheme = materialScheme(colors)) {

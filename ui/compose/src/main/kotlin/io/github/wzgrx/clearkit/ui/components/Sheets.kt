@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,20 +34,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
-import io.github.wzgrx.clearkit.ui.theme.Radius
 
-/** 底部弹层的外壳（规范 v1 “弹层”）：28 圆角，标题、副标题，下面可滚动的内容放在白卡里。 */
+/** 底部弹层的外壳（规范 v1 “弹层”）：28 连续曲率圆角，标题、副标题，下面可滚动的内容放在白卡里。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
 @Composable
 fun ClearSheet(title: String, subtitle: String? = null, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val c = Clear.colors
+    val s = Clear.shapes
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
+        shape = s.sheet,
         containerColor = c.ground,
         contentColor = c.text,
         scrimColor = c.scrim,
@@ -59,7 +59,7 @@ fun ClearSheet(title: String, subtitle: String? = null, onDismiss: () -> Unit, c
                 subtitle?.let { Text(it, style = Clear.type.caption, color = c.textSecondary) }
             }
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.small)).background(c.surface)) { content() }
+                Column(Modifier.fillMaxWidth().clip(s.small).background(c.surface)) { content() }
             }
         }
     }
@@ -69,8 +69,12 @@ fun ClearSheet(title: String, subtitle: String? = null, onDismiss: () -> Unit, c
 @Composable
 fun SheetOption(label: String, selected: Boolean, multi: Boolean, detail: String? = null, onClick: () -> Unit) {
     val c = Clear.colors
+    val haptics = Clear.haptics
     Row(
-        Modifier.fillMaxWidth().clickable(role = if (multi) Role.Checkbox else Role.RadioButton, onClick = onClick)
+        Modifier.fillMaxWidth().clickable(role = if (multi) Role.Checkbox else Role.RadioButton, onClick = {
+            haptics.perform(if (multi) (if (!selected) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF) else ClearHaptic.TICK)
+            onClick()
+        })
             .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)
             .semantics { stateDescription = if (selected) "已选" else "未选" },
         verticalAlignment = Alignment.CenterVertically,
@@ -80,7 +84,7 @@ fun SheetOption(label: String, selected: Boolean, multi: Boolean, detail: String
             detail?.let { Text(it, style = Clear.type.caption, color = c.textSecondary) }
         }
         Spacer(Modifier.width(12.dp))
-        val shape = if (multi) RoundedCornerShape(5.dp) else CircleShape
+        val shape = if (multi) Clear.shapes.rounded(5.dp) else CircleShape
         Box(
             Modifier.size(20.dp).clip(shape).background(if (selected) c.accent else c.surface)
                 .border(2.dp, if (selected) c.accent else c.outline, shape),

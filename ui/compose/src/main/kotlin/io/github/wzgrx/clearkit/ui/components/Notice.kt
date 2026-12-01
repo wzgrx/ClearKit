@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -23,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
-import io.github.wzgrx.clearkit.ui.theme.Radius
 import io.github.wzgrx.clearkit.ui.theme.Space
 
 /**
@@ -59,7 +57,7 @@ private fun NoticeBody(text: String, tone: Tone, action: String?, title: String?
         Tone.DANGER -> Triple(c.dangerSoft, c.onDangerSoft, c.danger)
     }
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.small)).background(bg)
+        modifier.fillMaxWidth().clip(Clear.shapes.small).background(bg)
             .heightIn(min = 52.dp).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

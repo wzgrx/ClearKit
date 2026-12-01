@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,25 +31,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
-import io.github.wzgrx.clearkit.ui.theme.Radius
 
-/** 分段控件（同级切换，例如“示意图 / 列表”“任务 / 媒体库”）：14 圆角的槽，选中段是白底浮起。 */
+/** 分段控件（同级切换，例如“示意图 / 列表”“任务 / 媒体库”）：14 连续圆角的槽，选中段是白底浮起。 */
 @Composable
 fun Segmented(items: List<String>, selected: Int, modifier: Modifier = Modifier, height: Dp = 32.dp, onSelect: (Int) -> Unit) {
     if (items.isEmpty()) return
     val c = Clear.colors
+    val s = Clear.shapes
+    val haptics = Clear.haptics
+    val itemShape = s.rounded(10.dp)
     Row(
-        modifier.padding(horizontal = PageGutter).fillMaxWidth().clip(RoundedCornerShape(Radius.field)).background(c.seg).padding(4.dp),
+        modifier.padding(horizontal = PageGutter).fillMaxWidth().clip(s.field).background(c.seg).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.weight(1f).height(height).then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(10.dp)) else Modifier)
-                    .clip(RoundedCornerShape(10.dp)).background(if (on) c.segOn else Color.Transparent)
-                    .semantics { this.selected = on }.clickable(role = Role.Tab, onClick = { onSelect(i) }),
+                Modifier.weight(1f).height(height).then(if (on) Modifier.shadow(1.dp, itemShape) else Modifier)
+                    .clip(itemShape).background(if (on) c.segOn else Color.Transparent)
+                    .semantics { this.selected = on }.clickable(role = Role.Tab, onClick = {
+                        if (!on) haptics.perform(ClearHaptic.TICK)
+                        onSelect(i)
+                    }),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, style = Clear.type.body, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) c.text else c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -63,10 +68,15 @@ fun Segmented(items: List<String>, selected: Int, modifier: Modifier = Modifier,
 @Composable
 fun FilterPill(label: String, selected: Boolean, count: String? = null, onClick: () -> Unit) {
     val c = Clear.colors
+    val haptics = Clear.haptics
+    val pill = Clear.shapes.pill
     Row(
-        Modifier.height(32.dp).clip(CircleShape).background(if (selected) c.accent else Color.Transparent)
-            .then(if (selected) Modifier else Modifier.border(1.dp, c.line, CircleShape))
-            .semantics { this.selected = selected }.clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(32.dp).clip(pill).background(if (selected) c.accent else Color.Transparent)
+            .then(if (selected) Modifier else Modifier.border(1.dp, c.line, pill))
+            .semantics { this.selected = selected }.clickable(role = Role.Tab, onClick = {
+                if (!selected) haptics.perform(ClearHaptic.TICK)
+                onClick()
+            }).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -87,11 +97,15 @@ fun FilterPills(items: List<String>, selected: Int, counts: List<String?> = empt
 @Composable
 fun ClearChip(label: String, selected: Boolean, dot: Color? = null, onClick: () -> Unit) {
     val c = Clear.colors
-    val shape = RoundedCornerShape(10.dp)
+    val haptics = Clear.haptics
+    val shape = Clear.shapes.rounded(10.dp)
     Row(
         Modifier.heightIn(min = 36.dp).clip(shape).background(if (selected) c.accentSoft else c.surface)
             .then(if (selected) Modifier else Modifier.border(1.dp, c.chipBorder, shape))
-            .semantics { this.selected = selected }.clickable(role = Role.Checkbox, onClick = onClick)
+            .semantics { this.selected = selected }.clickable(role = Role.Checkbox, onClick = {
+                haptics.perform(if (!selected) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
+                onClick()
+            })
             .padding(start = if (selected) 8.dp else 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -107,12 +121,12 @@ fun ClearChip(label: String, selected: Boolean, dot: Color? = null, onClick: () 
     }
 }
 
-/** 假的搜索框（功能页顶上）：浅灰圆角条，点一下进搜索页。 */
+/** 假的搜索框（功能页顶上）：浅灰连续圆角条，点一下进搜索页。 */
 @Composable
 fun SearchBar(hint: String, onClick: () -> Unit) {
     val c = Clear.colors
     Row(
-        Modifier.padding(horizontal = PageGutter).padding(bottom = 10.dp).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(Radius.small)).background(c.muted)
+        Modifier.padding(horizontal = PageGutter).padding(bottom = 10.dp).fillMaxWidth().height(46.dp).clip(Clear.shapes.small).background(c.muted)
             .clickable(role = Role.Button, onClickLabel = "搜索", onClick = onClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

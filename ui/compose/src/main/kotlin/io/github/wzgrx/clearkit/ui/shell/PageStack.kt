@@ -12,7 +12,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -386,7 +385,11 @@ private fun PageHost(
         }.collect { owner.registry.currentState = it }
     }
     DisposableEffect(owner) { onDispose { owner.registry.currentState = Lifecycle.State.DESTROYED } }
-    val slide = remember(corner) { RoundedCornerShape(corner) }
+    val slideDensity = androidx.compose.ui.platform.LocalDensity.current
+    val slideShapes = Clear.shapes
+    val slide = remember(corner, slideDensity, slideShapes) {
+        with(slideDensity) { slideShapes.rounded(corner.toDp()) }
+    }
     Box(
         Modifier.fillMaxSize().layout { measurable, constraints ->
             // 保留组合和页面状态，完全离屏的深层页不参与新一轮屏幕测量。

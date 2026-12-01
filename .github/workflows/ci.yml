@@ -1,0 +1,74 @@
+name: ClearKit CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: clearkit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-and-governance:
+    name: Python Tools, Docs & Public API Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ClearKit
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Python tool & starter hygiene tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Verify Public API snapshots
+        run: python3 tools/check_api.py
+      - name: Verify Markdown links & version consistency
+        run: python3 tools/check_docs.py
+
+  android-libraries-and-catalog:
+    name: UI / View / Catalog Unit, Visual Tests & Release Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ClearKit
+        uses: actions/checkout@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Run Unit Tests, Visual Regression, Release Lint & Publish Maven Local
+        run: |
+          chmod +x gradlew
+          ./gradlew \
+            :clearkit-ui:testDebugUnitTest \
+            :clearkit-view:testDebugUnitTest \
+            :catalog:testDebugUnitTest \
+            :clearkit-ui:lintRelease \
+            :clearkit-view:lintRelease \
+            :catalog:lintRelease \
+            :catalog:assembleRelease \
+            publishToMavenLocal \
+            --console=plain
+      - name: Assert Zero Release Lint Issues
+        run: |
+          total=0
+          for xml in ui/compose/build/reports/lint-results-release.xml ui/view/build/reports/lint-results-release.xml catalog/build/reports/lint-results-release.xml; do
+            n=$(grep -cE '<issue([[:space:]]|$)' "$xml" || true)
+            echo "$xml -> $n issues"
+            total=$((total + n))
+          done
+          if [ "$total" -gt 0 ]; then
+            echo "Found $total Lint issues" >&2
+            exit 1
+          fi
+      - name: Upload Catalog Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: clearkit-catalog-release-apk
+          path: catalog/build/outputs/apk/release/catalog-release.apk
+          if-no-files-found: warn

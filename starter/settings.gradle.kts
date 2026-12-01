@@ -41,6 +41,11 @@ includeBuild("../dexadapt") {
     }
 }
 
+// 净界家族共用界面库（../clear-kit 并排放，直接源码引入）
+include(":clearkit-ui", ":clearkit-view")
+project(":clearkit-ui").projectDir = file("../clear-kit/ui/compose")
+project(":clearkit-view").projectDir = file("../clear-kit/ui/view")
+
 include(":core:model")
 include(":core:symbols")
 include(":tools:symbolfinder")

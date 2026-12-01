@@ -1,16 +1,29 @@
 package io.github.wzgrx.clearkit.ui
 
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import com.kyant.shapes.RoundedCornerStyle
+import io.github.wzgrx.clearkit.ui.components.ClearToastState
+import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.components.snapSliderValue
+import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.Rubber
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscroll
+import io.github.wzgrx.clearkit.ui.motion.resolveHapticConstant
+import io.github.wzgrx.clearkit.ui.preview.LivePreviewController
+import io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass
 import io.github.wzgrx.clearkit.ui.shell.Navigator
 import io.github.wzgrx.clearkit.ui.shell.PageMotion
 import io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget
+import io.github.wzgrx.clearkit.ui.shell.clearWindowSizeClass
 import io.github.wzgrx.clearkit.ui.theme.ClearAccent
+import io.github.wzgrx.clearkit.ui.theme.ClearShapes
 import io.github.wzgrx.clearkit.ui.theme.clearColors
 import io.github.wzgrx.clearkit.ui.theme.contrastRatio
 import io.github.wzgrx.clearkit.ui.theme.parseAccent
@@ -206,5 +219,102 @@ class ClearKitComposeTest {
         assertNotNull(parseAccent("FFA95728"))
         assertNull(parseAccent(""))
         assertNull(parseAccent("not-a-color"))
+    }
+
+    @Test
+    fun clearShapesUseContinuousCurvatureAndReuseSegmentInstances() {
+        assertEquals(RoundedCornerStyle.Continuous, ClearShapes.style)
+        assertEquals(ClearShapes.card, ClearShapes.cardSegment(top = true, bottom = true))
+        assertEquals(ClearShapes.segmentTop, ClearShapes.cardSegment(top = true, bottom = false))
+        assertEquals(ClearShapes.segmentBottom, ClearShapes.cardSegment(top = false, bottom = true))
+        assertEquals(ClearShapes.segmentMiddle, ClearShapes.cardSegment(top = false, bottom = false))
+    }
+
+    @Test
+    fun resolveHapticConstantMapsModernAndLegacyAndroidLevels() {
+        assertEquals(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, resolveHapticConstant(ClearHaptic.TICK, Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+        assertEquals(HapticFeedbackConstants.TOGGLE_ON, resolveHapticConstant(ClearHaptic.TOGGLE_ON, Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+        assertEquals(HapticFeedbackConstants.TOGGLE_OFF, resolveHapticConstant(ClearHaptic.TOGGLE_OFF, Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+        assertEquals(HapticFeedbackConstants.CONFIRM, resolveHapticConstant(ClearHaptic.CONFIRM, Build.VERSION_CODES.R))
+        assertEquals(HapticFeedbackConstants.REJECT, resolveHapticConstant(ClearHaptic.REJECT, Build.VERSION_CODES.R))
+        assertEquals(HapticFeedbackConstants.CLOCK_TICK, resolveHapticConstant(ClearHaptic.TICK, Build.VERSION_CODES.P))
+        assertEquals(HapticFeedbackConstants.LONG_PRESS, resolveHapticConstant(ClearHaptic.REJECT, Build.VERSION_CODES.P))
+    }
+
+    @Test
+    fun snapSliderValueClampsAndSnapsToDiscreteIntervals() {
+        assertEquals(20f, snapSliderValue(5f, 20f..100f, steps = 3), 0.001f)
+        assertEquals(100f, snapSliderValue(150f, 20f..100f, steps = 3), 0.001f)
+        // steps = 3 -> 4 段：20, 40, 60, 80, 100
+        assertEquals(60f, snapSliderValue(57f, 20f..100f, steps = 3), 0.001f)
+        assertEquals(80f, snapSliderValue(72f, 20f..100f, steps = 3), 0.001f)
+        assertEquals(42.5f, snapSliderValue(42.5f, 0f..100f, steps = 0), 0.001f)
+    }
+
+    @Test
+    fun toastStateDeduplicatesQueuesReplacesAndDismissesCleanly() {
+        val state = ClearToastState()
+        assertNull(state.current)
+        val id1 = state.show("已保存", tone = Tone.OK)
+        assertEquals(id1, state.show("已保存", tone = Tone.OK))
+        assertEquals(0, state.pendingCount)
+
+        val id2 = state.show("第二条", actionLabel = "撤销")
+        assertEquals(1, state.pendingCount)
+        state.dismiss(id1)
+        assertEquals(id2, state.current?.id)
+        assertEquals(0, state.pendingCount)
+
+        state.show("立即覆盖", replaceCurrent = true)
+        assertEquals("立即覆盖", state.current?.message)
+        state.dismissIfMessage("立即覆盖")
+        assertNull(state.current)
+    }
+
+    @Test
+    fun livePreviewControllerTracksComparisonAndPulseNonce() {
+        val controller = LivePreviewController()
+        assertFalse(controller.showBeforePurify)
+        controller.toggleComparison()
+        assertTrue(controller.showBeforePurify)
+        controller.setComparison(false)
+        assertFalse(controller.showBeforePurify)
+
+        controller.pulse("ad_banner")
+        assertEquals(setOf("ad_banner"), controller.pulsedKeys)
+        assertEquals(1, controller.pulseNonce)
+
+        controller.pulseAll(listOf("splash", "feed"))
+        assertEquals(setOf("splash", "feed"), controller.pulsedKeys)
+        assertEquals(2, controller.pulseNonce)
+
+        controller.clearPulse()
+        assertTrue(controller.pulsedKeys.isEmpty())
+    }
+
+    @Test
+    fun windowSizeClassMatchesFoldableAndTabletBreakpoints() {
+        assertEquals(ClearWindowSizeClass.COMPACT, clearWindowSizeClass(360))
+        assertEquals(ClearWindowSizeClass.COMPACT, clearWindowSizeClass(599))
+        assertEquals(ClearWindowSizeClass.MEDIUM, clearWindowSizeClass(600))
+        assertEquals(ClearWindowSizeClass.MEDIUM, clearWindowSizeClass(839))
+        assertEquals(ClearWindowSizeClass.EXPANDED, clearWindowSizeClass(840))
+        assertEquals(ClearWindowSizeClass.EXPANDED, clearWindowSizeClass(1280))
+    }
+
+    @Test
+    fun clearIconsV2VectorsAreValidAndNamed() {
+        val v2Icons = listOf(
+            ClearIcons.ChevronDown, ClearIcons.ChevronUp, ClearIcons.Menu, ClearIcons.Refresh,
+            ClearIcons.FloatingBall, ClearIcons.Regex, ClearIcons.Sensor, ClearIcons.Bug,
+            ClearIcons.Code, ClearIcons.Export, ClearIcons.Import, ClearIcons.Tune,
+            ClearIcons.Terminal, ClearIcons.LayersOff,
+        )
+        assertEquals(14, v2Icons.size)
+        v2Icons.forEach { icon ->
+            assertTrue(icon.name.isNotBlank())
+            assertEquals(24f, icon.viewportWidth, 0.001f)
+            assertEquals(24f, icon.viewportHeight, 0.001f)
+        }
     }
 }

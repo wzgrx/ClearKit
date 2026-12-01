@@ -1,0 +1,76 @@
+package io.github.wzgrx.clearkit.ui.theme
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.kyant.shapes.Capsule
+import com.kyant.shapes.RoundedCornerStyle
+import com.kyant.shapes.RoundedRectangle
+import com.kyant.shapes.RoundedRectangularShape
+import com.kyant.shapes.UnevenRoundedRectangle
+
+/**
+ * 净界家族 G² 连续曲率圆角系统（基于 `kyant-shapes` `RoundedCornerStyle.Continuous`）：
+ * 相比普通 `RoundedCornerShape` 的圆弧切线突变，连续曲率在直边与圆角过渡处更顺滑（HyperOS / iOS 风格），
+ * 且直接复用已引入的 `kyant-shapes`，零额外依赖、也可无缝传给 `Modifier.liquidGlass(...)`。
+ */
+@Immutable
+data class ClearShapeTokens(
+    val style: RoundedCornerStyle = RoundedCornerStyle.Continuous,
+) {
+    val block: RoundedRectangularShape = RoundedRectangle(Radius.block, style)
+    val icon: RoundedRectangularShape = RoundedRectangle(Radius.icon, style)
+    val field: RoundedRectangularShape = RoundedRectangle(Radius.field, style)
+    val small: RoundedRectangularShape = RoundedRectangle(Radius.small, style)
+    val card: RoundedRectangularShape = RoundedRectangle(Radius.card, style)
+    val hero: RoundedRectangularShape = RoundedRectangle(Radius.hero, style)
+    val sheet: RoundedRectangularShape = UnevenRoundedRectangle(
+        topStart = Radius.sheet,
+        topEnd = Radius.sheet,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+        style = style,
+    )
+    val dialog: RoundedRectangularShape = RoundedRectangle(Radius.hero, style)
+    val pill: RoundedRectangularShape = Capsule(style)
+    val segmentTop: RoundedRectangularShape = UnevenRoundedRectangle(
+        topStart = CardRadius,
+        topEnd = CardRadius,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+        style = style,
+    )
+    val segmentBottom: RoundedRectangularShape = UnevenRoundedRectangle(
+        topStart = 0.dp,
+        topEnd = 0.dp,
+        bottomEnd = CardRadius,
+        bottomStart = CardRadius,
+        style = style,
+    )
+    val segmentMiddle: RoundedRectangularShape = RoundedRectangle(0.dp, style)
+
+    /** 任意圆角半径的连续曲率矩形。 */
+    fun rounded(radius: Dp): RoundedRectangularShape = RoundedRectangle(radius, style)
+
+    /** 四角独立的连续曲率矩形。 */
+    fun uneven(
+        topStart: Dp = 0.dp,
+        topEnd: Dp = 0.dp,
+        bottomEnd: Dp = 0.dp,
+        bottomStart: Dp = 0.dp,
+    ): RoundedRectangularShape = UnevenRoundedRectangle(topStart, topEnd, bottomEnd, bottomStart, style)
+
+    /** 卡片拼接段的圆角形状（全部预分配常量，零重组分配）。 */
+    fun cardSegment(top: Boolean, bottom: Boolean): RoundedRectangularShape = when {
+        top && bottom -> card
+        top -> segmentTop
+        bottom -> segmentBottom
+        else -> segmentMiddle
+    }
+}
+
+/** 快捷常量入口：无需进入组合也能引用与 [Clear.shapes] 一致的默认连续曲率圆角。 */
+val ClearShapes = ClearShapeTokens()
+
+val LocalClearShapes = staticCompositionLocalOf { ClearShapes }

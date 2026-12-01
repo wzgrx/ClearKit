@@ -1,11 +1,9 @@
 package io.github.wzgrx.clearkit.ui.components
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import io.github.wzgrx.clearkit.ui.theme.Clear
-import io.github.wzgrx.clearkit.ui.theme.Radius
 
 /**
  * 输入框（规范 v1）：白底、14 圆角、浅描边，聚焦时强调色描边。参数和 Material 的 OutlinedTextField 一样（常用的那些）。
@@ -78,7 +76,7 @@ private fun ClearTextFieldBody(
         label = label, placeholder = placeholder, leadingIcon = leadingIcon, trailingIcon = trailingIcon, prefix = prefix, suffix = suffix,
         supportingText = supportingText, isError = isError, visualTransformation = visualTransformation, keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
-        shape = RoundedCornerShape(Radius.field),
+        shape = Clear.shapes.field,
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
             focusedContainerColor = c.surface, unfocusedContainerColor = c.surface, disabledContainerColor = c.muted, errorContainerColor = c.surface,
             focusedBorderColor = c.accent, unfocusedBorderColor = c.chipBorder, cursorColor = c.accent,

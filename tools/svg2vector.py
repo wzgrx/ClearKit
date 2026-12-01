@@ -4,9 +4,10 @@ SVG → Android VectorDrawable（主题图标 ic_launcher_monochrome.xml、快�
 
     python3 tools/svg2vector.py 线稿.svg -o ic_launcher_monochrome.xml               # 自适应图标：108dp 画布，内容缩进中间 60%
     python3 tools/svg2vector.py 线稿.svg -o ic_tile.xml --size 24 --fit 0.9          # 24dp 小图标
+    python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable   # 整目录批量转换
 
-支持：<path>（d、fill、stroke、stroke-width、stroke-linecap、stroke-linejoin、fill-rule，含 SVGO 紧凑弧线标志位）、
-<rect>（含 SVG 规范半径限幅）、<circle>、<ellipse>、<line>、<polygon>、<polyline>，以及 <g> 上的 translate / scale 变换。
+支持：<path>（含 SVGO 紧凑弧线标志位）、<rect>（含 SVG 规范半径限幅）、<circle>、<ellipse>、<line>、<polygon>、<polyline>、
+<defs> + <use href="#id" x y> 引用展开、<g> 级联 translate / scale 与 opacity / fill-opacity / stroke-opacity 透明度。
 颜色一律输出成黑色（主题图标和磁贴由系统上色）；fill="none" 的只保留描边。
 不支持：渐变、滤镜、蒙版、文字、旋转变换（先在绘图软件里“转为路径”）。
 """
@@ -17,6 +18,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 SVG_NS = '{http://www.w3.org/2000/svg}'
+XLINK_NS = '{http://www.w3.org/1999/xlink}'
 NUM_RE = re.compile(r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?')
 CMD_RE = re.compile(r'[MmLlHhVvCcSsQqTtAaZz]')
 FLAG_RE = re.compile(r'[01]')
@@ -135,7 +137,6 @@ def transform_path(d, sx, sy, tx, ty):
                 for k in range(0, n, 2):
                     out += [fmt(args[k] * sx + (0 if rel else tx)), fmt(args[k + 1] * sy + (0 if rel else ty))]
 
-        # 同一命令后面跟着的重复参数：M 之后隐含 L
         if up == 'M':
             cmd = 'l' if rel else 'L'
     return ' '.join(out)
@@ -180,26 +181,57 @@ def shape_to_d(el):
 
 def style_of(el, inherited):
     st = dict(inherited)
-    for k, v in re.findall(r'([\w-]+)\s*:\s*([^;]+)', el.get('style') or ''):
-        st[k] = v.strip()
-    for k in ('fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule'):
+    base_opacity = float(st.get('_opacity', 1.0))
+    inline = dict(re.findall(r'([\w-]+)\s*:\s*([^;]+)', el.get('style') or ''))
+    for k, v in inline.items():
+        if k == 'opacity':
+            base_opacity *= max(0.0, min(1.0, num(v, 1.0)))
+        else:
+            st[k] = v.strip()
+    if el.get('opacity') is not None:
+        base_opacity *= max(0.0, min(1.0, num(el.get('opacity'), 1.0)))
+    st['_opacity'] = base_opacity
+    for k in ('fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'fill-opacity', 'stroke-opacity'):
         if el.get(k) is not None:
             st[k] = el.get(k)
     return st
 
 
-def walk(el, inherited, xf, out):
+def index_ids(root):
+    mapping = {}
+    for el in root.iter():
+        eid = el.get('id')
+        if eid:
+            mapping[eid] = el
+    return mapping
+
+
+def walk(el, inherited, xf, out, ids, depth=0):
+    if depth > 16:
+        return
+    tag = el.tag.replace(SVG_NS, '')
+    if tag in ('defs', 'title', 'desc', 'metadata'):
+        return
     st = style_of(el, inherited)
     sx, sy, tx, ty = xf
     a, b, c, d = parse_transform(el.get('transform'))
     xf2 = (sx * a, sy * b, tx + c * sx, ty + d * sy)
+    if tag == 'use':
+        href = (el.get('href') or el.get(XLINK_NS + 'href') or '').strip()
+        if href.startswith('#'):
+            target = ids.get(href[1:])
+            if target is not None:
+                ux, uy = num(el.get('x')), num(el.get('y'))
+                xf_use = (xf2[0], xf2[1], xf2[2] + ux * xf2[0], xf2[3] + uy * xf2[1])
+                walk(target, st, xf_use, out, ids, depth + 1)
+        return
     dd = shape_to_d(el)
     if dd:
-        if el.tag.replace(SVG_NS, '') in ('line', 'polyline'):
-            st = dict(st, fill='none')  # 线段没有面积，不填充
+        if tag in ('line', 'polyline'):
+            st = dict(st, fill='none')
         out.append((transform_path(dd, *xf2), st, xf2))
     for child in el:
-        walk(child, st, xf2, out)
+        walk(child, st, xf2, out, ids, depth + 1)
 
 
 def convert(svg_path, size, fit, viewport=None):
@@ -216,7 +248,8 @@ def convert(svg_path, size, fit, viewport=None):
     ox = (box - vw * s) / 2 - vx * s
     oy = (box - vh * s) / 2 - vy * s
     shapes = []
-    walk(root, {'fill': '#000'}, (s, s, ox, oy), shapes)
+    ids = index_ids(root)
+    walk(root, {'fill': '#000', '_opacity': 1.0}, (s, s, ox, oy), shapes, ids)
     if not shapes:
         sys.exit('SVG 里没有能用的形状')
     lines = [
@@ -230,12 +263,19 @@ def convert(svg_path, size, fit, viewport=None):
         attrs = []
         fill = st.get('fill', '#000')
         stroke = st.get('stroke')
+        group_alpha = float(st.get('_opacity', 1.0))
         if fill and fill != 'none':
             attrs.append('android:fillColor="#FF000000"')
+            fa = max(0.0, min(1.0, group_alpha * num(st.get('fill-opacity'), 1.0)))
+            if fa < 0.999:
+                attrs.append(f'android:fillAlpha="{fmt(fa)}"')
             if st.get('fill-rule') == 'evenodd':
                 attrs.append('android:fillType="evenOdd"')
         if stroke and stroke != 'none':
             attrs.append('android:strokeColor="#FF000000"')
+            sa = max(0.0, min(1.0, group_alpha * num(st.get('stroke-opacity'), 1.0)))
+            if sa < 0.999:
+                attrs.append(f'android:strokeAlpha="{fmt(sa)}"')
             scale_avg = (abs(xf[0]) + abs(xf[1])) / 2.0
             attrs.append(f'android:strokeWidth="{fmt(num(st.get("stroke-width"), 1) * scale_avg)}"')
             cap = st.get('stroke-linecap')
@@ -252,19 +292,42 @@ def convert(svg_path, size, fit, viewport=None):
     return '\n'.join(lines) + '\n'
 
 
+def convert_batch(in_dir: Path, out_dir: Path, size: float, fit: float) -> list[Path]:
+    svgs = sorted(in_dir.glob('*.svg'))
+    if not svgs:
+        sys.exit(f'目录 {in_dir} 下未找到任何 .svg 文件')
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written = []
+    for svg in svgs:
+        safe_name = re.sub(r'[^a-z0-9_]+', '_', svg.stem.lower()).strip('_') or 'icon'
+        if not safe_name.startswith('ic_'):
+            safe_name = f'ic_{safe_name}'
+        dest = out_dir / f'{safe_name}.xml'
+        dest.write_text(convert(str(svg), size, fit), encoding='utf-8')
+        written.append(dest)
+    return written
+
+
 def main():
     ap = argparse.ArgumentParser(description='SVG → Android VectorDrawable')
-    ap.add_argument('svg')
-    ap.add_argument('-o', '--out', required=True)
+    ap.add_argument('svg', nargs='?', help='单个输入 SVG 文件路径（与 --batch-dir 二选一）')
+    ap.add_argument('--batch-dir', help='批量转换整个目录下的全部 .svg 文件')
+    ap.add_argument('-o', '--out', required=True, help='输出 XML 文件路径，或 --batch-dir 时的输出目录')
     ap.add_argument('--size', type=float, default=108, help='输出尺寸（dp），自适应图标用 108，小图标用 24')
     ap.add_argument('--fit', type=float, default=None, help='内容占画布的比例；108 默认 0.6（安全区），其它默认 0.9')
     a = ap.parse_args()
     fit = a.fit if a.fit is not None else (0.6 if a.size == 108 else 0.9)
-    xml = convert(a.svg, a.size, fit)
-    out_path = Path(a.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(xml, encoding='utf-8')
-    print('已写入', out_path)
+    if a.batch_dir:
+        written = convert_batch(Path(a.batch_dir), Path(a.out), a.size, fit)
+        print(f'已批量生成 {len(written)} 个矢量文件到 {a.out}')
+    elif a.svg:
+        xml = convert(a.svg, a.size, fit)
+        out_path = Path(a.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(xml, encoding='utf-8')
+        print('已写入', out_path)
+    else:
+        ap.error('请提供单个 SVG 文件，或使用 --batch-dir 指定目录')
 
 
 if __name__ == '__main__':

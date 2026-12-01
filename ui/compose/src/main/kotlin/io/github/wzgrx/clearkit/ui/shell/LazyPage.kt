@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -48,11 +50,12 @@ fun LazyPageFrame(
 ) {
     val backAction: (() -> Unit)? = if (!back) null else onBack ?: LocalNavigator.current.let { nav -> { nav.back() } }
     val tabInset: Dp = bottomInset ?: if (back) 0.dp else LocalTabBarInset.current
+    val scrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
     if (!back) {
         BindTabScrollBackdropBudget(key = "lazy:$title") { listState.isScrollInProgress }
     }
     Column(Modifier.fillMaxSize().then(if (LocalPageGroundDrawn.current) Modifier else Modifier.background(Clear.colors.ground))) {
-        PageHeader(title, subtitle, onBack = backAction, statusBar = statusBar, actions = actions)
+        PageHeader(title, subtitle, onBack = backAction, statusBar = statusBar, scrolled = scrolled, actions = actions)
         top?.invoke()
         CompositionLocalProvider(LocalHideSectionLabels provides hideSectionLabels) {
             LazyColumn(

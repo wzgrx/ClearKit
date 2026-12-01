@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,9 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
-import io.github.wzgrx.clearkit.ui.theme.Radius
 import io.github.wzgrx.clearkit.ui.theme.Space
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -147,7 +146,7 @@ fun HeroCarousel(
                 .height(cardHeight),
         ) { idx ->
             val page = pages[idx]
-            val shape = RoundedCornerShape(Radius.hero)
+            val shape = Clear.shapes.hero
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -223,13 +222,17 @@ fun HeroCarousel(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
+                val haptics = Clear.haptics
                 if (!reduceMotion && autoRotateMillis > 0L) {
                     Box(
                         modifier = Modifier
                             .semantics { contentDescription = if (autoPaused) "恢复首页轮播" else "暂停首页轮播" }
                             .clip(CircleShape)
                             .background(if (autoPaused) c.muted else c.accentSoft)
-                            .clickable(role = Role.Button) { autoPaused = !autoPaused }
+                            .clickable(role = Role.Button) {
+                                haptics.perform(ClearHaptic.TICK)
+                                autoPaused = !autoPaused
+                            }
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
@@ -258,7 +261,10 @@ fun HeroCarousel(
                                 .height(18.dp)
                                 .semantics { contentDescription = "切换到 ${idx + 1}/${pages.size} ${p.title}" }
                                 .clip(CircleShape)
-                                .clickable(role = Role.Tab) { jumpTo(idx) }
+                                .clickable(role = Role.Tab) {
+                                    if (!selected) haptics.perform(ClearHaptic.TICK)
+                                    jumpTo(idx)
+                                }
                                 .padding(horizontal = 2.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -288,7 +294,7 @@ fun HeroBentoTile(
     onClick: (() -> Unit)? = null,
 ) {
     val c = Clear.colors
-    val shape = RoundedCornerShape(HERO_TILE_RADIUS)
+    val shape = Clear.shapes.rounded(HERO_TILE_RADIUS)
     Column(
         modifier = modifier
             .clip(shape)
@@ -358,7 +364,7 @@ fun HeroStatStrip(
     onClick: (() -> Unit)? = null,
 ) {
     val c = Clear.colors
-    val shape = RoundedCornerShape(HERO_TILE_RADIUS)
+    val shape = Clear.shapes.rounded(HERO_TILE_RADIUS)
     Column(
         modifier = modifier
             .fillMaxWidth()

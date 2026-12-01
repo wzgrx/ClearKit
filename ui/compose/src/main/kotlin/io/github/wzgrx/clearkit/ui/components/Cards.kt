@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,10 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
-import io.github.wzgrx.clearkit.ui.theme.CardRadius
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
-import io.github.wzgrx.clearkit.ui.theme.Radius
 import io.github.wzgrx.clearkit.ui.theme.Space
 
 /**
@@ -57,13 +54,10 @@ val LocalInCard = staticCompositionLocalOf { false }
  */
 val LocalHideSectionLabels = staticCompositionLocalOf { false }
 
-/** 卡片的一段：[top] 时上边是圆角，[bottom] 时下边是圆角。 */
+/** 卡片的一段：[top] 时上边是 G² 连续圆角，[bottom] 时下边是 G² 连续圆角。 */
 @Composable
 fun CardSegment(top: Boolean, bottom: Boolean, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(
-        topStart = if (top) CardRadius else 0.dp, topEnd = if (top) CardRadius else 0.dp,
-        bottomStart = if (bottom) CardRadius else 0.dp, bottomEnd = if (bottom) CardRadius else 0.dp,
-    )
+    val shape = Clear.shapes.cardSegment(top, bottom)
     Column(Modifier.padding(horizontal = PageGutter).fillMaxWidth().clip(shape).background(Clear.colors.surface)) {
         CompositionLocalProvider(LocalInCard provides true) { content() }
     }
@@ -118,7 +112,7 @@ fun SectionLabel(text: String, action: String? = null, onAction: (() -> Unit)? =
         Text(text, style = Clear.type.label, color = Clear.colors.textSecondary, modifier = Modifier.weight(1f).padding(top = 2.dp, bottom = 8.dp))
         Text(
             action, style = Clear.type.label, color = Clear.colors.accentInk,
-            modifier = Modifier.clip(RoundedCornerShape(Radius.block)).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.clip(Clear.shapes.block).clickable(role = Role.Button, onClick = onAction).padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
 }
@@ -136,7 +130,7 @@ fun SummaryCard(label: String, title: String, body: String, modifier: Modifier =
     CloseCard()
     val c = Clear.colors
     Column(
-        modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(RoundedCornerShape(Radius.hero)).background(c.accentSoft)
+        modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(Clear.shapes.hero).background(c.accentSoft)
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         Text(label, style = Clear.type.caption, color = c.accentInk)
@@ -152,7 +146,7 @@ fun SummaryCard(label: String, title: String, body: String, modifier: Modifier =
 fun Card(modifier: Modifier = Modifier, padding: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     CloseCard()
     Column(
-        modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(Clear.colors.surface)
+        modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(Clear.shapes.card).background(Clear.colors.surface)
             .then(if (padding) Modifier.padding(horizontal = CardPadding, vertical = 14.dp) else Modifier),
         content = content,
     )
@@ -165,13 +159,14 @@ fun Card(modifier: Modifier = Modifier, padding: Boolean = true, content: @Compo
 fun EntryCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit = {}) {
     CloseCard()
     val c = Clear.colors
+    val s = Clear.shapes
     Column(
-        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(RoundedCornerShape(CardRadius)).background(c.surface)
+        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(s.card).background(c.surface)
             .clickable(role = Role.Button, onClick = onClick).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(Radius.icon)).background(c.accentSoft), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).clip(s.icon).background(c.accentSoft), contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.width(10.dp))
@@ -190,7 +185,7 @@ fun EntryCard(icon: ImageVector, title: String, subtitle: String, onClick: () ->
 fun CountChip(label: String, count: String, onClick: () -> Unit) {
     val c = Clear.colors
     Row(
-        Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(c.muted).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.height(32.dp).clip(Clear.shapes.pill).background(c.muted).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(label, style = Clear.type.label, color = c.text)
@@ -206,7 +201,7 @@ fun PageSummary(title: String, detail: String?, modifier: Modifier = Modifier, a
     CloseCard()
     val c = Clear.colors
     Row(
-        modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface)
+        modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(Clear.shapes.rounded(18.dp)).background(c.surface)
             .heightIn(min = 56.dp).padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

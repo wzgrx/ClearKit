@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.shapes.Capsule
 import io.github.wzgrx.clearkit.ui.components.Text
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.ClearSprings
 import io.github.wzgrx.clearkit.ui.motion.liquidGlass
 import io.github.wzgrx.clearkit.ui.theme.Clear
@@ -45,6 +47,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 底栏上的一个页签。 */
+@Immutable
 data class ShellTab(val key: String, val label: String, val icon: ImageVector)
 
 /** 悬浮底栏的尺寸。页签页的列表底部要留出 [space]，最后一行不会被底栏挡住。 */
@@ -74,6 +77,7 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
     val currentSelection by rememberUpdatedState(clampedSelected)
     val selectCurrent by rememberUpdatedState(onSelect)
     val reducedMotion by rememberUpdatedState(reduce)
+    val haptics by rememberUpdatedState(Clear.haptics)
     LaunchedEffect(clampedSelected) {
         if (!dragging) {
             if (reduce) pill.snapTo(clampedSelected.toFloat())
@@ -94,11 +98,13 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
             .liquidGlass(Capsule())
             .pointerInput(tabs.size) {
                 var dragJob: Job? = null
+                var lastTickedIndex = currentSelection
                 val step = { size.width.toFloat() / tabs.size }
                 detectHorizontalDragGestures(
                     onDragStart = {
                         dragJob?.cancel()
                         dragging = true
+                        lastTickedIndex = currentSelection
                     },
                     onDragEnd = {
                         dragJob?.cancel()
@@ -126,6 +132,11 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                     val s = step()
                     if (s > 0f) {
                         val next = (pill.value + dx / s).coerceIn(-0.15f, tabs.lastIndex + 0.15f)
+                        val hovered = next.roundToInt().coerceIn(0, tabs.lastIndex)
+                        if (hovered != lastTickedIndex) {
+                            lastTickedIndex = hovered
+                            haptics.perform(ClearHaptic.TICK)
+                        }
                         dragJob?.cancel()
                         dragJob = scope.launch { pill.snapTo(next) }
                     }
@@ -152,7 +163,10 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                 val on = i == clampedSelected
                 val tint = if (on) c.accentInk else c.textSecondary
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().selectable(selected = on, onClick = { onSelect(i) }, role = Role.Tab),
+                    Modifier.weight(1f).fillMaxHeight().selectable(selected = on, onClick = {
+                        if (!on) haptics.perform(ClearHaptic.TICK)
+                        onSelect(i)
+                    }, role = Role.Tab),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {

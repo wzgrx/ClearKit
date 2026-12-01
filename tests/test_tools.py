@@ -120,6 +120,34 @@ class Svg2VectorTest(unittest.TestCase):
             # 确认镜像 scale(-1, 1) 自动翻转 sweep 标志（1 -> 0）
             self.assertIn(" 0 0 ", paths[2].attrib[ANDROID_NS + "pathData"])
 
+    def test_opacity_use_expansion_and_batch_dir(self):
+        sample_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <defs><circle id="dot" cx="4" cy="4" r="2" fill="#000"/></defs>
+            <g opacity="0.5">
+                <use href="#dot" x="2" y="3"/>
+                <path d="M2 20L22 20" fill="none" stroke="#000" stroke-width="2" stroke-opacity="0.5"/>
+            </g>
+        </svg>"""
+        with tempfile.TemporaryDirectory() as td:
+            in_dir = Path(td) / "svgs"
+            out_dir = Path(td) / "drawables"
+            in_dir.mkdir()
+            (in_dir / "demo-icon.svg").write_text(sample_svg, encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(KIT / "tools" / "svg2vector.py"), "--batch-dir", str(in_dir), "-o", str(out_dir), "--size", "24"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out_xml = out_dir / "ic_demo_icon.xml"
+            self.assertTrue(out_xml.is_file())
+            root = ET.fromstring(out_xml.read_text(encoding="utf-8"))
+            paths = list(root.findall("path"))
+            self.assertEqual(len(paths), 2)
+            self.assertEqual(paths[0].attrib.get(ANDROID_NS + "fillAlpha"), "0.5")
+            self.assertEqual(paths[1].attrib.get(ANDROID_NS + "strokeAlpha"), "0.25")
+
 
 class NewModuleAndStarterHygieneTest(unittest.TestCase):
     def test_starter_has_zero_concrete_host_leaks(self):
@@ -188,6 +216,42 @@ class NewModuleAndStarterHygieneTest(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0)
             self.assertFalse(out.exists())
+
+    def test_new_module_applies_accent_and_multi_preset(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "multi-clear"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(KIT / "tools" / "new_module.py"),
+                    "--out", str(out),
+                    "--name", "多端净界",
+                    "--host", "聚合宿主",
+                    "--host-package", "com.demo.multi",
+                    "--package", "io.github.demo.multiclear",
+                    "--code", "MultiClear",
+                    "--repo", "demo/MultiClear",
+                    "--launch-activity", "com.demo.multi.MainActivity",
+                    "--accent", "#D6336C",
+                    "--preset", "multi",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            theme_kt = (out / "app/src/main/kotlin/io/github/demo/multiclear/app/ui/theme/Theme.kt").read_text(encoding="utf-8")
+            host_kt = (out / "hook/ui/src/main/kotlin/io/github/demo/multiclear/hook/ui/HostTheme.kt").read_text(encoding="utf-8")
+            self.assertIn("0xFFD6336C", theme_kt)
+            self.assertIn("#D6336C", host_kt)
+            self.assertTrue((out / "docs/MULTI_TARGET_GUIDE.md").is_file())
+
+
+class RepoGovernanceToolsTest(unittest.TestCase):
+    def test_public_api_guard_and_docs_guard_pass(self):
+        for script in [KIT / "tools" / "check_api.py", KIT / "tools" / "check_docs.py"]:
+            proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, f"{script.name} 失败：\n{proc.stdout}\n{proc.stderr}")
 
 
 if __name__ == "__main__":

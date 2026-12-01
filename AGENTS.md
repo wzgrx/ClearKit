@@ -19,8 +19,10 @@
 
 ## 改这个仓库本身
 
-- **通用门禁（必跑）**：改了 `ui/`、`tools/`、`tests/` 后，跑 `bash scripts/verify.sh`，必须全绿（Python 单测 + `:clearkit-ui` / `:clearkit-view` 单测 + Release Lint 0 问题）。
+- **通用门禁（必跑）**：改了 `ui/`、`catalog/`、`tools/`、`tests/`、`docs/` 后，跑 `bash scripts/verify.sh`，必须全绿（Python 单测 + `tools/check_api.py` 公开 API 守护 + `tools/check_docs.py` 文档死链门禁 + `:clearkit-ui` / `:clearkit-view` / `:catalog` 单测、视觉渲染回归、Release Lint 0 问题与 `publishToMavenLocal`）。
+- **公开 API 变更**：若有意新增/修改 `:clearkit-ui` 或 `:clearkit-view` 公开声明，先确认不破坏既有下游兼容，再跑 `python3 tools/check_api.py --update` 刷新 `ui/api/*.api` 并写入 `CHANGELOG.md`。
 - **改了 `starter/` 或 `tools/new_module.py`**：跑 `bash scripts/verify.sh --full`（自动与 `../dexadapt` 并排生成临时项目、`git init`、提交基线、跑完生成项目的 `scripts/verify.sh`、故意做一次越界改动验证 `guard.sh` 拦截，再清理临时目录）。模板里不能出现任何具体宿主或模块名，占位只用 `【模块】`、`【宿主】`、`com.example.host`、`io.github.clearkit.starter`、`ClearStarter`。
+- **准备发版**：先跑 `bash scripts/release.sh --dry-run` 演练验证，征得维护者同意后再提交、打标签并执行 `--publish`。
 - **改了 `blender/` 的代码**：至少用 `--quick` 重跑 `blender/specs/` 下全部 JSON，`report.txt` 都要「通过」，`shuclear.json` 出来的图要和 `examples/family/shuclear.png` 一致（形状、颜色、位置）。
 - **改了 `tools/svg2vector.py`**：`tests/test_tools.py` 会自动转换并校验 `blender/specs/svg/` 下全部 SVG 的合法 XML 与画布内坐标。
 - **`docs/11-cookbook.md` 里的代码改了**：贴进生成的临时项目编译一遍。

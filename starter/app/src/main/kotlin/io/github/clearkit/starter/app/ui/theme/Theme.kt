@@ -212,16 +212,24 @@ fun BcTheme(content: @Composable () -> Unit) {
     val a = Settings.Appearance
     val dark = when (reader[a.themeMode]) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
     val base = if (dark) DarkColors else LightColors
-    val colors = accentColor(reader[a.accent])?.let { base.withAccent(it) } ?: base
+    val customAccent = accentColor(reader[a.accent])
+    val colors = customAccent?.let { base.withAccent(it) } ?: base
+    val ckAccent = customAccent?.let { io.github.wzgrx.clearkit.ui.theme.ClearAccent.from(it) }
+        ?: io.github.wzgrx.clearkit.ui.theme.ClearAccent.from(LightColors.accent)
+    val ckColors = io.github.wzgrx.clearkit.ui.theme.clearColors(ckAccent, dark = dark)
+    val compact = reader[a.density] != "comfortable"
+    val reduceMotion = reader[a.reduceMotion]
     // 界面文字（简体 / 繁体）：换了就整棵界面重新组合
     val locale = reader[a.locale]
     io.github.clearkit.starter.hook.ui.ZhText.mode = locale
     androidx.compose.runtime.key(locale) {
-    CompositionLocalProvider(
-        LocalBcColors provides colors, LocalBcType provides BcType(),
-        LocalBcCompact provides (reader[a.density] != "comfortable"), LocalBcReduceMotion provides reader[a.reduceMotion],
-    ) {
-        MaterialTheme(colorScheme = materialScheme(colors), content = content)
-    }
+        io.github.wzgrx.clearkit.ui.theme.ClearTheme(colors = ckColors, compact = compact, reduceMotion = reduceMotion) {
+            CompositionLocalProvider(
+                LocalBcColors provides colors, LocalBcType provides BcType(),
+                LocalBcCompact provides compact, LocalBcReduceMotion provides reduceMotion,
+            ) {
+                MaterialTheme(colorScheme = materialScheme(colors), content = content)
+            }
+        }
     }
 }

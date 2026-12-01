@@ -1,12 +1,13 @@
-# ClearKit UI：净界家族共用界面库（`:clearkit-ui` & `:clearkit-view`）
+# ClearKit UI：净界家族双端共用界面库（`:clearkit-ui` & `:clearkit-view`）
 
-统一设计 v1 落到代码的部分。家族各模块通过 Gradle 源码工程直接引用同一份源码，升级一处、全家族同步受益。
+统一设计 v2 落到代码的部分：App 端基于 120Hz Jetpack Compose（`:clearkit-ui`），宿主进程内基于零依赖纯代码 Android View（`:clearkit-view`），一套配色、圆角、动效与交互语言贯穿双端。
 
 ---
 
-## 1. 接入方式
+## 1. 三种接入方式
 
-ClearKit 仓库与模块仓库并排放（`~/projects/clear-kit`、`~/projects/<模块>`），在模块的 `settings.gradle.kts` 加入：
+### 方式 A：并排源码直连（家族模块默认，零发版等待）
+ClearKit 与业务仓库并排放（`~/projects/clear-kit`、`~/projects/<模块>`），在业务模块的 `settings.gradle.kts` 加入：
 
 ```kotlin
 include(":clearkit-ui", ":clearkit-view")
@@ -14,13 +15,19 @@ project(":clearkit-ui").projectDir = file("../clear-kit/ui/compose")
 project(":clearkit-view").projectDir = file("../clear-kit/ui/view")
 ```
 
-- App 端模块：`implementation(project(":clearkit-ui"))`
-- 宿主进程 UI 模块：`implementation(project(":clearkit-view"))`
+### 方式 B：Gradle 复合构建（`includeBuild`）
+```kotlin
+includeBuild("../clear-kit")
+```
+```kotlin
+implementation("io.github.wzgrx.clearkit:clearkit-ui")
+implementation("io.github.wzgrx.clearkit:clearkit-view")
+```
 
-版本跟随业务模块自己的 `gradle/libs.versions.toml`：
-- `plugins`：`android-library`、`kotlin-compose`
-- `versions`：`compileSdk`、`compileSdkMinor`、`buildTools`、`minSdk`
-- `libraries`：`androidx-compose-bom`、`androidx-compose-ui`、`androidx-compose-foundation`、`androidx-compose-material3`、`androidx-activity-compose`、`androidx-lifecycle-runtime-compose`、`androidx-lifecycle-viewmodel-compose`、`backdrop`、`kyant-shapes`、`junit`
+### 方式 C：本地 / 私有 Maven 制品
+在 ClearKit 根目录执行 `./gradlew publishToMavenLocal`，业务模块即可按坐标 `io.github.wzgrx.clearkit:clearkit-ui:<version>` 与 `io.github.wzgrx.clearkit:clearkit-view:<version>` 引入（含 sources jar）。
+
+> 使用方式 A 时，版本跟随业务模块自己的 `gradle/libs.versions.toml`：`plugins`（`android-library`、`kotlin-compose`）；`versions`（`compileSdk`、`compileSdkMinor`、`buildTools`、`minSdk`）；`libraries`（`androidx-compose-bom`、`androidx-compose-ui`、`androidx-compose-foundation`、`androidx-compose-material3`、`androidx-activity-compose`、`androidx-lifecycle-runtime-compose`、`androidx-lifecycle-viewmodel-compose`、`backdrop`、`kyant-shapes`、`junit`）。
 
 ---
 
@@ -28,71 +35,61 @@ project(":clearkit-view").projectDir = file("../clear-kit/ui/view")
 
 | 包 | 核心 API |
 |---|---|
-| `theme` | `ClearColors`、`ClearAccent`（`Teal` / `Rose` / `Copper` / `from(seed)`，自动满足 WCAG AA ≥ 4.5:1）、`contrastRatio`、`parseAccent`、`ClearType` 九档字号、`ClearHue` 九色相、`Radius`、`Space`、`ClearTheme`、`Clear.colors/type/compact/reduceMotion/glass` |
-| `motion` | `RubberBandOverscroll` / `RubberBandOverscrollFactory` / `Rubber`（120Hz 速度契约修正版）、`PressIndication`、`liquidGlass` / `Glass` / `LocalGlassBackdrop`、`ClearMotion`、`ClearSprings` |
-| `icons` | `ClearIcons`：24×24、2px 圆头统一线条图标集 |
-| `components` | 卡片拼接（`CardFlow`、`CardRow`、`CardSegment`、`InCard`、`CloseCard`、`SectionLabel`、`GroupLabel`、`Card`、`SummaryCard`、`PageSummary`、`EntryCard`、`CountChip`）；列表行（`ListRow`、`NavRow`、`SwitchRow`、`PickerRow`、`ValueRow`、`CategoryRow`、`UndoRow`、`ClearSwitch`、`Badge`、`HueTile`、`IconTile`、`Legend`）；输入与选择（`ClearTextField`、`Segmented`、`FilterPill(s)`、`ClearChip`、`SearchBar`）；按钮与反馈（`PillButton`、`BottomActions`、`IconButton`、`Notice`、`ClearSheet`、`SheetOption`、`LoadingState`、`EmptyState`、`ErrorState`）；首页（`BlockHeading`、`HeroCard` / `HeroNumber` / `HeroChips`、`HeroCarousel` / `HeroCarouselPage` / `HeroBentoTile` / `HeroStatStrip` / `HeroBadge` / `HeroActionPill`、`TileGrid` + `ToggleTile`、`QuickGrid`）；媒体（`ProgressBar`、`ProgressCard`、`CoverCard` + `CoverBadge`、`MasonryColumns`、`ThumbRow` + `ThumbBox`） |
-| `shell` | `ClearShell`、`PageStack`、`PageMotion`、`CardOrigin` / `cardOrigin`、`PageHeader`、`PageFrame`、**`LazyPageFrame` / `LazyCardGroup` / `ScrollPageFrame`**、`ScrollBackdropBudget` / `LocalScrollBackdropBudget`、`LocalTabBackdropEnabled`、`GlassTabBar` / `ShellTab` / `TabBarSize`、`Navigator`、`UnsavedGuard`、`DropWindowBackground`、`LocalPageRoute` / `LocalPageDepth` / `LocalPageGroundDrawn` / `LocalTabBarInset` / `rememberTabReturns` |
+| `theme` | `ClearColors`、`ClearAccent`（`Teal` / `Rose` / `Copper` / `from(seed)`，WCAG AA ≥ 4.5:1）、`contrastRatio`、`parseAccent`、`ClearType` 九档字号、`ClearHue` 九色相、`ClearShapes` / `ClearShapeTokens`（G² 连续曲率圆角）、`Radius`、`Space`、`ClearTheme`、`Clear.colors/type/shapes/haptics/compact/reduceMotion/glass` |
+| `motion` | `RubberBandOverscroll` / `Rubber`（120Hz 速度契约修正版）、`ClearHaptics` / `ClearHaptic` / `LocalClearHaptics`（Android 14+ 分级线性马达触觉）、`PressIndication`、`liquidGlass` / `headerGlass` / `LocalClearLowPower` / `Glass` / `LocalGlassBackdrop`、`ClearMotion`、`ClearSprings` |
+| `icons` | `ClearIcons`：80+ 枚 24×24、2px 圆头统一线条图标（含悬浮球、正则、传感器、调试、代码、导入导出、终端等） |
+| `components` | 卡片流（`CardFlow`、`CardRow`、`CardSegment`、`InCard`、`CloseCard`、`SectionLabel`、`GroupLabel`、`Card`、`SummaryCard`、`PageSummary`、`EntryCard`、`CountChip`）；列表与输入（`ListRow`、`NavRow`、`SwitchRow`、`CheckboxRow`、`SliderRow`、`ClearSlider`、`PickerRow`、`ValueRow`、`CategoryRow`、`UndoRow`、`ClearSwitch`、`ClearTextField`、`Segmented`、`FilterPill(s)`、`ClearChip`、`SearchBar`）；高级交互与反馈（`ExpandableCard`、`ClearDropdown`、`SplitButton`、`FloatingActionBar`、`ClearPullToRefresh`、`ClearShimmer` / `SkeletonRow`、`ClearDialog` / `ConfirmDialog` / `InputDialog`、`ClearToastHost` / `ClearToastState` / `FloatingUndoBar` / `LocalClearToast`、`ClearSheet`、`Notice`、`PillButton`、`BottomActions`、`IconButton`、`LoadingState`、`EmptyState`、`ErrorState`）；首页与媒体（`BlockHeading`、`HeroCard`、`HeroCarousel` 全套、`TileGrid`、`ToggleTile`、`QuickGrid`、`ProgressBar`、`ProgressCard`、`CoverCard`、`MasonryColumns`、`ThumbRow`） |
+| `preview` | `LivePreviewCanvas`、`LivePreviewController` / `rememberLivePreviewController`、`LivePreviewScope`、`PreviewHotspot`、`PreviewHotspotChip`、`PreviewMediaStage`、`PreviewSectionBox`、`PreviewDiffToggle`（「已净化 / 原貌」对比胶囊）、`PreviewLegendRow` |
+| `shell` | `ClearShell`（支持 `adaptive = true` 大屏自适应 + 内置 `LocalClearToast`）、`ClearWindowSizeClass` / `LocalWindowSizeClass`、`GlassNavRail`、`AdaptiveTwoPane`、`PageStack`、`PageMotion`、`CardOrigin`、`PageHeader`（滚动渐进 `headerGlass`）、`PageFrame`、`LazyPageFrame` / `LazyCardGroup` / `ScrollPageFrame`、`ScrollBackdropBudget`、`GlassTabBar` / `ShellTab`、`Navigator`、`UnsavedGuard`（统一 `ConfirmDialog`）、`DropWindowBackground` |
 
 ---
 
-## 3. 120Hz 滚动、回弹与玻璃底栏性能设计
-
-详细基准与防回归约束见 [../docs/ui-page-stack-performance.md](../docs/ui-page-stack-performance.md)。核心保证如下：
-
-1. **正确实现 `OverscrollEffect.applyToFling` 契约**：
-   - `performFling(velocity)` 返回列表**已消费**速度，撞边剩余冲击速度 = `velocity - consumed`。彻底消除列表中段下滑松手后的误反弹。
-   - 内置 `0.5px` 亚像素舍入死区（避免 `ScrollState` 整像素截断残余吞掉 fling）、边缘反向拨回即时清零并透传速度、`1.15×` 主轴跨轴隔离，以及静止态跳过 `placeWithLayer`。
-   - `Rubber.shown` / `Rubber.raw` 保持严格可逆双射；`RubberBandOverscroll` 内部对可视最大拉伸幅度做柔和限幅（`28%` 视口）。
-2. **虚拟化页面骨架 `LazyPageFrame`**：
-   - 推荐所有页签与长列表页使用 `LazyPageFrame` + `LazyCardGroup`，仅组合和布局视口内可见区块；短页面可继续使用 `PageFrame` 或 `ScrollPageFrame`。
-3. **自动底栏取景节流 `ScrollBackdropBudget`**：
-   - `ClearShell` 内置 `LocalScrollBackdropBudget`，`PageFrame` 与 `LazyPageFrame` 在根页签滑动期间自动暂停 `TabBase` 的全屏 `layerBackdrop` 模糊取景，停稳 `120ms` 后恢复；同时完全兼容业务方手动覆写 `LocalTabBackdropEnabled`。
-4. **安全生命周期与零内存泄漏**：
-   - `UnsavedGuard` 按 `LocalPageDepth == nav.depth` 绑定栈顶所有权：压上子页后再返回，未保存守卫自动恢复，且销毁时只清理自身引用不误伤其它页。
-   - `PageStack` 在退出动画完成后自动调用 `Navigator.pruneOrigin(key)` 回收来源卡片矩形。
-   - `PageMotion.physicEasing` 支持欠阻尼、临界阻尼与过阻尼全区间平滑退化，绝不产生 `NaN`。
-
----
-
-## 4. 首页多卡轮播（`HeroCarousel`）
+## 3. 实物预览引擎（`LivePreviewCanvas`）
 
 ```kotlin
-HeroCarousel(
-    liveOk = frameworkConnected,
-    pages = listOf(
-        HeroCarouselPage(title = "全景总览", badge = "v1.1.0", action = "诊断", onAction = onDiag) { jumpTo ->
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroBentoTile("已启用规则", "18", "/ 24", "点看分布", Modifier.weight(1f).fillMaxHeight()) { jumpTo(1) }
-                HeroBentoTile("今日拦截", "142", "次", "实时统计", Modifier.weight(1f).fillMaxHeight())
-            }
-        },
-        HeroCarouselPage(title = "运行健康", action = "详情", onAction = onDiag) { _ ->
-            HeroStatStrip("宿主状态", "正常", "全部功能运行中", Modifier.weight(1f))
-        },
-    ),
-)
+val controller = rememberLivePreviewController()
+
+LivePreviewCanvas(
+    title = "宿主首页",
+    note = "点图块即改 · 可切原貌对比",
+    modifiedCount = modifiedCount,
+    controller = controller,
+) {
+    PreviewMediaStage(title = "焦点横幅") {
+        PreviewHotspotChip(
+            PreviewHotspot("splash", "开屏广告", active = hideSplash, effect = PreviewEffect.HIDE, overlay = true),
+            onTap = { hideSplash = !hideSplash },
+        )
+    }
+    PreviewSectionBox(title = "推荐信息流", key = "feed", hidden = hideFeed, onToggleHide = { hideFeed = !hideFeed }) {
+        PreviewHotspotChip(PreviewHotspot("banner", "推广横条", active = hideBanner), onTap = { hideBanner = !hideBanner })
+    }
+}
 ```
 
----
-
-## 5. 宿主端（View）：`io.github.wzgrx.clearkit.view`
-
-跑在宿主进程里的纯代码界面（设置抽屉、工具盘、悬浮胶囊、提示卡）无法依赖 Compose 与模块资源，使用 `:clearkit-view` 获得与 App 端同值的规范 v1 令牌：
-
-- **`clearViewColors(accent, dark)`**：内置 `ViewAccent.Teal` / `ViewAccent.Rose` / `ViewAccent.Copper`，或用 **`ViewAccent.from(seedArgb)`** 从任意种子色自动推导浅/深色强调组（内置 WCAG AA ≥ 4.5:1 对比度保障，零 Android Framework 依赖）。
-- **`parseViewAccent(hex)`** / **`viewContrastRatio(a, b)`**：十六进制种子解析与对比度检查。
-- **`ViewRadius`** / **`ViewSpace`** / **`ViewType`** / **`ViewHue`**：与 Compose 端 `Radius` / `Space` / `ClearType` / `ClearHue` 数值完全对齐。
-- **`ViewMotion.physic(response, damping)`**：与 App 端 `PageMotion.physicEasing` 同构的物理插值器（全阻尼域零 `NaN`）。
+- 单卡仅维护一个 `Animatable(0f)`，所有热点在绘制期通过 `previewPulseRing` 渲染脉冲光环，零逐块动画开销；
+- 顶部自动提供「已净化 / 原貌」对比切换胶囊，点击即可透视已被规则去除的原广告区块。
 
 ---
 
-## 6. 本地单测与 Lint 验证
+## 4. 宿主端（View）：`io.github.wzgrx.clearkit.view`
 
-在 ClearKit 仓库根目录执行：
+详细文档与安全纪律见 [../docs/12-host-view-kit.md](../docs/12-host-view-kit.md)。核心能力：
+- **配色与令牌**：`clearViewColors`、`ViewAccent.from(seedArgb)`、`parseViewAccent`、`viewContrastRatio`、`ViewRadius`、`ViewSpace`、`ViewType`、`ViewHue`、`ViewMotion.physic`。
+- **物理与布局纯函数（100% JVM 可测）**：`HostSpringPhysics`、`HostViewSpring`（120Hz `Choreographer`）、`HostSpringInterpolator`、`HostCapsuleMetrics`、`HostPanelPlacement`、`HostSheetDragMath`、`HostToastTiming`。
+- **开箱即用宿主浮层**：`HostUi`（原子控件工厂）、`HostFloatingCapsule`（免悬浮窗权限 `decorView` 悬浮球 + 弹簧贴边 + 6dp 自动收折把手）、`HostSheet`（阻尼拖拽关闭底部抽屉 + Android 12+ 可选 `RenderEffect` 虚化）、`HostToast`（队列提示条 + 顶部环形进度胶囊）与 `HostInsets` 安全区工具。
+
+---
+
+## 5. 可视化陈列馆、单测、视觉回归与 API 守护
 
 ```bash
-bash scripts/verify.sh
-```
+# 安装独立陈列馆 App 到真机
+./gradlew :catalog:installDebug
 
-自动运行 `:clearkit-ui:testDebugUnitTest`、`:clearkit-view:testDebugUnitTest`、`:clearkit-ui:lintRelease` 与 `:clearkit-view:lintRelease`，要求测试全绿且 Lint 问题为 `0`。
+# 运行全套单测 + Robolectric 视觉回归 + Release Lint(0 问题) + API/文档门禁 + MavenLocal 发布
+bash scripts/verify.sh
+
+# 有意变更公开 Kotlin API 后刷新基线
+python3 tools/check_api.py --update
+```
