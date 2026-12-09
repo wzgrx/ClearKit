@@ -1,5 +1,19 @@
 # 更新日志
 
+## 2.1.0（2026-12-09）
+
+### 共用 Compose 库（`:clearkit-ui`）
+- **全面重构底部弹层、表单编辑与退出确认体验**：
+  - `ClearSheet` 新增右上角圆形关闭键（`showClose`）、`imePadding()` 键盘避让、精简 36×4dp 把手、`headerExtra` 与底部固定 `footer` 槽位（带 0.5dp 顶线），并支持 `cardWrap = false` 供表单抽屉直接平铺；`cardWrap = true` 时自动提供 `LocalInCard = true`，配合 `CardSegment` 防套壳保护彻底消除弹层内 `ListRow / SwitchRow` 双重白盒与双重边距。
+  - 新增 `ClearEditSheet`（G² 连续曲率圆角 + 线性马达触觉 + 顶部可选「恢复默认」胶囊 + 底部固定「取消 / 保存」双胶囊按钮），统一所有二级/三级参数编辑与表单填写抽屉。
+  - 新增 `ClearConfirmSheet`（支持二选与三选操作，单手拇指热区友好），并升级 `UnsavedGuard` 采用 `ClearConfirmSheet` + `onDiscard` 回滚回调，修复点击遮罩/返回误丢草稿与“放弃修改”未回滚问题。
+- **暖纸浅色 / 近黑深色中性色板与输入细节**：
+  - `clearColors` 与宿主端 `clearViewColors` 同步升级暖纸浅色（`#F6F6F3` / `#FFFFFF` / `#E8E8E3`）与近黑深色（`#0E0F10` / `#18191B` / `#2A2B2F`），`bestOnColor` 适配高对比深色墨水 `#0E1418`。
+  - `ClearTextField` 在卡片内（`LocalInCard`）自动切换柔和浅底（`c.ground`），消除白底叠白框问题；`BottomActions` 补齐 0.5dp 顶部分割线；`PillStyle.Danger` 统一使用 `c.onDangerSoft` 保障深浅模式高对比可读性；`PageHeader` 兼容 `scrolled` 与 `elevated` 双驱动。
+
+### 宿主端纯 View 套件（`:clearkit-view`）
+- `clearViewColors` 与 `ViewAccent.from` 同步暖纸浅色 / 近黑深色中性色与 `#0E1418` 深色前景，保持 App 端与宿主端像素级一致。
+
 ## 2.0.0（2026-12-01）
 
 ### 共用 Compose 库（`:clearkit-ui`）

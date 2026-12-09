@@ -309,8 +309,8 @@ private fun TabBase(
 }
 
 /**
- * 页头（规范 v1 / v2）：二级页是返回 + 左对齐标题 + 副标题（“35 项 · 按位置分组”）；页签页（[onBack] 为空）是大标题，
- * 右边的操作是浅灰圆底按钮。[scrolled] 为 true 时自动渐进浮出轻质表面薄纱与细边。
+ * 页头（规范 v1 / v2.1）：二级页是返回 + 左对齐标题 + 副标题（“35 项 · 按位置分组”）；页签页（[onBack] 为空）是大标题，
+ * 右边的操作是浅灰圆底按钮。[scrolled] 为 true 或 [elevated] > 0 时渐进浮出轻质表面薄纱与 1px 底部分割线。
  * [statusBar] 为 false 时不再让出状态栏（外层已经让过，例如整个导航图统一让）。
  */
 @Composable
@@ -320,13 +320,15 @@ fun PageHeader(
     onBack: (() -> Unit)? = null,
     statusBar: Boolean = true,
     scrolled: Boolean = false,
+    elevated: Float = 0f,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = Clear.colors
     val big = onBack == null
+    val isScrolled = scrolled || elevated > 0.01f
     Row(
-        Modifier.fillMaxWidth().headerGlass(scrolled).then(if (statusBar) Modifier.statusBarsPadding() else Modifier)
-            .padding(start = if (big) 20.dp else 4.dp, end = if (big) 16.dp else 8.dp, top = if (big) 10.dp else 4.dp, bottom = if (big) 10.dp else 6.dp),
+        Modifier.fillMaxWidth().headerGlass(isScrolled).then(if (statusBar) Modifier.statusBarsPadding() else Modifier)
+            .padding(start = if (big) 20.dp else 4.dp, end = if (big) 16.dp else 10.dp, top = if (big) 10.dp else 4.dp, bottom = if (big) 10.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {

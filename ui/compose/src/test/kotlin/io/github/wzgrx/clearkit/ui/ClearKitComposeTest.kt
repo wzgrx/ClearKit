@@ -317,4 +317,17 @@ class ClearKitComposeTest {
             assertEquals(24f, icon.viewportHeight, 0.001f)
         }
     }
+
+    @Test
+    fun warmPaperAndNearBlackNeutralTokensMatchV21Palette() {
+        val light = clearColors(ClearAccent.Teal, dark = false)
+        assertEquals(Color(0xFFF6F6F3), light.ground)
+        assertEquals(Color.White, light.surface)
+        assertEquals(Color(0xFFE8E8E3), light.line)
+
+        val dark = clearColors(ClearAccent.Teal, dark = true)
+        assertEquals(Color(0xFF0E0F10), dark.ground)
+        assertEquals(Color(0xFF18191B), dark.surface)
+        assertEquals(Color(0xFF2A2B2F), dark.line)
+    }
 }

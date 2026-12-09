@@ -59,7 +59,7 @@ fun PillButton(
         PillStyle.Tonal -> c.accentSoft to (if (enabled) c.accentInk else c.textDisabled)
         PillStyle.Outline -> Color.Transparent to (if (enabled) c.text else c.textDisabled)
         PillStyle.Text -> Color.Transparent to (if (enabled) c.accentInk else c.textDisabled)
-        PillStyle.Danger -> c.dangerSoft to (if (enabled) c.danger else c.textDisabled)
+        PillStyle.Danger -> c.dangerSoft to (if (enabled) c.onDangerSoft else c.textDisabled)
         is PillStyle.Custom -> style.bg to style.fg
     }
     val shape = Clear.shapes.pill
@@ -78,13 +78,16 @@ fun PillButton(
     }
 }
 
-/** 页底固定的一对按钮：左次要（描边）、右主要（实心）。 */
+/** 页底固定的一对按钮：左次要（描边）、右主要（实心），顶部带 0.5dp 细分割线。 */
 @Composable
 fun BottomActions(secondary: String? = null, onSecondary: () -> Unit = {}, primary: String, primaryEnabled: Boolean = true, onPrimary: () -> Unit) {
     val c = Clear.colors
-    Row(Modifier.fillMaxWidth().background(c.ground).padding(horizontal = PageGutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (secondary != null) PillButton(secondary, onSecondary, Modifier.weight(0.42f), PillStyle.Outline, height = 48.dp)
-        PillButton(primary, onPrimary, Modifier.weight(0.58f), PillStyle.Primary, enabled = primaryEnabled, height = 48.dp)
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(c.ground)) {
+        androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = c.line)
+        Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (secondary != null) PillButton(secondary, onSecondary, Modifier.weight(0.42f), PillStyle.Outline, height = 46.dp)
+            PillButton(primary, onPrimary, Modifier.weight(0.58f), PillStyle.Primary, enabled = primaryEnabled, height = 46.dp)
+        }
     }
 }
 

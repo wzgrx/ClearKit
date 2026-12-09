@@ -54,9 +54,13 @@ val LocalInCard = staticCompositionLocalOf { false }
  */
 val LocalHideSectionLabels = staticCompositionLocalOf { false }
 
-/** 卡片的一段：[top] 时上边是 G² 连续圆角，[bottom] 时下边是 G² 连续圆角。 */
+/** 卡片的一段：[top] 时上边是 G² 连续圆角，[bottom] 时下边是 G² 连续圆角；已在卡片/弹层白卡内时直接平铺防双层套壳。 */
 @Composable
 fun CardSegment(top: Boolean, bottom: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalInCard.current) {
+        Column(Modifier.fillMaxWidth(), content = content)
+        return
+    }
     val shape = Clear.shapes.cardSegment(top, bottom)
     Column(Modifier.padding(horizontal = PageGutter).fillMaxWidth().clip(shape).background(Clear.colors.surface)) {
         CompositionLocalProvider(LocalInCard provides true) { content() }

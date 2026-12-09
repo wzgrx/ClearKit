@@ -60,8 +60,8 @@ class ViewAccent(val light: IntArray, val dark: IntArray) {
             val opaque = seedArgb or 0xFF000000.toInt()
             val white = 0xFFFFFFFF.toInt()
             val black = 0xFF000000.toInt()
-            val darkGround = 0xFF0F1012.toInt()
-            val darkSurface = 0xFF1A1B1E.toInt()
+            val darkGround = 0xFF0E0F10.toInt()
+            val darkSurface = 0xFF18191B.toInt()
             val lightOn = bestViewOnColor(opaque)
             val lightSoft = mixArgb(white, opaque, 0.12f)
             val lightInk = ensureViewContrast(mixArgb(opaque, black, 0.25f), white, target = 0xFF111317.toInt())
@@ -119,7 +119,7 @@ private fun mixArgb(a: Int, b: Int, t: Float): Int {
 
 private fun bestViewOnColor(background: Int): Int {
     val white = 0xFFFFFFFF.toInt()
-    val darkText = 0xFF1B1D21.toInt()
+    val darkText = 0xFF0E1418.toInt()
     return if (viewContrastRatio(white, background) >= viewContrastRatio(darkText, background)) white else darkText
 }
 
@@ -137,22 +137,22 @@ fun clearViewColors(accent: ViewAccent, dark: Boolean): ClearViewColors {
     val a = if (dark) accent.dark else accent.light
     return if (dark) ClearViewColors(
         accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = a[3],
-        ground = 0xFF0F1012.toInt(), surface = 0xFF1A1B1E.toInt(), muted = 0xFF24262A.toInt(),
-        text = 0xFFEDEEF0.toInt(), textSecondary = 0xFFA3A7AE.toInt(), textTertiary = 0xFF7D828A.toInt(), textDisabled = 0xFF5F636A.toInt(),
-        line = 0xFF2C2E33.toInt(), seg = 0xFF24262A.toInt(), segOn = 0xFF383B41.toInt(), outline = 0xFF8C9096.toInt(),
-        switchOff = 0xFF3A3D43.toInt(), chipBorder = 0xFF34373D.toInt(),
-        ok = 0xFF4CC38A.toInt(), okSoft = 0xFF16362A.toInt(), warn = 0xFFF2B64B.toInt(), warnSoft = 0xFF33280F.toInt(), onWarnSoft = 0xFFF7D594.toInt(),
-        danger = 0xFFFF8A80.toInt(), dangerSoft = 0xFF3A1A18.toInt(), onDangerSoft = 0xFFFFB4AB.toInt(),
-        scrim = 0x8C000000.toInt(), handle = 0xFF3A3D43.toInt(), pressed = 0xFF2A2C31.toInt(), dark = true,
+        ground = 0xFF0E0F10.toInt(), surface = 0xFF18191B.toInt(), muted = 0xFF232427.toInt(),
+        text = 0xFFECEDEE.toInt(), textSecondary = 0xFFA2A5AB.toInt(), textTertiary = 0xFF7A7E85.toInt(), textDisabled = 0xFF5A5D63.toInt(),
+        line = 0xFF2A2B2F.toInt(), seg = 0xFF232427.toInt(), segOn = 0xFF37393D.toInt(), outline = 0xFF8A8D93.toInt(),
+        switchOff = 0xFF3A3C40.toInt(), chipBorder = 0xFF333539.toInt(),
+        ok = 0xFF5CC994.toInt(), okSoft = 0xFF15301F.toInt(), warn = 0xFFF0B456.toInt(), warnSoft = 0xFF32270F.toInt(), onWarnSoft = 0xFFF5D597.toInt(),
+        danger = 0xFFFF8A7E.toInt(), dangerSoft = 0xFF381A17.toInt(), onDangerSoft = 0xFFFFB3A8.toInt(),
+        scrim = 0x99000000.toInt(), handle = 0xFF3A3C40.toInt(), pressed = 0xFF26272B.toInt(), dark = true,
     ) else ClearViewColors(
         accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = a[3],
-        ground = 0xFFF4F5F7.toInt(), surface = 0xFFFFFFFF.toInt(), muted = 0xFFEEF0F2.toInt(),
-        text = 0xFF1B1D21.toInt(), textSecondary = 0xFF5E636B.toInt(), textTertiary = 0xFF80858D.toInt(), textDisabled = 0xFFA2A6AD.toInt(),
-        line = 0xFFE4E6EA.toInt(), seg = 0xFFEEF0F2.toInt(), segOn = 0xFFFFFFFF.toInt(), outline = 0xFF6F747C.toInt(),
-        switchOff = 0xFFCDD1D6.toInt(), chipBorder = 0xFFD5D8DD.toInt(),
-        ok = 0xFF1E7F4F.toInt(), okSoft = 0xFFE3F3EA.toInt(), warn = 0xFF9A5B00.toInt(), warnSoft = 0xFFFBEFD6.toInt(), onWarnSoft = 0xFF5C3D00.toInt(),
-        danger = 0xFFC62828.toInt(), dangerSoft = 0xFFFDE7E5.toInt(), onDangerSoft = 0xFF8A1C12.toInt(),
-        scrim = 0x590F1012, handle = 0xFFCDD1D6.toInt(), pressed = 0xFFE6E8EB.toInt(), dark = false,
+        ground = 0xFFF6F6F3.toInt(), surface = 0xFFFFFFFF.toInt(), muted = 0xFFEFEFEB.toInt(),
+        text = 0xFF16171A.toInt(), textSecondary = 0xFF5C5F66.toInt(), textTertiary = 0xFF8B8E94.toInt(), textDisabled = 0xFFB0B2B6.toInt(),
+        line = 0xFFE8E8E3.toInt(), seg = 0xFFEFEFEB.toInt(), segOn = 0xFFFFFFFF.toInt(), outline = 0xFF74777D.toInt(),
+        switchOff = 0xFFD4D5D1.toInt(), chipBorder = 0xFFDADAD5.toInt(),
+        ok = 0xFF1F7A4D.toInt(), okSoft = 0xFFE4F2EA.toInt(), warn = 0xFF9A5A00.toInt(), warnSoft = 0xFFFAF0DC.toInt(), onWarnSoft = 0xFF5A3B00.toInt(),
+        danger = 0xFFC2362B.toInt(), dangerSoft = 0xFFFBE9E6.toInt(), onDangerSoft = 0xFF8A1F14.toInt(),
+        scrim = 0x59101112, handle = 0xFFD4D5D1.toInt(), pressed = 0xFFE7E7E2.toInt(), dark = false,
     )
 }
 

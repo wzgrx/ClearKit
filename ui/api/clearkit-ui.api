@@ -16,10 +16,12 @@ io.github.wzgrx.clearkit.ui.components :: fun CardSegment(top: Boolean, bottom: 
 io.github.wzgrx.clearkit.ui.components :: fun CategoryRow( icon: ImageVector, hue: ClearHue, title: String, subtitle: String, on: Int?, total: Int?, changed: Boolean = false, divider: Boolean = true, onClick: () -> Unit,
 io.github.wzgrx.clearkit.ui.components :: fun CheckboxRow( title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, summary: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun ClearChip(label: String, selected: Boolean, dot: Color? = null, onClick: () -> Unit)
+io.github.wzgrx.clearkit.ui.components :: fun ClearConfirmSheet( title: String, message: String, onDismiss: () -> Unit, confirmText: String, onConfirm: () -> Unit, confirmStyle: PillStyle = PillStyle.Primary,
 io.github.wzgrx.clearkit.ui.components :: fun ClearDialog( title: String, onDismiss: () -> Unit, subtitle: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun ClearDropdown( expanded: Boolean, onDismiss: () -> Unit, items: List<SplitMenuAction>, modifier: Modifier = Modifier,
+io.github.wzgrx.clearkit.ui.components :: fun ClearEditSheet( title: String, subtitle: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun ClearPullToRefresh( isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier,
-io.github.wzgrx.clearkit.ui.components :: fun ClearSheet(title: String, subtitle: String? = null, onDismiss: () -> Unit, content: @Composable () -> Unit)
+io.github.wzgrx.clearkit.ui.components :: fun ClearSheet( title: String, subtitle: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun ClearShimmer( modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun ClearSlider( value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun ClearSwitch(checked: Boolean, enabled: Boolean = true)
@@ -146,7 +148,7 @@ io.github.wzgrx.clearkit.ui.shell :: fun PageFrame( title: String, subtitle: Str
 io.github.wzgrx.clearkit.ui.shell :: fun PageHeader( title: String, subtitle: String, onBack: (() -> Unit)? = null,
 io.github.wzgrx.clearkit.ui.shell :: fun PageStack( stack: List<String>, saved: SaveableStateHolder, gestureEnabled: Boolean, onBack: () -> Unit, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.shell :: fun ScrollPageFrame( title: String, subtitle: String, back: Boolean = true,
-io.github.wzgrx.clearkit.ui.shell :: fun UnsavedGuard(dirty: Boolean, onSave: (() -> Unit)? = null)
+io.github.wzgrx.clearkit.ui.shell :: fun UnsavedGuard( dirty: Boolean, onSave: (() -> Unit)? = null,
 io.github.wzgrx.clearkit.ui.shell :: fun clearWindowSizeClass(widthDp: Int): ClearWindowSizeClass
 io.github.wzgrx.clearkit.ui.shell :: fun rememberTabReturns(): Int
 io.github.wzgrx.clearkit.ui.shell :: object PageMotion

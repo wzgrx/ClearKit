@@ -97,8 +97,8 @@ data class ClearAccent(val light: AccentSet, val dark: AccentSet) {
         fun from(seed: Color): ClearAccent {
             val opaque = seed.copy(alpha = 1f)
             val lightSurface = Color.White
-            val darkSurface = Color(0xFF1A1B1E)
-            val darkGround = Color(0xFF0F1012)
+            val darkSurface = Color(0xFF18191B)
+            val darkGround = Color(0xFF0E0F10)
             val lightOn = bestOnColor(opaque)
             val lightInk = ensureContrast(mix(opaque, Color.Black, 0.25f), lightSurface, target = Color(0xFF111317))
             val light = AccentSet(
@@ -112,7 +112,7 @@ data class ClearAccent(val light: AccentSet, val dark: AccentSet) {
             val dark = AccentSet(
                 accent = darkAccent, onAccent = darkOn,
                 accentSoft = mix(darkGround, opaque, 0.24f), accentInk = darkInk,
-                hero = mix(darkGround, opaque, 0.35f), onHero = Color(0xFFEDEEF0), onHeroSecondary = Color(0xFFB5BBC2),
+                hero = mix(darkGround, opaque, 0.35f), onHero = Color(0xFFECEDEE), onHeroSecondary = Color(0xFFB0B4BC),
             )
             return ClearAccent(light, dark)
         }
@@ -127,7 +127,7 @@ fun contrastRatio(a: Color, b: Color): Double {
 }
 
 private fun bestOnColor(background: Color): Color {
-    val darkText = Color(0xFF1B1D21)
+    val darkText = Color(0xFF0E1418)
     return if (contrastRatio(Color.White, background) >= contrastRatio(darkText, background)) Color.White else darkText
 }
 
@@ -151,30 +151,30 @@ fun parseAccent(text: String): Color? {
     return Color(if (hex.length == 6) 0xFF000000L or v else v).copy(alpha = 1f)
 }
 
-/** 规范里的中性色 + [accent]。 */
+/** 规范里的中性色（暖纸浅色 / 近黑深色）+ [accent]，与宿主端 `clearViewColors` 保持一致。 */
 fun clearColors(accent: ClearAccent, dark: Boolean): ClearColors {
     val a = if (dark) accent.dark else accent.light
     return if (dark) ClearColors(
         accent = a.accent, onAccent = a.onAccent, accentSoft = a.accentSoft, accentInk = a.accentInk,
-        ground = Color(0xFF0F1012), surface = Color(0xFF1A1B1E), muted = Color(0xFF24262A),
-        text = Color(0xFFEDEEF0), textSecondary = Color(0xFFA3A7AE), textTertiary = Color(0xFF7D828A), textDisabled = Color(0xFF5F636A),
-        line = Color(0xFF2C2E33),
-        ok = Color(0xFF4CC38A), okSoft = Color(0xFF16362A), warn = Color(0xFFF2B64B), danger = Color(0xFFFF8A80),
-        seg = Color(0xFF24262A), segOn = Color(0xFF383B41), outline = Color(0xFF8C9096), switchOff = Color(0xFF3A3D43), chipBorder = Color(0xFF34373D),
-        warnSoft = Color(0xFF33280F), onWarnSoft = Color(0xFFF7D594), dangerSoft = Color(0xFF3A1A18), onDangerSoft = Color(0xFFFFB4AB),
+        ground = Color(0xFF0E0F10), surface = Color(0xFF18191B), muted = Color(0xFF232427),
+        text = Color(0xFFECEDEE), textSecondary = Color(0xFFA2A5AB), textTertiary = Color(0xFF7A7E85), textDisabled = Color(0xFF5A5D63),
+        line = Color(0xFF2A2B2F),
+        ok = Color(0xFF5CC994), okSoft = Color(0xFF15301F), warn = Color(0xFFF0B456), danger = Color(0xFFFF8A7E),
+        seg = Color(0xFF232427), segOn = Color(0xFF37393D), outline = Color(0xFF8A8D93), switchOff = Color(0xFF3A3C40), chipBorder = Color(0xFF333539),
+        warnSoft = Color(0xFF32270F), onWarnSoft = Color(0xFFF5D597), dangerSoft = Color(0xFF381A17), onDangerSoft = Color(0xFFFFB3A8),
         hero = a.hero, onHero = a.onHero, onHeroSecondary = a.onHeroSecondary,
-        glass = Color(0xBD26282D), glassLine = Color(0x1AFFFFFF), scrim = Color(0x8C000000),
+        glass = Color(0xC21C1D20), glassLine = Color(0x1AFFFFFF), scrim = Color(0x99000000),
         isDark = true,
     ) else ClearColors(
         accent = a.accent, onAccent = a.onAccent, accentSoft = a.accentSoft, accentInk = a.accentInk,
-        ground = Color(0xFFF4F5F7), surface = Color.White, muted = Color(0xFFEEF0F2),
-        text = Color(0xFF1B1D21), textSecondary = Color(0xFF5E636B), textTertiary = Color(0xFF80858D), textDisabled = Color(0xFFA2A6AD),
-        line = Color(0xFFE4E6EA),
-        ok = Color(0xFF1E7F4F), okSoft = Color(0xFFE3F3EA), warn = Color(0xFF9A5B00), danger = Color(0xFFC62828),
-        seg = Color(0xFFEEF0F2), segOn = Color.White, outline = Color(0xFF6F747C), switchOff = Color(0xFFCDD1D6), chipBorder = Color(0xFFD5D8DD),
-        warnSoft = Color(0xFFFBEFD6), onWarnSoft = Color(0xFF5C3D00), dangerSoft = Color(0xFFFDE7E5), onDangerSoft = Color(0xFF8A1C12),
+        ground = Color(0xFFF6F6F3), surface = Color.White, muted = Color(0xFFEFEFEB),
+        text = Color(0xFF16171A), textSecondary = Color(0xFF5C5F66), textTertiary = Color(0xFF8B8E94), textDisabled = Color(0xFFB0B2B6),
+        line = Color(0xFFE8E8E3),
+        ok = Color(0xFF1F7A4D), okSoft = Color(0xFFE4F2EA), warn = Color(0xFF9A5A00), danger = Color(0xFFC2362B),
+        seg = Color(0xFFEFEFEB), segOn = Color.White, outline = Color(0xFF74777D), switchOff = Color(0xFFD4D5D1), chipBorder = Color(0xFFDADAD5),
+        warnSoft = Color(0xFFFAF0DC), onWarnSoft = Color(0xFF5A3B00), dangerSoft = Color(0xFFFBE9E6), onDangerSoft = Color(0xFF8A1F14),
         hero = a.hero, onHero = a.onHero, onHeroSecondary = a.onHeroSecondary,
-        glass = Color(0xCCFFFFFF), glassLine = Color(0x0F000000), scrim = Color(0x590F1012),
+        glass = Color(0xE6FAFAF8), glassLine = Color(0x14000000), scrim = Color(0x59101112),
         isDark = false,
     )
 }

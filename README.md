@@ -1,12 +1,12 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![Release](https://img.shields.io/badge/release-v2.0.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.0.0)
+[![Release](https://img.shields.io/badge/release-v2.1.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.1.0)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
 [![Compose](https://img.shields.io/badge/Compose%20BOM-2026.11.01-4285F4)](#共用-ui-库clearkit-ui--clearkit-view)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本：**[v2.0.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.0.0)**（2026-12-01）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
+> 当前版本：**[v2.1.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.1.0)**（2026-12-09）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
 
 **ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**：
 - **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色、HyperOS 物理转场 `PageStack`、液态玻璃底栏与滚动渐进页头 `headerGlass`、大屏自适应玻璃侧轨 `GlassNavRail` / `AdaptiveTwoPane`、`LazyPageFrame` 虚拟化页骨架、`HeroCarousel` 多卡轮播、`LivePreviewCanvas` 实物预览引擎及全套高频业务组件。

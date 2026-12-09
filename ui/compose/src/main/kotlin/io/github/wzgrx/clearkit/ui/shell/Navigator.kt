@@ -8,7 +8,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
-import io.github.wzgrx.clearkit.ui.components.ConfirmDialog
+import io.github.wzgrx.clearkit.ui.components.ClearConfirmSheet
+import io.github.wzgrx.clearkit.ui.components.PillStyle
+import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 
 /** 页面间跳转：[open] 压一页，[back] 退一页（栈底时退出单页入口）。 */
 class Navigator(
@@ -99,11 +102,18 @@ val LocalPageDepth = staticCompositionLocalOf { 0 }
 val LocalPageGroundDrawn = staticCompositionLocalOf { false }
 
 /**
- * 未保存修改：页面有没保存的改动时，返回（页头箭头、系统返回）先问“放弃修改？”。[dirty] 为 false 时直接返回。
+ * 未保存修改：页面有没保存的改动时，返回（页头箭头、系统返回）先弹出底部确认抽屉（[ClearConfirmSheet]）。
+ * [dirty] 为 false 时直接返回；选择“放弃修改”时会先执行 [onDiscard] 回滚草稿再退出；点击遮罩或“继续编辑”安全留在当前页。
  * 仅在当前页位于栈顶时接管 [Navigator.guard]：压上子页后再退回时会自动重新生效，释放时只清除自己的守卫，不误伤其它页。
  */
 @Composable
-fun UnsavedGuard(dirty: Boolean, onSave: (() -> Unit)? = null) {
+fun UnsavedGuard(
+    dirty: Boolean,
+    onSave: (() -> Unit)? = null,
+    onDiscard: (() -> Unit)? = null,
+    title: String = "有未保存的修改",
+    message: String = "直接离开将丢失刚才编辑的内容，可以先保存再返回。",
+) {
     val nav = LocalNavigator.current
     val myDepth = LocalPageDepth.current
     val isTop = nav.depth == myDepth
@@ -121,34 +131,43 @@ fun UnsavedGuard(dirty: Boolean, onSave: (() -> Unit)? = null) {
     }
     if (asking) {
         if (onSave != null) {
-            ConfirmDialog(
-                title = "还有没保存的修改",
-                message = "离开后这些修改会丢掉，也可以直接保存并离开。",
+            ClearConfirmSheet(
+                title = title,
+                message = message,
+                onDismiss = { asking = false },
                 confirmText = "保存并离开",
-                dismissText = "放弃修改",
-                danger = false,
-                onDismiss = {
-                    asking = false
-                    nav.force()
-                },
                 onConfirm = {
                     asking = false
                     onSave()
                     nav.force()
                 },
-            )
-        } else {
-            ConfirmDialog(
-                title = "还有没保存的修改",
-                message = "离开后这些修改会丢掉。",
-                confirmText = "放弃修改",
-                dismissText = "继续编辑",
-                danger = true,
-                onDismiss = { asking = false },
-                onConfirm = {
+                confirmStyle = PillStyle.Primary,
+                secondaryText = "放弃修改",
+                onSecondary = {
                     asking = false
+                    onDiscard?.invoke()
                     nav.force()
                 },
+                secondaryStyle = PillStyle.Danger,
+                cancelText = "继续编辑",
+                icon = ClearIcons.Alert,
+                iconTone = Tone.WARN,
+            )
+        } else {
+            ClearConfirmSheet(
+                title = title,
+                message = message,
+                onDismiss = { asking = false },
+                confirmText = "放弃并离开",
+                onConfirm = {
+                    asking = false
+                    onDiscard?.invoke()
+                    nav.force()
+                },
+                confirmStyle = PillStyle.Danger,
+                cancelText = "继续编辑",
+                icon = ClearIcons.Alert,
+                iconTone = Tone.WARN,
             )
         }
     }

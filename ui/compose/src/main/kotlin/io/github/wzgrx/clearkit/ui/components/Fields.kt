@@ -70,17 +70,21 @@ private fun ClearTextFieldBody(
     textStyle: androidx.compose.ui.text.TextStyle?,
 ) {
     val c = Clear.colors
+    val nestedInSurface = LocalInCard.current
+    val idleContainer = if (nestedInSurface) c.ground else c.surface
     androidx.compose.material3.OutlinedTextField(
         value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled, readOnly = readOnly,
-        textStyle = textStyle ?: Clear.type.item.copy(color = c.text),
+        textStyle = textStyle ?: Clear.type.body.copy(color = c.text),
         label = label, placeholder = placeholder, leadingIcon = leadingIcon, trailingIcon = trailingIcon, prefix = prefix, suffix = suffix,
         supportingText = supportingText, isError = isError, visualTransformation = visualTransformation, keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
         shape = Clear.shapes.field,
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = c.surface, unfocusedContainerColor = c.surface, disabledContainerColor = c.muted, errorContainerColor = c.surface,
-            focusedBorderColor = c.accent, unfocusedBorderColor = c.chipBorder, cursorColor = c.accent,
-            focusedLabelColor = c.accent, unfocusedLabelColor = c.textSecondary,
+            focusedContainerColor = c.surface, unfocusedContainerColor = idleContainer, disabledContainerColor = c.muted, errorContainerColor = c.surface,
+            focusedBorderColor = c.accent, unfocusedBorderColor = c.line, cursorColor = c.accent,
+            focusedLabelColor = c.accentInk, unfocusedLabelColor = c.textSecondary,
+            focusedTextColor = c.text, unfocusedTextColor = c.text,
+            focusedPlaceholderColor = c.textTertiary, unfocusedPlaceholderColor = c.textTertiary,
         ),
     )
 }
