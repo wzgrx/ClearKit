@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -153,6 +155,7 @@ fun ClearToastHost(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .imePadding()
             .padding(horizontal = PageGutter)
             .padding(bottom = bottomPadding),
         contentAlignment = Alignment.BottomCenter,
@@ -201,8 +204,8 @@ fun FloatingUndoBar(
     val haptics = Clear.haptics
     val shape = Clear.shapes.small
     val (bg, fg, accent) = when (tone) {
-        Tone.INFO -> Triple(c.text, c.surface, c.accent)
-        Tone.OK -> Triple(c.accent, c.onAccent, c.onAccent)
+        Tone.INFO -> Triple(c.inverseSurface, c.onInverseSurface, c.inverseAccent)
+        Tone.OK -> Triple(c.okSoft, c.onOkSoft, c.ok)
         Tone.WARN -> Triple(c.warnSoft, c.onWarnSoft, c.warn)
         Tone.DANGER -> Triple(c.dangerSoft, c.onDangerSoft, c.danger)
     }
@@ -233,6 +236,7 @@ fun FloatingUndoBar(
         if (actionLabel != null && onAction != null) {
             Box(
                 Modifier
+                    .heightIn(min = 36.dp)
                     .clip(Clear.shapes.pill)
                     .background(fg.copy(alpha = 0.14f))
                     .clickable(role = Role.Button) {
@@ -240,6 +244,7 @@ fun FloatingUndoBar(
                         onAction()
                     }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(actionLabel, style = Clear.type.label, fontWeight = FontWeight.Bold, color = if (tone == Tone.INFO) accent else fg, maxLines = 1)
             }

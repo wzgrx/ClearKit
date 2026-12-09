@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
@@ -12,6 +13,7 @@ import io.github.wzgrx.clearkit.ui.components.ClearConfirmSheet
 import io.github.wzgrx.clearkit.ui.components.PillStyle
 import io.github.wzgrx.clearkit.ui.components.Tone
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import kotlinx.coroutines.launch
 
 /** 页面间跳转：[open] 压一页，[back] 退一页（栈底时退出单页入口）。 */
 class Navigator(
@@ -26,8 +28,9 @@ class Navigator(
     /** 从卡片打开的页：卡片在屏幕上的位置（根布局坐标、像素），转场从那里展开、返回时缩回去。 */
     private val origins = HashMap<String, Rect>()
 
-    /** 压一页；[origin] 是点的那张卡片的位置（见 [Modifier.cardOrigin]），给了就从卡片展开，不给就从右边滑进来。 */
-    fun open(route: String, origin: Rect? = null) {
+    /** 压一页；[origin] 是点的那张卡片的位置（见 [Modifier.cardOrigin]），给了就从卡片展开，不给就从右边滑进来。默认禁止对栈顶同路由重复压栈。 */
+    fun open(route: String, origin: Rect? = null, allowDuplicate: Boolean = false) {
+        if (!allowDuplicate && stack.lastOrNull() == route) return
         guard = null
         val key = pageKey(stack.size + 1, route)
         if (origin != null) origins[key] = origin else origins.remove(key)
@@ -104,6 +107,7 @@ val LocalPageGroundDrawn = staticCompositionLocalOf { false }
 /**
  * 未保存修改：页面有没保存的改动时，返回（页头箭头、系统返回）先弹出底部确认抽屉（[ClearConfirmSheet]）。
  * [dirty] 为 false 时直接返回；选择“放弃修改”时会先执行 [onDiscard] 回滚草稿再退出；点击遮罩或“继续编辑”安全留在当前页。
+ * v2.2.0 新增可选 [onSaveAsync]（`suspend () -> Boolean`）：返回 `true` 才离页，返回 `false`（如表单校验或 RPC 失败）时自动停留在当前页供用户修正。
  * 仅在当前页位于栈顶时接管 [Navigator.guard]：压上子页后再退回时会自动重新生效，释放时只清除自己的守卫，不误伤其它页。
  */
 @Composable
@@ -113,11 +117,14 @@ fun UnsavedGuard(
     onDiscard: (() -> Unit)? = null,
     title: String = "有未保存的修改",
     message: String = "直接离开将丢失刚才编辑的内容，可以先保存再返回。",
+    onSaveAsync: (suspend () -> Boolean)? = null,
 ) {
     val nav = LocalNavigator.current
     val myDepth = LocalPageDepth.current
     val isTop = nav.depth == myDepth
+    val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     DisposableEffect(nav, dirty, isTop) {
         val myGuard: (() -> Boolean)? = if (dirty && isTop) ({ asking = true; false }) else null
         if (myGuard != null) {
@@ -130,20 +137,33 @@ fun UnsavedGuard(
         }
     }
     if (asking) {
-        if (onSave != null) {
+        val hasSave = onSaveAsync != null || onSave != null
+        if (hasSave) {
             ClearConfirmSheet(
                 title = title,
                 message = message,
-                onDismiss = { asking = false },
-                confirmText = "保存并离开",
+                onDismiss = { if (!saving) asking = false },
+                confirmText = if (saving) "保存中…" else "保存并离开",
                 onConfirm = {
-                    asking = false
-                    onSave()
-                    nav.force()
+                    if (saving) return@ClearConfirmSheet
+                    if (onSaveAsync != null) {
+                        saving = true
+                        scope.launch {
+                            val ok = runCatching { onSaveAsync() }.getOrDefault(false)
+                            saving = false
+                            asking = false
+                            if (ok) nav.force()
+                        }
+                    } else {
+                        asking = false
+                        onSave?.invoke()
+                        nav.force()
+                    }
                 },
                 confirmStyle = PillStyle.Primary,
                 secondaryText = "放弃修改",
                 onSecondary = {
+                    if (saving) return@ClearConfirmSheet
                     asking = false
                     onDiscard?.invoke()
                     nav.force()

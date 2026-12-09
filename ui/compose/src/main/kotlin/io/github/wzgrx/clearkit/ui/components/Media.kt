@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
-import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import io.github.wzgrx.clearkit.ui.theme.Space
 
 /** 细进度条：浅灰轨道上一段强调色。 */
@@ -50,8 +49,15 @@ fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
 fun ProgressCard(icon: ImageVector, title: String, trailing: String?, line: String?, progress: Float?, action: String? = null, onAction: (() -> Unit)? = null) {
     CloseCard()
     val c = Clear.colors
+    val shape = Clear.shapes.card
     Column(
-        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(Clear.shapes.rounded(18.dp)).background(c.surface)
+        Modifier
+            .padding(horizontal = LocalHorizontalGutter.current)
+            .padding(bottom = Space.card)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.surface)
+            .lightCardHairline(shape, c.line, c.isDark)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -103,7 +109,7 @@ fun CoverCard(
 fun <T> MasonryColumns(items: List<T>, columns: Int = 2, item: @Composable (T) -> Unit) {
     val cols = columns.coerceAtLeast(1)
     CloseCard()
-    Row(Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.padding(horizontal = LocalHorizontalGutter.current).padding(bottom = Space.card), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         repeat(cols) { col ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items.filterIndexed { i, _ -> i % cols == col }.forEach { item(it) }

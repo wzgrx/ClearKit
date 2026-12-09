@@ -33,6 +33,19 @@ val CardPadding = 16.dp
 /** 卡片圆角。 */
 val CardRadius = Radius.card
 
+/** 全库统一细分割线厚度（v2.2.0）。 */
+val DividerThickness = 0.5.dp
+
+/** 标准无障碍最小触控热区（v2.2.0）。 */
+val MinTouchTarget = 48.dp
+
+/** 紧凑交互控件触控底线（v2.2.0）。 */
+val CompactTouchTarget = 44.dp
+
+/** 列表行标准高度：紧凑 52dp / 宽松 60dp（v2.2.0）。 */
+val RowHeightCompact = 52.dp
+val RowHeightRelaxed = 60.dp
+
 /**
  * 场景色（规范 v1 “场景色”）：只用在图标底，帮人一眼找到地方；强调色仍然只有一个。
  * 八个色相 + 灰，深浅各一组（底、前景）。

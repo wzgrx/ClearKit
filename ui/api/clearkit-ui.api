@@ -3,21 +3,25 @@ io.github.wzgrx.clearkit.ui.components :: class CardFlow
 io.github.wzgrx.clearkit.ui.components :: class ClearToastState
 io.github.wzgrx.clearkit.ui.components :: data class ClearToastItem( val id: Long, val message: String, val detail: String? = null,
 io.github.wzgrx.clearkit.ui.components :: data class HeroCarouselPage( val title: String, val badge: String? = null,
+io.github.wzgrx.clearkit.ui.components :: data class MetricSegment( val weight: Float, val color: Color, val label: String = "",
 io.github.wzgrx.clearkit.ui.components :: data class QuickEntry(val key: String, val label: String, val icon: ImageVector)
 io.github.wzgrx.clearkit.ui.components :: data class SplitMenuAction( val label: String, val icon: ImageVector? = null,
 io.github.wzgrx.clearkit.ui.components :: enum class Tone
-io.github.wzgrx.clearkit.ui.components :: fun Badge(text: String, tone: Tone = Tone.WARN)
+io.github.wzgrx.clearkit.ui.components :: fun Badge(text: String, tone: Tone = Tone.WARN, accent: Boolean = false)
 io.github.wzgrx.clearkit.ui.components :: fun BlockHeading(text: String, action: String? = null, onAction: (() -> Unit)? = null)
 io.github.wzgrx.clearkit.ui.components :: fun BottomActions(secondary: String? = null, onSecondary: () -> Unit 
 io.github.wzgrx.clearkit.ui.components :: fun BoxScope.CoverBadge(text: String)
 io.github.wzgrx.clearkit.ui.components :: fun Card(modifier: Modifier = Modifier, padding: Boolean = true, content: @Composable ColumnScope.() -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun CardRow(divider: Boolean, content: @Composable ColumnScope.() -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun CardSegment(top: Boolean, bottom: Boolean, content: @Composable ColumnScope.() -> Unit)
+io.github.wzgrx.clearkit.ui.components :: fun CardSurface( modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun CategoryRow( icon: ImageVector, hue: ClearHue, title: String, subtitle: String, on: Int?, total: Int?, changed: Boolean = false, divider: Boolean = true, onClick: () -> Unit,
 io.github.wzgrx.clearkit.ui.components :: fun CheckboxRow( title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, summary: String? = null,
-io.github.wzgrx.clearkit.ui.components :: fun ClearChip(label: String, selected: Boolean, dot: Color? = null, onClick: () -> Unit)
+io.github.wzgrx.clearkit.ui.components :: fun ClearChip(label: String, selected: Boolean, dot: Color? = null, enabled: Boolean = true, onClick: () -> Unit)
+io.github.wzgrx.clearkit.ui.components :: fun ClearCompactField( value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun ClearConfirmSheet( title: String, message: String, onDismiss: () -> Unit, confirmText: String, onConfirm: () -> Unit, confirmStyle: PillStyle = PillStyle.Primary,
 io.github.wzgrx.clearkit.ui.components :: fun ClearDialog( title: String, onDismiss: () -> Unit, subtitle: String? = null,
+io.github.wzgrx.clearkit.ui.components :: fun ClearDivider( modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun ClearDropdown( expanded: Boolean, onDismiss: () -> Unit, items: List<SplitMenuAction>, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun ClearEditSheet( title: String, subtitle: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun ClearPullToRefresh( isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier,
@@ -32,9 +36,9 @@ io.github.wzgrx.clearkit.ui.components :: fun ColumnScope.PageEnd()
 io.github.wzgrx.clearkit.ui.components :: fun ConfirmDialog( title: String, message: String, confirmText: String = "确定",
 io.github.wzgrx.clearkit.ui.components :: fun CountChip(label: String, count: String, onClick: () -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun CoverCard( title: String, meta: String, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
-io.github.wzgrx.clearkit.ui.components :: fun EmptyState(title: String, detail: String? = null, action: String? = null, onAction: (() -> Unit)? = null)
+io.github.wzgrx.clearkit.ui.components :: fun EmptyState( title: String, detail: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun EntryCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit 
-io.github.wzgrx.clearkit.ui.components :: fun ErrorState(reason: String, onRetry: (() -> Unit)? = null)
+io.github.wzgrx.clearkit.ui.components :: fun ErrorState( reason: String, onRetry: (() -> Unit)? = null,
 io.github.wzgrx.clearkit.ui.components :: fun ExpandableCard( title: String, expanded: Boolean, onExpandedChange: (Boolean) -> Unit, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun FilterPill(label: String, selected: Boolean, count: String? = null, onClick: () -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun FilterPills(items: List<String>, selected: Int, counts: List<String?> = emptyList(), onSelect: (Int) -> Unit)
@@ -50,28 +54,31 @@ io.github.wzgrx.clearkit.ui.components :: fun HeroChips(items: List<Pair<String,
 io.github.wzgrx.clearkit.ui.components :: fun HeroNumber(label: String?, number: String, unit: String)
 io.github.wzgrx.clearkit.ui.components :: fun HeroStatStrip( title: String, stat: String, detail: String, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun HueTile(icon: ImageVector, hue: ClearHue, size: Dp = 36.dp)
-io.github.wzgrx.clearkit.ui.components :: fun IconButton(icon: ImageVector, label: String, onClick: () -> Unit, filled: Boolean = false, tint: Color? = null)
+io.github.wzgrx.clearkit.ui.components :: fun IconButton( icon: ImageVector, label: String, onClick: () -> Unit, filled: Boolean = false,
 io.github.wzgrx.clearkit.ui.components :: fun IconTile(icon: ImageVector, size: Dp = 32.dp)
 io.github.wzgrx.clearkit.ui.components :: fun InCard(last: Boolean = false, content: @Composable ColumnScope.() -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun InputDialog( title: String, initialValue: String = "",
+io.github.wzgrx.clearkit.ui.components :: fun LazyCardRow( isFirst: Boolean, isLast: Boolean, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun Legend(text: String)
 io.github.wzgrx.clearkit.ui.components :: fun ListRow( title: String, summary: String? = null,
-io.github.wzgrx.clearkit.ui.components :: fun LoadingState(text: String = "正在读取…")
+io.github.wzgrx.clearkit.ui.components :: fun LoadingState(text: String = "正在读取…", modifier: Modifier = Modifier)
+io.github.wzgrx.clearkit.ui.components :: fun MetricTile( label: String, value: String, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun NavRow( title: String, summary: String? = null, value: String? = null, divider: Boolean = true, enabled: Boolean = true,
 io.github.wzgrx.clearkit.ui.components :: fun Notice(text: String, tone: Tone = Tone.INFO, action: String? = null, title: String? = null, onAction: (() -> Unit)? = null)
 io.github.wzgrx.clearkit.ui.components :: fun PageSummary(title: String, detail: String?, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit 
-io.github.wzgrx.clearkit.ui.components :: fun PickerRow(title: String, summary: String?, value: String, divider: Boolean = true, badge: String? = null, enabled: Boolean = true, changed: Boolean = false, onClick: () -> Unit)
+io.github.wzgrx.clearkit.ui.components :: fun PickerRow( title: String, summary: String?, value: String, divider: Boolean = true,
 io.github.wzgrx.clearkit.ui.components :: fun PillButton( text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun ProgressBar(progress: Float, modifier: Modifier = Modifier)
 io.github.wzgrx.clearkit.ui.components :: fun ProgressCard(icon: ImageVector, title: String, trailing: String?, line: String?, progress: Float?, action: String? = null, onAction: (() -> Unit)? = null)
 io.github.wzgrx.clearkit.ui.components :: fun QuickGrid(entries: List<QuickEntry>, onClick: (QuickEntry) -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun SearchBar(hint: String, onClick: () -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun SectionLabel(text: String, action: String? = null, onAction: (() -> Unit)? = null, always: Boolean = false)
-io.github.wzgrx.clearkit.ui.components :: fun Segmented(items: List<String>, selected: Int, modifier: Modifier = Modifier, height: Dp = 32.dp, onSelect: (Int) -> Unit)
+io.github.wzgrx.clearkit.ui.components :: fun Segmented(items: List<String>, selected: Int, modifier: Modifier = Modifier, height: Dp = 36.dp, onSelect: (Int) -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun SheetOption( label: String, selected: Boolean, multi: Boolean, detail: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun SkeletonRow(divider: Boolean = true, showLeading: Boolean = true)
 io.github.wzgrx.clearkit.ui.components :: fun SliderRow( title: String, value: Float, onValueChange: (Float) -> Unit, summary: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun SplitButton( text: String, onPrimaryClick: () -> Unit, menuItems: List<SplitMenuAction>, modifier: Modifier = Modifier,
+io.github.wzgrx.clearkit.ui.components :: fun StackedMetricBar( segments: List<MetricSegment>, modifier: Modifier = Modifier,
 io.github.wzgrx.clearkit.ui.components :: fun SummaryCard(label: String, title: String, body: String, modifier: Modifier = Modifier)
 io.github.wzgrx.clearkit.ui.components :: fun SwitchRow( title: String, summary: String? = null, checked: Boolean, divider: Boolean = true, enabled: Boolean = true, badge: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun Text( text: AnnotatedString, modifier: Modifier = Modifier,
@@ -81,12 +88,15 @@ io.github.wzgrx.clearkit.ui.components :: fun ThumbRow( title: String, summary: 
 io.github.wzgrx.clearkit.ui.components :: fun ToggleTile(icon: ImageVector, hue: ClearHue, title: String, subtitle: String?, checked: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun UndoRow(title: String, time: String, divider: Boolean, onUndo: () -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun ValueRow(title: String, summary: String? = null, value: String, divider: Boolean = true, valueColor: Color? = null)
+io.github.wzgrx.clearkit.ui.components :: fun normalizeMetricWeights( weights: List<Float>, minVisualShare: Float = 0.02f,
 io.github.wzgrx.clearkit.ui.components :: fun rememberClearToastState(): ClearToastState
+io.github.wzgrx.clearkit.ui.components :: fun sliderFractionForPosition( xPx: Float, widthPx: Float, thumbRadiusPx: Float, ): Float
 io.github.wzgrx.clearkit.ui.components :: fun snapSliderValue( raw: Float, valueRange: ClosedFloatingPointRange<Float>, steps: Int = 0,
 io.github.wzgrx.clearkit.ui.components :: sealed interface PillStyle
 io.github.wzgrx.clearkit.ui.components :: val LocalCardFlow
 io.github.wzgrx.clearkit.ui.components :: val LocalClearToast
 io.github.wzgrx.clearkit.ui.components :: val LocalHideSectionLabels
+io.github.wzgrx.clearkit.ui.components :: val LocalHorizontalGutter
 io.github.wzgrx.clearkit.ui.components :: val LocalInCard
 io.github.wzgrx.clearkit.ui.components :: val action: String?
 io.github.wzgrx.clearkit.ui.components :: val actionLabel: String?
@@ -162,11 +172,12 @@ io.github.wzgrx.clearkit.ui.shell :: val LocalTabBackdropEnabled
 io.github.wzgrx.clearkit.ui.shell :: val LocalTabBarInset
 io.github.wzgrx.clearkit.ui.shell :: val LocalWindowSizeClass
 io.github.wzgrx.clearkit.ui.theme :: data class ClearAccent(val light: AccentSet, val dark: AccentSet)
-io.github.wzgrx.clearkit.ui.theme :: data class ClearColors( val accent: Color, val onAccent: Color, val accentSoft: Color, val accentInk: Color, val ground: Color, val surface: Color, val muted: Color, val text: Color, val textSecondary: Color, val textTertiary: Color, val textDisabled: Color, val line: Color, val ok: Color, val okSoft: Color, val warn: Color, val danger: Color, val seg: Color, val segOn: Color, val outline: Color, val switchOff: Color, val chipBorder: Color, val warnSoft: Color, val onWarnSoft: Color, val dangerSoft: Color, val onDangerSoft: Color, val hero: Color, val onHero: Color, val onHeroSecondary: Color, val glass: Color, val glassLine: Color, val scrim: Color, val isDark: Boolean, )
+io.github.wzgrx.clearkit.ui.theme :: data class ClearColors( val accent: Color, val onAccent: Color, val accentSoft: Color, val accentInk: Color, val ground: Color, val surface: Color, val muted: Color, val text: Color, val textSecondary: Color, val textTertiary: Color, val textDisabled: Color, val line: Color, val ok: Color, val okSoft: Color, val warn: Color, val danger: Color, val seg: Color, val segOn: Color, val outline: Color, val switchOff: Color, val chipBorder: Color, val warnSoft: Color, val onWarnSoft: Color, val dangerSoft: Color, val onDangerSoft: Color, val hero: Color, val onHero: Color, val onHeroSecondary: Color, val glass: Color, val glassLine: Color, val scrim: Color, val isDark: Boolean, val onOkSoft: Color = if (isDark) Color(0xFF8BE5B7) else Color(0xFF145937),
 io.github.wzgrx.clearkit.ui.theme :: data class ClearShapeTokens( val style: RoundedCornerStyle = RoundedCornerStyle.Continuous,
 io.github.wzgrx.clearkit.ui.theme :: data class ClearType( val display: TextStyle = TextStyle(fontSize = 46.sp, lineHeight = 54.sp, fontWeight = FontWeight.Black),
 io.github.wzgrx.clearkit.ui.theme :: enum class ClearHue(val lightBg: Long, val lightFg: Long, val darkBg: Long, val darkFg: Long)
 io.github.wzgrx.clearkit.ui.theme :: fun ClearTheme( colors: ClearColors, compact: Boolean = true,
+io.github.wzgrx.clearkit.ui.theme :: fun bestOnColor( bg: Color, dark: Color = Color(0xFF0E1418),
 io.github.wzgrx.clearkit.ui.theme :: fun clearColors(accent: ClearAccent, dark: Boolean): ClearColors
 io.github.wzgrx.clearkit.ui.theme :: fun contrastRatio(a: Color, b: Color): Double
 io.github.wzgrx.clearkit.ui.theme :: fun materialScheme(c: ClearColors)
@@ -177,6 +188,8 @@ io.github.wzgrx.clearkit.ui.theme :: object Space
 io.github.wzgrx.clearkit.ui.theme :: val CardPadding
 io.github.wzgrx.clearkit.ui.theme :: val CardRadius
 io.github.wzgrx.clearkit.ui.theme :: val ClearShapes
+io.github.wzgrx.clearkit.ui.theme :: val CompactTouchTarget
+io.github.wzgrx.clearkit.ui.theme :: val DividerThickness
 io.github.wzgrx.clearkit.ui.theme :: val LocalClearColors
 io.github.wzgrx.clearkit.ui.theme :: val LocalClearCompact
 io.github.wzgrx.clearkit.ui.theme :: val LocalClearGlass
@@ -184,12 +197,24 @@ io.github.wzgrx.clearkit.ui.theme :: val LocalClearReduceMotion
 io.github.wzgrx.clearkit.ui.theme :: val LocalClearShapes
 io.github.wzgrx.clearkit.ui.theme :: val LocalClearType
 io.github.wzgrx.clearkit.ui.theme :: val LocalTextTransform
+io.github.wzgrx.clearkit.ui.theme :: val MinTouchTarget
 io.github.wzgrx.clearkit.ui.theme :: val PageGutter
+io.github.wzgrx.clearkit.ui.theme :: val RowHeightCompact
+io.github.wzgrx.clearkit.ui.theme :: val RowHeightRelaxed
 io.github.wzgrx.clearkit.ui.theme :: val body: TextStyle
 io.github.wzgrx.clearkit.ui.theme :: val caption: TextStyle
+io.github.wzgrx.clearkit.ui.theme :: val fieldBorder: Color
+io.github.wzgrx.clearkit.ui.theme :: val inverseAccent: Color
+io.github.wzgrx.clearkit.ui.theme :: val inverseSurface: Color
 io.github.wzgrx.clearkit.ui.theme :: val item: TextStyle
 io.github.wzgrx.clearkit.ui.theme :: val itemStrong: TextStyle
 io.github.wzgrx.clearkit.ui.theme :: val label: TextStyle
+io.github.wzgrx.clearkit.ui.theme :: val micro: TextStyle
+io.github.wzgrx.clearkit.ui.theme :: val onDanger: Color
+io.github.wzgrx.clearkit.ui.theme :: val onInverseSurface: Color
+io.github.wzgrx.clearkit.ui.theme :: val onWarn: Color
 io.github.wzgrx.clearkit.ui.theme :: val pageTitle: TextStyle
+io.github.wzgrx.clearkit.ui.theme :: val recessed: Color
 io.github.wzgrx.clearkit.ui.theme :: val section: TextStyle
+io.github.wzgrx.clearkit.ui.theme :: val surfaceElevated: Color
 io.github.wzgrx.clearkit.ui.theme :: val title: TextStyle

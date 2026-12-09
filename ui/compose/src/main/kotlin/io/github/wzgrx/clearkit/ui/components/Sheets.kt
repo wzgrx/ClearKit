@@ -22,16 +22,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,11 +50,12 @@ import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 
 /**
- * 底部弹层外壳（规范 v2.1.1）：
+ * 底部弹层外壳（规范 v2.2.0）：
  * - 最高限高 86% 屏高，顶部永不顶撞状态栏，始终完整展示 28dp G² 连续曲率圆角与顶部暗色遮罩；
  * - 标题区、内容区与底部固定操作栏严格对齐同一条 16dp (`PageGutter`) 左右纵轴；
- * - 内置右上角 36dp 圆形关闭键（[showClose]）、滚动淡出顶部分割线、`imePadding()` 键盘避让及可选固定 [footer]；
- * - [cardWrap] 为 true 时用单层 G² 白卡包住列表并开启 [LocalInCard] 防止内部行二次套壳；为 false 时直接平铺用于表单/复合抽屉。
+ * - 内置右上角 44dp 触控区圆形关闭键（[showClose]）、滚动淡出顶部分割线、`imePadding()` 键盘避让及可选固定 [footer]；
+ * - 无论 [cardWrap] 真假，内容区均自动提供 `LocalHorizontalGutter provides 0.dp`，彻底消除 `Notice`/`Card`/`Segmented`/`EmptyState` 的 32dp 双倍边距；
+ *   [cardWrap] 为 true 时再额外包单层 G² 白卡并开启 [LocalInCard] 防止内部行二次套壳。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
@@ -118,21 +119,28 @@ fun ClearSheet(
                 if (showClose) {
                     Box(
                         Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
-                            .background(c.muted)
                             .clickable(role = Role.Button, onClickLabel = "关闭") {
                                 haptics.perform(ClearHaptic.TICK)
                                 onDismiss()
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(ClearIcons.Close, contentDescription = "关闭", tint = c.textSecondary, modifier = Modifier.size(16.dp))
+                        Box(
+                            Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(c.muted),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(ClearIcons.Close, contentDescription = "关闭", tint = c.textSecondary, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
             if (scrolled) {
-                HorizontalDivider(thickness = 0.5.dp, color = c.line)
+                ClearDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
             Column(
                 Modifier
@@ -142,31 +150,35 @@ fun ClearSheet(
                     .padding(horizontal = PageGutter)
                     .padding(top = if (scrolled) 8.dp else 2.dp, bottom = if (footer != null) 14.dp else 18.dp),
             ) {
-                if (cardWrap) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(s.small)
-                            .background(c.surface)
-                            .border(0.5.dp, c.line, s.small),
-                    ) {
-                        CompositionLocalProvider(LocalInCard provides true) {
-                            content()
+                CompositionLocalProvider(LocalHorizontalGutter provides 0.dp) {
+                    if (cardWrap) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(s.small)
+                                .background(c.surface)
+                                .border(0.5.dp, c.line, s.small),
+                        ) {
+                            CompositionLocalProvider(LocalInCard provides true) {
+                                content()
+                            }
                         }
+                    } else {
+                        content()
                     }
-                } else {
-                    content()
                 }
             }
             if (footer != null) {
-                HorizontalDivider(thickness = 0.5.dp, color = c.line)
+                ClearDivider(startIndent = 0.dp, endIndent = 0.dp)
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .background(c.ground)
                         .padding(horizontal = PageGutter, vertical = 12.dp),
                 ) {
-                    footer()
+                    CompositionLocalProvider(LocalHorizontalGutter provides 0.dp) {
+                        footer()
+                    }
                 }
             }
         }
@@ -174,8 +186,8 @@ fun ClearSheet(
 }
 
 /**
- * 表单/参数编辑弹层（规范 v2.1）：顶部标题 + 可选“恢复默认”胶囊 + 关闭键，中间表单自动避让键盘，
- * 底部固定“取消 / 保存”双胶囊按钮，退出与提交意图清晰。
+ * 表单/参数编辑弹层（规范 v2.2）：顶部标题 + 可选“恢复默认”胶囊 + 关闭键，中间表单自动避让键盘，
+ * 底部固定“取消 / 保存”双胶囊按钮；开启 [dirty] 时，点击取消、关闭或遮罩退出会自动弹出内联未保存确认，防止误丢草稿。
  */
 @Composable
 fun ClearEditSheet(
@@ -189,27 +201,40 @@ fun ClearEditSheet(
     resetText: String? = null,
     onReset: (() -> Unit)? = null,
     cardWrap: Boolean = false,
+    dirty: Boolean = false,
+    onDiscard: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Clear.colors
     val haptics = Clear.haptics
+    var confirmingDiscard by remember { mutableStateOf(false) }
+    val requestDismiss = {
+        if (dirty && !confirmingDiscard) {
+            haptics.perform(ClearHaptic.REJECT)
+            confirmingDiscard = true
+        } else {
+            confirmingDiscard = false
+            onDismiss()
+        }
+    }
     ClearSheet(
         title = title,
         subtitle = subtitle,
-        onDismiss = onDismiss,
+        onDismiss = requestDismiss,
         showClose = true,
         cardWrap = cardWrap,
         headerExtra = if (resetText != null && onReset != null) {
             {
                 Box(
                     Modifier
+                        .heightIn(min = 36.dp)
                         .clip(CircleShape)
                         .background(c.accentSoft)
                         .clickable(role = Role.Button) {
                             haptics.perform(ClearHaptic.TICK)
                             onReset()
                         }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(resetText, style = Clear.type.caption, fontWeight = FontWeight.Bold, color = c.accentInk, maxLines = 1)
@@ -217,32 +242,69 @@ fun ClearEditSheet(
             }
         } else null,
         footer = {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PillButton(
-                    text = cancelText,
-                    onClick = {
-                        haptics.perform(ClearHaptic.TICK)
-                        onDismiss()
-                    },
-                    modifier = Modifier.weight(0.42f),
-                    style = PillStyle.Outline,
-                    height = 44.dp,
-                )
-                PillButton(
-                    text = confirmText,
-                    onClick = {
-                        haptics.perform(ClearHaptic.CONFIRM)
-                        onConfirm()
-                    },
-                    modifier = Modifier.weight(0.58f),
-                    style = PillStyle.Primary,
-                    enabled = confirmEnabled,
-                    height = 44.dp,
-                )
+            if (confirmingDiscard) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "有未保存的修改，确定放弃并关闭吗？",
+                        style = Clear.type.label,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.onWarnSoft,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(Clear.shapes.field)
+                            .background(c.warnSoft)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PillButton(
+                            text = "继续编辑",
+                            onClick = { confirmingDiscard = false },
+                            modifier = Modifier.weight(0.5f),
+                            style = PillStyle.Outline,
+                            height = 44.dp,
+                        )
+                        PillButton(
+                            text = "放弃修改",
+                            onClick = {
+                                confirmingDiscard = false
+                                onDiscard?.invoke()
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(0.5f),
+                            style = PillStyle.Danger,
+                            height = 44.dp,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PillButton(
+                        text = cancelText,
+                        onClick = requestDismiss,
+                        modifier = Modifier.weight(0.42f),
+                        style = PillStyle.Outline,
+                        height = 44.dp,
+                    )
+                    PillButton(
+                        text = confirmText,
+                        onClick = {
+                            haptics.perform(ClearHaptic.CONFIRM)
+                            onConfirm()
+                        },
+                        modifier = Modifier.weight(0.58f),
+                        style = PillStyle.Primary,
+                        enabled = confirmEnabled,
+                        height = 44.dp,
+                    )
+                }
             }
         },
     ) {
@@ -255,8 +317,8 @@ fun ClearEditSheet(
 }
 
 /**
- * 底部确认弹层（规范 v2.1）：采用 G² 连续曲率 28dp 圆角与胶囊按钮，支持二选（取消 / 确认）或
- * 三选（主动作 / 次要危险动作 / 继续编辑）交互，适配单手拇指热区并自动触发对应线性马达触觉。
+ * 底部确认弹层（规范 v2.2）：采用 G² 连续曲率 28dp 圆角与胶囊按钮，支持二选（取消 / 确认）或
+ * 三选（主动作 / 次要危险动作 / 继续编辑）交互，内置 86% 限高滚动与单手拇指热区。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
@@ -278,8 +340,9 @@ fun ClearConfirmSheet(
     val c = Clear.colors
     val s = Clear.shapes
     val haptics = Clear.haptics
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).coerceAtLeast(320f).dp
     val (iconBg, iconFg) = when (iconTone) {
-        Tone.OK -> c.okSoft to c.ok
+        Tone.OK -> c.okSoft to c.onOkSoft
         Tone.WARN -> c.warnSoft to c.onWarnSoft
         Tone.DANGER -> c.dangerSoft to c.onDangerSoft
         Tone.INFO -> c.accentSoft to c.accentInk
@@ -303,6 +366,8 @@ fun ClearConfirmSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = PageGutter)
                 .padding(top = 4.dp, bottom = 16.dp),
@@ -417,9 +482,9 @@ fun SheetOption(
                 detail?.let { Text(it, style = Clear.type.caption, color = c.textSecondary) }
             }
             Spacer(Modifier.width(12.dp))
-            val shape = if (multi) Clear.shapes.rounded(5.dp) else CircleShape
+            val shape = if (multi) Clear.shapes.rounded(6.dp) else CircleShape
             Box(
-                Modifier.size(20.dp).clip(shape).background(if (selected) c.accent else c.surface)
+                Modifier.size(22.dp).clip(shape).background(if (selected) c.accent else c.surface)
                     .border(2.dp, if (selected) c.accent else c.outline, shape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -430,32 +495,75 @@ fun SheetOption(
             }
         }
         if (divider) {
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = c.line)
+            ClearDivider()
         }
     }
 }
 
 /** 正在加载：转圈 + 说明在做什么；不遮住已经显示的内容。 */
 @Composable
-fun LoadingState(text: String = "正在读取…") {
-    Column(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+fun LoadingState(text: String = "正在读取…", modifier: Modifier = Modifier) {
+    val gutter = LocalHorizontalGutter.current
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         CircularProgressIndicator(Modifier.size(28.dp), color = Clear.colors.accent, strokeWidth = 3.dp)
         Text(text, style = Clear.type.body, color = Clear.colors.textSecondary)
     }
 }
 
-/** 没有结果：说明为什么空、下一步做什么；可带一个动作（如清除筛选）。 */
+/** 没有结果：可选图标 + 说明为什么空、下一步做什么；操作使用规范胶囊按钮 [PillButton] 替代裸 M3 `TextButton`。 */
 @Composable
-fun EmptyState(title: String, detail: String? = null, action: String? = null, onAction: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = Clear.type.itemStrong, color = Clear.colors.text, textAlign = TextAlign.Center)
-        detail?.let { Text(it, style = Clear.type.body, color = Clear.colors.textSecondary, textAlign = TextAlign.Center) }
-        if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action, color = Clear.colors.accentInk) }
+fun EmptyState(
+    title: String,
+    detail: String? = null,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+) {
+    val c = Clear.colors
+    val gutter = LocalHorizontalGutter.current
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (icon != null) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(Clear.shapes.icon)
+                    .background(c.muted),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(24.dp))
+            }
+        }
+        Text(title, style = Clear.type.itemStrong, color = c.text, textAlign = TextAlign.Center)
+        detail?.let { Text(it, style = Clear.type.body, color = c.textSecondary, textAlign = TextAlign.Center) }
+        if (action != null && onAction != null) {
+            Spacer(Modifier.height(2.dp))
+            PillButton(text = action, onClick = onAction, style = PillStyle.Tonal, height = 40.dp)
+        }
     }
 }
 
-/** 失败与重试：写清失败原因，重试只在点了才发生，不自动循环。 */
+/** 失败与重试：写清失败原因，重试只在点了才发生，不自动循环；自动尊重 [LocalHorizontalGutter]。 */
 @Composable
-fun ErrorState(reason: String, onRetry: (() -> Unit)? = null) {
-    Notice("没成功：$reason", Tone.DANGER, action = if (onRetry != null) "重试" else null, onAction = onRetry)
+fun ErrorState(
+    reason: String,
+    onRetry: (() -> Unit)? = null,
+    title: String? = null,
+    retryText: String = "重试",
+) {
+    Notice(
+        text = reason,
+        tone = Tone.DANGER,
+        title = title ?: "未能完成操作",
+        action = if (onRetry != null) retryText else null,
+        onAction = onRetry,
+    )
 }

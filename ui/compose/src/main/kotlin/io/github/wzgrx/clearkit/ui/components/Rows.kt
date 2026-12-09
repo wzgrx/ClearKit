@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
@@ -128,21 +127,60 @@ fun NavRow(
 
 /** 高密度的取值行：标题（加一行说明）在左，当前值和箭头在右，点开选。 */
 @Composable
-fun PickerRow(title: String, summary: String?, value: String, divider: Boolean = true, badge: String? = null, enabled: Boolean = true, changed: Boolean = false, onClick: () -> Unit) {
+fun PickerRow(
+    title: String,
+    summary: String?,
+    value: String,
+    divider: Boolean = true,
+    badge: String? = null,
+    enabled: Boolean = true,
+    changed: Boolean = false,
+    icon: ImageVector? = null,
+    valueTone: Tone? = null,
+    onClick: () -> Unit,
+) {
     val c = Clear.colors
-    ListRow(title, summary, divider, enabled, onClick = onClick, badge = badge, changed = changed) {
+    val valueColor = when (valueTone) { Tone.OK -> c.ok; Tone.WARN -> c.warn; Tone.DANGER -> c.danger; else -> c.textSecondary }
+    ListRow(title, summary, divider, enabled, onClick = onClick, badge = badge, leading = icon?.let { { IconTile(it) } }, changed = changed) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(value, style = Clear.type.body, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
-            Icon(ClearIcons.Chevron, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(16.dp))
+            Text(value, style = Clear.type.body, color = if (enabled) valueColor else c.textDisabled, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
+            Icon(ClearIcons.Chevron, contentDescription = null, tint = if (enabled) c.textTertiary else c.textDisabled, modifier = Modifier.size(16.dp))
         }
     }
 }
 
-/** 只显示值的行。 */
+/** 计算字符串的加权视觉宽度（CJK/全角计 2，ASCII 计 1），用于判断 [ValueRow] 是否应自动折行避免挤压左标题。 */
+internal fun visualValueWidth(value: String): Int = value.sumOf { ch -> if (ch.code > 0x7F) 2 else 1 }
+
+/** 判断 [ValueRow] 的值是否过长或含换行，需要自动切为纵向排布。 */
+internal fun shouldStackValue(value: String): Boolean = '\n' in value || visualValueWidth(value) > 20
+
+/** 只显示值的行：短值左右对齐，长值或多行值自动切换纵向排布，绝不将左侧标题挤压成竖排单字。 */
 @Composable
 fun ValueRow(title: String, summary: String? = null, value: String, divider: Boolean = true, valueColor: Color? = null) {
-    ListRow(title, summary, divider, onClick = null) {
-        Text(value, style = Clear.type.body, color = valueColor ?: Clear.colors.textSecondary)
+    val c = Clear.colors
+    val resolvedColor = valueColor ?: c.textSecondary
+    if (!shouldStackValue(value)) {
+        ListRow(title, summary, divider, onClick = null) {
+            Text(value, style = Clear.type.body, color = resolvedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+        }
+    } else {
+        val dense = Clear.compact
+        CardRow(divider) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = if (dense) 52.dp else 60.dp)
+                    .padding(horizontal = CardPadding, vertical = if (dense) 10.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(title, style = Clear.type.item, color = c.text)
+                Text(value, style = Clear.type.body, color = resolvedColor)
+                if (!summary.isNullOrEmpty()) {
+                    Text(summary, style = Clear.type.caption, color = c.textSecondary)
+                }
+            }
+        }
     }
 }
 
@@ -192,19 +230,23 @@ fun ClearSwitch(checked: Boolean, enabled: Boolean = true) {
 
 enum class Tone { INFO, OK, WARN, DANGER }
 
-/** 小标签（“重开生效”“大会员”）。 */
+/** 小标签（“重开生效”“大会员”）。v2.2.0 起 `Tone.OK` 统一为语义绿 `okSoft` / `onOkSoft`；如需强调色底可传 `accent = true`。 */
 @Composable
-fun Badge(text: String, tone: Tone = Tone.WARN) {
+fun Badge(text: String, tone: Tone = Tone.WARN, accent: Boolean = false) {
     val c = Clear.colors
-    val (bg, fg) = when (tone) {
-        Tone.WARN -> c.warnSoft to c.onWarnSoft
-        Tone.OK -> c.accentSoft to c.accentInk
-        Tone.DANGER -> c.dangerSoft to c.onDangerSoft
-        Tone.INFO -> c.muted to c.textSecondary
+    val (bg, fg) = if (accent) {
+        c.accentSoft to c.accentInk
+    } else {
+        when (tone) {
+            Tone.WARN -> c.warnSoft to c.onWarnSoft
+            Tone.OK -> c.okSoft to c.onOkSoft
+            Tone.DANGER -> c.dangerSoft to c.onDangerSoft
+            Tone.INFO -> c.muted to c.textSecondary
+        }
     }
     Text(
-        text, fontSize = 11.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1,
-        modifier = Modifier.clip(Clear.shapes.rounded(6.dp)).background(bg).padding(horizontal = 6.dp),
+        text, style = Clear.type.micro, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clip(Clear.shapes.rounded(6.dp)).background(bg).padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
 
@@ -268,7 +310,8 @@ fun CategoryRow(
 fun Legend(text: String) {
     CloseCard()
     val c = Clear.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = io.github.wzgrx.clearkit.ui.theme.PageGutter + 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    val gutter = LocalHorizontalGutter.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = if (gutter > 0.dp) gutter + 4.dp else 2.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(c.accent))
         Spacer(Modifier.width(6.dp))
         Text(text, style = Clear.type.caption, color = c.textTertiary)

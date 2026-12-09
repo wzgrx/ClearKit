@@ -27,13 +27,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.kyant.shapes.RoundedRectangle
 import io.github.wzgrx.clearkit.ui.components.Text
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.liquidGlass
 import io.github.wzgrx.clearkit.ui.theme.Clear
-import io.github.wzgrx.clearkit.ui.theme.Radius
 
 /** 窗口宽度分级（遵循 Material / Android 折叠屏与平板断点）。 */
 @Immutable
@@ -77,7 +74,7 @@ fun GlassNavRail(
             .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
             .width(80.dp)
             .fillMaxHeight()
-            .liquidGlass(RoundedRectangle(Radius.hero))
+            .liquidGlass(Clear.shapes.hero)
             .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -100,9 +97,8 @@ fun GlassNavRail(
                 Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                 Text(
                     text = tab.label,
+                    style = Clear.type.micro,
                     color = tint,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

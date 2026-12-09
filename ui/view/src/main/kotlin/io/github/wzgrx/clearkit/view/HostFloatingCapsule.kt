@@ -2,7 +2,9 @@ package io.github.wzgrx.clearkit.view
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Rect
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
@@ -34,10 +36,11 @@ data class HostCapsuleConfig(
  * 宿主进程零权限悬浮球 / 边缘胶囊（直接挂载在宿主 `Activity` 的 `decorView` 上，不申请 `SYSTEM_ALERT_WINDOW`）：
  * - 120Hz `HostViewSpring` 阻尼贴边与松手惯性投射；
  * - 闲置超过 `idleCollapseDelayMs` 自动收折为 6dp 极简边缘把手（仍保持 ≥ 48dp 无障碍触控区），点一下即展开；
- * - 严格避让状态栏、导航栏与软键盘安全区，支持点击回调与长按回调，页面销毁自动解绑防泄漏。
+ * - Android 10+ 自动声明 `systemGestureExclusionRects` 防止与系统侧滑返回手势冲突；
+ * - 动态监听软键盘与横竖屏/分屏尺寸变化实时重新夹紧安全区，支持 [updateColors] 运行时热切主题色，页面销毁自动解绑防泄漏。
  */
 class HostFloatingCapsule(
-    private val colors: ClearViewColors,
+    private var colors: ClearViewColors,
     private val config: HostCapsuleConfig = HostCapsuleConfig(),
     private val onTap: (anchor: HostTouchBox, onRightEdge: Boolean) -> Unit,
     private val onLongPress: (() -> Unit)? = null,
@@ -51,9 +54,15 @@ class HostFloatingCapsule(
     private var verticalFraction: Float = config.initialVerticalFraction.coerceIn(0.08f, 0.92f)
     private var collapsed: Boolean = false
     private var attached: Boolean = false
+    private var userDragging: Boolean = false
 
     private var springX: HostViewSpring? = null
     private var springY: HostViewSpring? = null
+    private var activeLongPressTask: Runnable? = null
+    private var detachListenersCleanup: (() -> Unit)? = null
+
+    private val exclusionRect = Rect()
+    private val exclusionList = listOf(exclusionRect)
 
     private val idleCollapseTask = Runnable {
         if (attached && !collapsed) setCollapsed(true)
@@ -106,6 +115,7 @@ class HostFloatingCapsule(
                 onLongPress?.invoke()
             }
         }
+        activeLongPressTask = longPressRunnable
 
         springX = HostViewSpring(stiffness = 440f, dampingRatio = 0.84f) { root.translationX = it }
         springY = HostViewSpring(stiffness = 440f, dampingRatio = 0.86f) { root.translationY = it }
@@ -121,6 +131,7 @@ class HostFloatingCapsule(
                     startX = v.translationX
                     startY = v.translationY
                     dragging = false
+                    userDragging = false
                     longPressed = false
                     tracker?.recycle()
                     tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
@@ -134,20 +145,26 @@ class HostFloatingCapsule(
                     val dy = ev.rawY - downRawY
                     if (!dragging && hypot(dx, dy) > touchSlop) {
                         dragging = true
+                        userDragging = true
                         main.removeCallbacks(longPressRunnable)
                         if (collapsed) setCollapsed(false)
                     }
                     if (dragging) {
+                        val currentUi = HostUi(v.context, colors)
+                        val edge = HostInsets.edgeInsets(decor, includeIme = true)
                         val parentW = decor.width.coerceAtLeast(v.width)
-                        val safeTop = HostInsets.top(decor) + ui.dp(8)
-                        val safeBottom = (decor.height - HostInsets.bottom(decor) - ui.dp(8)).coerceAtLeast(safeTop + v.height)
-                        v.translationX = (startX + dx).coerceIn(0f, (parentW - v.width).toFloat().coerceAtLeast(0f))
-                        v.translationY = (startY + dy).coerceIn(safeTop.toFloat(), (safeBottom - v.height).toFloat().coerceAtLeast(safeTop.toFloat()))
+                        val safeLeft = edge.left.toFloat()
+                        val safeRight = (parentW - edge.right - v.width).toFloat().coerceAtLeast(safeLeft)
+                        val safeTop = (edge.top + currentUi.dp(8)).toFloat()
+                        val safeBottom = (decor.height - edge.bottom - currentUi.dp(8) - v.height).toFloat().coerceAtLeast(safeTop)
+                        v.translationX = (startX + dx).coerceIn(safeLeft, safeRight)
+                        v.translationY = (startY + dy).coerceIn(safeTop, safeBottom)
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     main.removeCallbacks(longPressRunnable)
+                    userDragging = false
                     v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
                     val vt = tracker
                     tracker = null
@@ -175,13 +192,43 @@ class HostFloatingCapsule(
             }
         }
 
+        val rootLayoutListener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            updateSystemGestureExclusion(v)
+        }
+        root.addOnLayoutChangeListener(rootLayoutListener)
+
+        val unobserveInsets = HostInsets.observeInsets(root, includeIme = true) { _ ->
+            if (attached && !userDragging) {
+                positionAtEdge(HostUi(root.context, colors), animate = true)
+            }
+        }
+        val decorLayoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            val sizeChanged = (right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)
+            if (sizeChanged && attached && !userDragging) {
+                positionAtEdge(HostUi(root.context, colors), animate = false)
+            }
+        }
+        decor.addOnLayoutChangeListener(decorLayoutListener)
+
+        detachListenersCleanup = {
+            unobserveInsets()
+            root.removeOnLayoutChangeListener(rootLayoutListener)
+            decor.removeOnLayoutChangeListener(decorLayoutListener)
+        }
+
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewAttachedToWindow(v: View) {
+                updateSystemGestureExclusion(v)
+            }
+
             override fun onViewDetachedFromWindow(v: View) {
                 main.removeCallbacks(idleCollapseTask)
-                main.removeCallbacks(longPressRunnable)
+                activeLongPressTask?.let(main::removeCallbacks)
                 springX?.cancel()
                 springY?.cancel()
+                detachListenersCleanup?.invoke()
+                detachListenersCleanup = null
+                userDragging = false
                 attached = false
             }
         })
@@ -194,8 +241,21 @@ class HostFloatingCapsule(
         collapsed = false
 
         applyVisualState(ui, animate = false)
-        decor.post { positionAtEdge(ui, animate = false) }
+        decor.post {
+            if (!attached) return@post
+            positionAtEdge(HostUi(root.context, colors), animate = false)
+            updateSystemGestureExclusion(root)
+        }
         scheduleIdleCollapse()
+    }
+
+    /** 运行时热更新悬浮胶囊配色（宿主切换深浅模式或模块更改强调色时免拆挂刷新）。 */
+    fun updateColors(newColors: ClearViewColors) {
+        colors = newColors
+        val root = containerRef?.get() ?: return
+        val pill = pillViewRef?.get() ?: return
+        pill.setTextColor(colors.onAccent)
+        applyVisualState(HostUi(root.context, colors), animate = false)
     }
 
     /** 切换折叠（6dp 边缘把手）或完整胶囊态。 */
@@ -226,10 +286,15 @@ class HostFloatingCapsule(
 
     fun detach() {
         main.removeCallbacks(idleCollapseTask)
+        activeLongPressTask?.let(main::removeCallbacks)
+        activeLongPressTask = null
+        detachListenersCleanup?.invoke()
+        detachListenersCleanup = null
         springX?.cancel()
         springY?.cancel()
         springX = null
         springY = null
+        userDragging = false
         val root = containerRef?.get()
         if (root != null) {
             (root.parent as? ViewGroup)?.removeView(root)
@@ -238,6 +303,13 @@ class HostFloatingCapsule(
         pillViewRef = null
         decorRef = null
         attached = false
+    }
+
+    private fun updateSystemGestureExclusion(root: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && root.width > 0 && root.height > 0) {
+            exclusionRect.set(0, 0, root.width, root.height)
+            root.systemGestureExclusionRects = exclusionList
+        }
     }
 
     private fun scheduleIdleCollapse() {
@@ -261,6 +333,7 @@ class HostFloatingCapsule(
         }
         pill.layoutParams = lp
         pill.text = if (collapsed) "" else config.badgeText
+        pill.setTextColor(colors.onAccent)
         pill.background = if (collapsed) {
             ui.rounded(colors.accent, 999f)
         } else {
@@ -278,18 +351,19 @@ class HostFloatingCapsule(
         val root = containerRef?.get() ?: return
         val decor = decorRef?.get() ?: return
         val ui = HostUi(root.context, colors)
+        val edge = HostInsets.edgeInsets(decor, includeIme = true)
         val parentW = decor.width.coerceAtLeast(root.width)
         val centerX = root.translationX + root.width / 2f
         onRightEdge = HostCapsuleMetrics.snapToRightEdge(centerX, velocityX, parentW.toFloat())
 
-        val safeTop = HostInsets.top(decor) + ui.dp(10)
-        val safeBottom = (decor.height - HostInsets.bottom(decor) - ui.dp(10)).coerceAtLeast(safeTop + root.height)
+        val safeTop = edge.top + ui.dp(10)
+        val safeBottom = (decor.height - edge.bottom - ui.dp(10)).coerceAtLeast(safeTop + root.height)
         val rangeY = (safeBottom - safeTop - root.height).coerceAtLeast(1)
         val projectedY = HostSpringPhysics.project(root.translationY, velocityY, decay = 0.985f)
             .coerceIn(safeTop.toFloat(), (safeBottom - root.height).toFloat().coerceAtLeast(safeTop.toFloat()))
         verticalFraction = ((projectedY - safeTop) / rangeY.toFloat()).coerceIn(0.05f, 0.95f)
 
-        val targetX = edgeTargetX(decor, root, ui)
+        val targetX = edgeTargetX(decor, root, ui, edge)
         springX?.animate(root.translationX, targetX, velocityX)
         springY?.animate(root.translationY, projectedY, velocityY)
         applyVisualState(ui, animate = true)
@@ -299,11 +373,12 @@ class HostFloatingCapsule(
         val root = containerRef?.get() ?: return
         val decor = decorRef?.get() ?: return
         if (decor.width <= 0 || decor.height <= 0) return
-        val safeTop = HostInsets.top(decor) + ui.dp(10)
-        val safeBottom = (decor.height - HostInsets.bottom(decor) - ui.dp(10)).coerceAtLeast(safeTop + root.height)
+        val edge = HostInsets.edgeInsets(decor, includeIme = true)
+        val safeTop = edge.top + ui.dp(10)
+        val safeBottom = (decor.height - edge.bottom - ui.dp(10)).coerceAtLeast(safeTop + root.height)
         val maxY = (safeBottom - root.height).coerceAtLeast(safeTop)
         val targetY = (safeTop + (maxY - safeTop) * verticalFraction).coerceIn(safeTop.toFloat(), maxY.toFloat())
-        val targetX = edgeTargetX(decor, root, ui)
+        val targetX = edgeTargetX(decor, root, ui, edge)
         if (animate) {
             springX?.animate(root.translationX, targetX)
             springY?.animate(root.translationY, targetY)
@@ -313,10 +388,10 @@ class HostFloatingCapsule(
         }
     }
 
-    private fun edgeTargetX(decor: ViewGroup, root: View, ui: HostUi): Float {
+    private fun edgeTargetX(decor: ViewGroup, root: View, ui: HostUi, edge: HostEdgeInsets): Float {
         val edgePad = if (collapsed) ui.dp(2) else ui.dp(4)
-        val leftSafe = HostInsets.left(decor) + edgePad
-        val rightSafe = (decor.width - HostInsets.right(decor) - root.width - edgePad).coerceAtLeast(leftSafe)
+        val leftSafe = edge.left + edgePad
+        val rightSafe = (decor.width - edge.right - root.width - edgePad).coerceAtLeast(leftSafe)
         return if (onRightEdge) rightSafe.toFloat() else leftSafe.toFloat()
     }
 }

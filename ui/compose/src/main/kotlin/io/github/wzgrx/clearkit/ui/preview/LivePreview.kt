@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -46,7 +47,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.components.CardRow
+import io.github.wzgrx.clearkit.ui.components.LocalHorizontalGutter
+import io.github.wzgrx.clearkit.ui.components.LocalInCard
 import io.github.wzgrx.clearkit.ui.components.Text
+import io.github.wzgrx.clearkit.ui.components.lightCardHairline
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
@@ -240,12 +244,20 @@ fun LivePreviewCanvas(
     if (inCardFlow) {
         CardRow(divider) { body() }
     } else {
+        val c = Clear.colors
+        val shape = Clear.shapes.card
         Column(
             Modifier
+                .padding(horizontal = LocalHorizontalGutter.current)
                 .fillMaxWidth()
-                .clip(Clear.shapes.card)
-                .background(Clear.colors.surface),
-        ) { body() }
+                .clip(shape)
+                .background(c.surface)
+                .lightCardHairline(shape, c.line, c.isDark),
+        ) {
+            CompositionLocalProvider(LocalInCard provides true, LocalHorizontalGutter provides 0.dp) {
+                body()
+            }
+        }
     }
 }
 
@@ -292,7 +304,7 @@ fun LivePreviewScope.PreviewMediaStage(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF1E2523))
+            .background(Color(0xFF1A1B1E))
             .previewPulseRing(key, corner = 10.dp)
             .heightIn(min = 54.dp)
             .padding(8.dp),

@@ -1,5 +1,25 @@
 # 更新日志
 
+## 2.2.0（2026-12-09）
+
+### 共用 Compose 库（`:clearkit-ui`）
+- **全量双主题 WCAG AA 语义令牌与逐位对齐**：
+  - `ClearColors` 向后兼容新增 `onOkSoft`、`onWarn`、`onDanger`、`recessed`、`surfaceElevated`、`fieldBorder`、`inverseSurface`、`onInverseSurface`、`inverseAccent` 9 项语义色，并与 `:clearkit-view` 的 `ClearViewColors` 逐色值对齐；`textTertiary` 提亮至浅色 `#676A71` / 深色 `#8C9098` 全面满足 WCAG AA ≥ 4.5:1。
+  - `ClearAccent.from` 升级双底色约束（`surface` 与 `accentSoft` 上 `accentInk` 均 ≥ 4.5:1）；公开 `bestOnColor`；`ClearTheme` 开放 `lowPower: Boolean = false`（`Clear.lowPower`）；补充 `ClearType.micro`（11sp/15sp Medium）与 `DividerThickness` / `MinTouchTarget` / `CompactTouchTarget` / `RowHeightCompact` / `RowHeightRelaxed` 尺寸基元；修复 `ClearIcons.Tune`/`Wand` 路径并新增 9 枚图标（`Scan`/`Radar`/`QrCode`/`Cpu`/`Database`/`ArrowUp`/`ArrowDown`/`Reset`/`CheckCircle`）。
+- **新增 6 大通用设计系统组件（`Surfaces.kt`）**：
+  - 新增 `ClearDivider`、`CardSurface`、`MetricTile`、`ClearCompactField`、`LazyCardRow`、`StackedMetricBar`（含 `@Immutable` `MetricSegment` 与 `compose_compiler_config.conf` 白名单登记），统一沉淀卡片表面、指标砖、带内联清空的紧凑输入框、懒加载卡片行与多段占比条。
+- **边距、滚动、交互与组件细节全面打磨**：
+  - 新增 `LocalHorizontalGutter`，彻底消除 `Notice`、`SearchBar`、`FilterPills`、`Segmented`、`Legend` 与空/加载/错误态在 `ClearSheet(cardWrap = false)`、`ClearEditSheet` 与 `ClearDialog` 中的 32dp 双倍缩进；浅色卡片/分段/瓷砖/预览统一 `0.5dp` 细描边 `lightCardHairline`；`CardFlow` 新增 `structureVersion` 修复条件显隐行圆角错乱。
+  - `ClearSlider` / `SliderRow` 修复连续拖拽回原值不回调、扣除滑块半径、触控高升至 `44dp` 并新增可选 `stepButtons`/`presets`/`onValueCommit`；`Navigator.open` 默认防止同路由栈顶重复压栈（`allowDuplicate = false`）；`UnsavedGuard` 支持异步保存校验 `onSaveAsync`；`PageFrame`/`LazyPageFrame` 二级页 `navBar` 迁入滚动底边距实现 Edge-to-Edge 并补齐 `imePadding` 与 `LocalTabBarInset` 护底；`GlassTabBar` 补底部防漏缝渐变、浅色纯净磨砂与 `fontScale` 自适应高度；`HeroCarousel` 窗口失焦自动暂停轮播。
+  - `FloatingUndoBar` `Tone.INFO` 切换反色语义（`inverseSurface`/`onInverseSurface`/`inverseAccent`）且 `ClearToastHost` 补 `imePadding`；`ClearTextField` 卡内切 `recessed` + `fieldBorder`；`ClearDialog` 支持 82% 最大高滚动与 `imePadding`，`InputDialog` 延迟至编辑后报错；`ClearSheet` 关闭键触控区扩至 `44dp`，`ClearEditSheet` 新增 `dirty`/`onDiscard` 内联放弃确认条，`ClearConfirmSheet` 补 86% 滚动；`EmptyState`/`LoadingState`/`ErrorState` 去除硬编码前缀并统一 `PillButton(Tonal)`；`ValueRow` 长值自动折行叠放；`ClearKitComposeTest` 扩充至 22 项单测。
+
+### 宿主端纯 View 套件（`:clearkit-view`）
+- **色板与语义令牌同源同步**：`ClearViewColors` 同步追加 9 项语义色并修正 `textTertiary`（浅色 `#676A71` / 深色 `#8C9098`）；`ViewAccent.from` 升级双底色 WCAG AA 约束，新增 `ViewAccent.fromHex`、`bestOnColor` 与 `clearViewColors(accentHex, dark, fallback)` 工厂。
+- **宿主弹层、悬浮球、Toast 与控件全面升级**：
+  - 新增 `HostSheetMetrics`、`HostEdgeInsets` 与纯平台 `HostInsets` 动态安全区/IME 监听工具（不覆盖宿主 `decorView` 监听）。
+  - `HostSheet.show` 落地 86% 封顶高度与固定页脚，新增 44dp 纯绘制关闭按钮、`cancelable`/`dismissGuard`/`footer`、`dispatchKeyEvent` 返回拦截与双保险 `RenderEffect` 虚化释放，并新增 `HostSheet.confirm` 二次确认抽屉。
+  - `HostToast` 新增 `HostToastTone`（`INFO` 切反色体系修复对比度、动作键升至 `44dp`、`progress` 消除硬编码色并同步主题）；`HostUi` 补齐 `textInput`/`chip`/`segmented`/`badge`/`notice` 并升级 `pillButton`/`card`/`divider`/`switchRow`/`actionRow`/`sliderRow`；`HostFloatingCapsule` 新增 `updateColors` 热切主题、Android 10+ 侧滑手势排除区与 IME/窗口重排；`ClearKitViewTest` 扩充至 15 项单测。
+
 ## 2.1.1（2026-12-09）
 
 ### 共用 Compose 库（`:clearkit-ui`）

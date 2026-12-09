@@ -20,10 +20,19 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.lang.ref.WeakReference
 
+/** 宿主提示条 / 徽标 / 提示框语义色调（与 Compose 端语义色 100% 对齐）。 */
+enum class HostToastTone {
+    INFO,
+    OK,
+    WARN,
+    DANGER,
+}
+
 /**
  * 宿主进程零依赖悬浮提示与进度胶囊（与 App 端 `ClearToastHost` 视觉同源，不依赖宿主 Theme）：
- * - 支持底部/顶部结果提示条、可选动作按钮（「撤销」「查看」）、按住暂停计时与无障碍推荐超时；
- * - 支持顶部环形进度胶囊（如批量保存/适配中），再次调用原地刷新不闪烁。
+ * - 支持语义色调 [HostToastTone]、可选 ≥44dp 动作按钮（「撤销」「查看」）、按住暂停计时与无障碍推荐超时；
+ * - 默认 `INFO` 态使用 `inverseSurface` / `onInverseSurface` / `inverseAccent`，彻底杜绝暗色前景贴暗底对比度不足；
+ * - 支持顶部环形进度胶囊（如批量保存/适配中），零硬编码色值，再次调用原地刷新不闪烁。
  */
 object HostToast {
     private val main = Handler(Looper.getMainLooper())
@@ -43,6 +52,7 @@ object HostToast {
         action: String? = null,
         durationMs: Long = 3500L,
         top: Boolean = false,
+        tone: HostToastTone = HostToastTone.INFO,
         onAction: (() -> Unit)? = null,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -50,15 +60,14 @@ object HostToast {
         activeSnack?.get()?.close()
 
         val ui = HostUi(activity, colors)
-        val bg = colors.text
-        val fg = colors.surface
-        val subFg = (fg and 0x00FFFFFF) or 0xBF000000.toInt()
+        val style = resolveToastStyle(colors, tone)
+        val subFg = withAlpha(style.fg, 0xCC)
 
         val textCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(ui.text(message, ViewType.BODY, fg, bold = true, maxLines = 2))
+            addView(ui.text(message, ViewType.BODY, style.fg, bold = true, maxLines = 2))
             if (!detail.isNullOrEmpty()) {
-                addView(ui.text(detail, ViewType.CAPTION, subFg, maxLines = 1).apply {
+                addView(ui.text(detail, ViewType.CAPTION, subFg, maxLines = 2).apply {
                     setPadding(0, ui.dp(2), 0, 0)
                 })
             }
@@ -67,9 +76,9 @@ object HostToast {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ui.rounded(bg, ViewRadius.SMALL)
+            background = ui.rounded(style.bg, ViewRadius.SMALL, style.stroke, 0.75f)
             elevation = ui.dpF(8f)
-            setPadding(ui.dp(16), ui.dp(11), ui.dp(if (action != null) 10 else 16), ui.dp(11))
+            setPadding(ui.dp(16), ui.dp(10), ui.dp(if (action != null) 10 else 16), ui.dp(10))
             addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         }
 
@@ -81,11 +90,14 @@ object HostToast {
         val holder = SnackHolder(row, message, timeoutMs)
 
         if (action != null && onAction != null) {
-            val btn = ui.text(action, ViewType.LABEL, colors.accent, bold = true, maxLines = 1).apply {
+            val btn = ui.text(action, ViewType.LABEL, style.actionFg, bold = true, maxLines = 1).apply {
                 gravity = Gravity.CENTER
-                background = ui.pill((fg and 0x00FFFFFF) or 0x22000000)
-                minimumHeight = ui.dp(36)
-                setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4))
+                background = ui.pill(style.actionBg)
+                minimumWidth = ui.dp(44)
+                minimumHeight = ui.dp(44)
+                isClickable = true
+                isFocusable = true
+                setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6))
                 setOnClickListener {
                     if (holder.closing) return@setOnClickListener
                     holder.close()
@@ -97,18 +109,30 @@ object HostToast {
             })
         }
 
+        val sideMargin = ui.dp(ViewSpace.GUTTER)
+        val initialEdge = HostInsets.edgeInsets(decor, includeIme = !top)
         val lp = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             if (top) Gravity.TOP else Gravity.BOTTOM,
         ).apply {
             if (top) {
-                setMargins(ui.dp(12), HostInsets.top(decor) + ui.dp(10), ui.dp(12), 0)
+                setMargins(sideMargin + initialEdge.left, initialEdge.top + ui.dp(10), sideMargin + initialEdge.right, 0)
             } else {
-                setMargins(ui.dp(12), 0, ui.dp(12), HostInsets.bottom(decor) + ui.dp(20))
+                setMargins(sideMargin + initialEdge.left, 0, sideMargin + initialEdge.right, initialEdge.bottom + ui.dp(20))
             }
         }
         decor.addView(row, lp)
+
+        val unobserveInsets = HostInsets.observeInsets(row, includeIme = !top) { edge ->
+            if (top) {
+                lp.setMargins(sideMargin + edge.left, edge.top + ui.dp(10), sideMargin + edge.right, 0)
+            } else {
+                lp.setMargins(sideMargin + edge.left, 0, sideMargin + edge.right, edge.bottom + ui.dp(20))
+            }
+            row.layoutParams = lp
+        }
+        holder.onCleanup = unobserveInsets
 
         row.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
@@ -120,7 +144,7 @@ object HostToast {
         row.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
-                holder.cancelTimers()
+                holder.cleanup()
             }
         })
 
@@ -131,32 +155,40 @@ object HostToast {
         activeSnack = WeakReference(holder)
     }
 
-    /** 顶部环形进度胶囊：再次调用原地更新文案与进度，调用 [hideProgress] 收起。 */
+    /** 顶部环形进度胶囊：再次调用原地更新文案、进度与主题色调，调用 [hideProgress] 收起。 */
     fun progress(
         activity: Activity,
         colors: ClearViewColors,
         label: String,
         fraction: Float,
+        tone: HostToastTone = HostToastTone.INFO,
         onTap: (() -> Unit)? = null,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val decor = activity.window?.decorView as? ViewGroup ?: return
+        val ui = HostUi(activity, colors)
+        val style = resolveProgressStyle(colors, tone)
         val existing = activeProgress?.get()
         if (existing != null && existing.row.parent === decor && !existing.closing) {
             existing.labelView.text = label
+            existing.labelView.setTextColor(style.fg)
+            existing.ringView.setColors(style.ringColor, style.trackColor)
             existing.ringView.fraction = fraction
+            existing.row.background = ui.rounded(style.bg, 999f, style.stroke, 0.75f)
+            existing.row.contentDescription = label
             existing.row.setOnClickListener(onTap?.let { tap -> View.OnClickListener { tap() } })
             return
         }
         existing?.close()
 
-        val ui = HostUi(activity, colors)
-        val ring = ProgressRingView(activity, colors.accent, ui.dpF(3f)).apply { this.fraction = fraction }
-        val textView = ui.text(label, ViewType.LABEL, 0xFFFFFFFF.toInt(), bold = true, maxLines = 1)
+        val ring = ProgressRingView(activity, style.ringColor, style.trackColor, ui.dpF(3f)).apply {
+            this.fraction = fraction
+        }
+        val textView = ui.text(label, ViewType.LABEL, style.fg, bold = true, maxLines = 1)
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ui.rounded(0xEB1F1F21.toInt(), 999f)
+            background = ui.rounded(style.bg, 999f, style.stroke, 0.75f)
             elevation = ui.dpF(8f)
             minimumHeight = ui.dp(44)
             setPadding(ui.dp(10), ui.dp(8), ui.dp(16), ui.dp(8))
@@ -165,25 +197,123 @@ object HostToast {
                 marginStart = ui.dp(10)
             })
             isClickable = true
+            isFocusable = true
             if (onTap != null) setOnClickListener { onTap() }
             contentDescription = label
         }
 
-        decor.addView(
-            row,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = HostInsets.top(decor) + ui.dp(16)
-            },
-        )
+        val lp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+        ).apply {
+            topMargin = HostInsets.top(decor) + ui.dp(16)
+        }
+        decor.addView(row, lp)
+
+        val holder = ProgressHolder(row, ring, textView)
+        val unobserveInsets = HostInsets.observeInsets(row, includeIme = false) { edge ->
+            lp.topMargin = edge.top + ui.dp(16)
+            row.layoutParams = lp
+        }
+        holder.onCleanup = unobserveInsets
+        row.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) {
+                holder.cleanup()
+            }
+        })
+
         row.alpha = 0f
         row.animate().alpha(1f).setDuration(160L).start()
-        activeProgress = WeakReference(ProgressHolder(row, ring, textView))
+        activeProgress = WeakReference(holder)
     }
 
     fun hideProgress() {
         activeProgress?.get()?.close()
         activeProgress = null
     }
+
+    private data class ToastStyle(
+        val bg: Int,
+        val fg: Int,
+        val stroke: Int?,
+        val actionFg: Int,
+        val actionBg: Int,
+    )
+
+    private data class ProgressStyle(
+        val bg: Int,
+        val fg: Int,
+        val stroke: Int?,
+        val ringColor: Int,
+        val trackColor: Int,
+    )
+
+    private fun resolveToastStyle(colors: ClearViewColors, tone: HostToastTone): ToastStyle = when (tone) {
+        HostToastTone.INFO -> ToastStyle(
+            bg = colors.inverseSurface,
+            fg = colors.onInverseSurface,
+            stroke = null,
+            actionFg = colors.inverseAccent,
+            actionBg = withAlpha(colors.onInverseSurface, 0x22),
+        )
+        HostToastTone.OK -> ToastStyle(
+            bg = colors.okSoft,
+            fg = colors.onOkSoft,
+            stroke = withAlpha(colors.ok, 0x66),
+            actionFg = colors.onOkSoft,
+            actionBg = withAlpha(colors.ok, 0x22),
+        )
+        HostToastTone.WARN -> ToastStyle(
+            bg = colors.warnSoft,
+            fg = colors.onWarnSoft,
+            stroke = withAlpha(colors.warn, 0x66),
+            actionFg = colors.onWarnSoft,
+            actionBg = withAlpha(colors.warn, 0x22),
+        )
+        HostToastTone.DANGER -> ToastStyle(
+            bg = colors.dangerSoft,
+            fg = colors.onDangerSoft,
+            stroke = withAlpha(colors.danger, 0x66),
+            actionFg = colors.onDangerSoft,
+            actionBg = withAlpha(colors.danger, 0x22),
+        )
+    }
+
+    private fun resolveProgressStyle(colors: ClearViewColors, tone: HostToastTone): ProgressStyle = when (tone) {
+        HostToastTone.INFO -> ProgressStyle(
+            bg = colors.inverseSurface,
+            fg = colors.onInverseSurface,
+            stroke = null,
+            ringColor = colors.inverseAccent,
+            trackColor = withAlpha(colors.onInverseSurface, 0x3D),
+        )
+        HostToastTone.OK -> ProgressStyle(
+            bg = colors.okSoft,
+            fg = colors.onOkSoft,
+            stroke = withAlpha(colors.ok, 0x66),
+            ringColor = colors.ok,
+            trackColor = withAlpha(colors.ok, 0x33),
+        )
+        HostToastTone.WARN -> ProgressStyle(
+            bg = colors.warnSoft,
+            fg = colors.onWarnSoft,
+            stroke = withAlpha(colors.warn, 0x66),
+            ringColor = colors.warn,
+            trackColor = withAlpha(colors.warn, 0x33),
+        )
+        HostToastTone.DANGER -> ProgressStyle(
+            bg = colors.dangerSoft,
+            fg = colors.onDangerSoft,
+            stroke = withAlpha(colors.danger, 0x66),
+            ringColor = colors.danger,
+            trackColor = withAlpha(colors.danger, 0x33),
+        )
+    }
+
+    private fun withAlpha(argb: Int, alpha: Int): Int =
+        (argb and 0x00FFFFFF) or ((alpha and 0xFF) shl 24)
 
     private fun recommendedTimeout(activity: Activity, durationMs: Long, hasAction: Boolean): Long? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
@@ -201,6 +331,7 @@ object HostToast {
         private var deadline = 0L
         private var remaining = initialTimeoutMs
         private var holding = false
+        var onCleanup: (() -> Unit)? = null
         var closing = false
             private set
 
@@ -221,14 +352,16 @@ object HostToast {
             }
         }
 
-        fun cancelTimers() {
+        fun cleanup() {
             main.removeCallbacks(expire)
+            onCleanup?.invoke()
+            onCleanup = null
         }
 
         fun close() {
             if (closing) return
             closing = true
-            main.removeCallbacks(expire)
+            cleanup()
             row.animate().alpha(0f).setDuration(150L).withEndAction {
                 (row.parent as? ViewGroup)?.removeView(row)
             }.start()
@@ -240,12 +373,19 @@ object HostToast {
         val ringView: ProgressRingView,
         val labelView: TextView,
     ) {
+        var onCleanup: (() -> Unit)? = null
         var closing = false
             private set
+
+        fun cleanup() {
+            onCleanup?.invoke()
+            onCleanup = null
+        }
 
         fun close() {
             if (closing) return
             closing = true
+            cleanup()
             row.animate().alpha(0f).setDuration(150L).withEndAction {
                 (row.parent as? ViewGroup)?.removeView(row)
             }.start()
@@ -253,7 +393,12 @@ object HostToast {
     }
 
     @SuppressLint("ViewConstructor")
-    private class ProgressRingView(context: Context, accentColor: Int, strokePx: Float) : View(context) {
+    private class ProgressRingView(
+        context: Context,
+        accentColor: Int,
+        trackColor: Int,
+        strokePx: Float,
+    ) : View(context) {
         var fraction: Float = 0f
             set(value) {
                 field = value.coerceIn(0f, 1f)
@@ -262,7 +407,7 @@ object HostToast {
         private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = strokePx
-            color = 0x40FFFFFF
+            color = trackColor
         }
         private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -271,6 +416,14 @@ object HostToast {
             strokeCap = Paint.Cap.ROUND
         }
         private val box = RectF()
+
+        fun setColors(accentColor: Int, trackColor: Int) {
+            if (arc.color != accentColor || track.color != trackColor) {
+                arc.color = accentColor
+                track.color = trackColor
+                invalidate()
+            }
+        }
 
         override fun onDraw(canvas: Canvas) {
             val inset = arc.strokeWidth

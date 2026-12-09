@@ -57,7 +57,7 @@ fun BlockHeading(text: String, action: String? = null, onAction: (() -> Unit)? =
 }
 
 /** 状态卡上的浅色底（诊断按钮、分类小块）。 */
-private val heroChip: Color @Composable get() = Color.White.copy(alpha = if (Clear.colors.isDark) 0.08f else 0.14f)
+private val heroChip: Color @Composable get() = Clear.colors.onHero.copy(alpha = if (Clear.colors.isDark) 0.10f else 0.16f)
 
 /**
  * 首页状态大卡（规范 v1 “首页”）：强调色底，一行状态（绿点 + “一切正常”）和右边的动作，
@@ -134,7 +134,7 @@ fun HeroChips(items: List<Pair<String, String>>) {
 fun <T> TileGrid(items: List<T>, columns: Int = 2, tile: @Composable (T, Modifier) -> Unit) {
     val cols = columns.coerceAtLeast(1)
     CloseCard()
-    Column(Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(horizontal = LocalHorizontalGutter.current).padding(bottom = Space.card), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.chunked(cols).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { tile(it, Modifier.weight(1f)) }
@@ -149,11 +149,17 @@ fun <T> TileGrid(items: List<T>, columns: Int = 2, tile: @Composable (T, Modifie
 fun ToggleTile(icon: ImageVector, hue: ClearHue, title: String, subtitle: String?, checked: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Clear.colors
     val haptics = Clear.haptics
+    val shape = Clear.shapes.card
     Column(
-        modifier.clip(Clear.shapes.card).background(c.surface).clickable(role = Role.Switch, onClickLabel = title, onClick = {
-            haptics.perform(if (!checked) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
-            onClick()
-        }).padding(14.dp),
+        modifier
+            .clip(shape)
+            .background(c.surface)
+            .lightCardHairline(shape, c.line, c.isDark)
+            .clickable(role = Role.Switch, onClickLabel = title, onClick = {
+                haptics.perform(if (!checked) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
+                onClick()
+            })
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -179,7 +185,13 @@ fun QuickGrid(entries: List<QuickEntry>, onClick: (QuickEntry) -> Unit) {
     val c = Clear.colors
     val s = Clear.shapes
     Column(
-        Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card).fillMaxWidth().clip(s.card).background(c.surface)
+        Modifier
+            .padding(horizontal = LocalHorizontalGutter.current)
+            .padding(bottom = Space.card)
+            .fillMaxWidth()
+            .clip(s.card)
+            .background(c.surface)
+            .lightCardHairline(s.card, c.line, c.isDark)
             .padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -215,11 +227,11 @@ fun UndoRow(title: String, time: String, divider: Boolean, onUndo: () -> Unit) {
             }
             Spacer(Modifier.width(10.dp))
             Row(
-                Modifier.heightIn(min = 32.dp).clip(Clear.shapes.field).background(c.accentSoft).clickable(role = Role.Button, onClick = {
+                Modifier.heightIn(min = 36.dp).clip(Clear.shapes.pill).background(c.accentSoft).clickable(role = Role.Button, onClick = {
                     haptics.perform(ClearHaptic.CONFIRM)
                     onUndo()
                 })
-                    .padding(start = 8.dp, end = 12.dp),
+                    .padding(start = 10.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(ClearIcons.Undo, contentDescription = null, tint = c.accentInk, modifier = Modifier.size(16.dp))

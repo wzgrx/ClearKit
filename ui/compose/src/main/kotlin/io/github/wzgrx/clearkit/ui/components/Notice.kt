@@ -16,24 +16,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.theme.Clear
-import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import io.github.wzgrx.clearkit.ui.theme.Space
+import io.github.wzgrx.clearkit.ui.theme.bestOnColor
 
 /**
  * 提示条：按语气上色的圆角块，说明当前状态或下一步；可带一个动作。
  * [title] 有值时是“粗体一句 + 下面说明”的两行式（规范 v1 的提示条），否则一行。
+ * v2.2.0 读取 [LocalHorizontalGutter] 彻底消除 `ClearSheet(cardWrap = false)` / `Card` 内 32dp 双倍边距，
+ * 并将 `Tone.OK` 统一为语义绿 `okSoft` / `onOkSoft`。
  */
 @Composable
 fun Notice(text: String, tone: Tone = Tone.INFO, action: String? = null, title: String? = null, onAction: (() -> Unit)? = null) {
-    // 分组标题下面紧跟的提示放进那张卡片里；其它地方是独立的一块
+    // 分组标题下面紧跟的提示放进那张卡片里；其它地方按容器水平边距排布
     val flow = LocalCardFlow.current
+    val rev = flow.structureVersion
     val nested = LocalInCard.current
-    val inCard = remember(flow, nested) { flow.open || nested }
+    val gutter = LocalHorizontalGutter.current
+    val inCard = remember(flow, rev, nested) { flow.open || nested }
     if (nested) {
         NoticeBody(text, tone, action, title, onAction, Modifier.padding(vertical = 6.dp))
         return
@@ -44,7 +47,7 @@ fun Notice(text: String, tone: Tone = Tone.INFO, action: String? = null, title: 
         }
         return
     }
-    NoticeBody(text, tone, action, title, onAction, Modifier.padding(horizontal = PageGutter).padding(bottom = Space.card))
+    NoticeBody(text, tone, action, title, onAction, Modifier.padding(horizontal = gutter).padding(bottom = Space.card))
 }
 
 @Composable
@@ -52,7 +55,7 @@ private fun NoticeBody(text: String, tone: Tone, action: String?, title: String?
     val c = Clear.colors
     val (bg, fg, strong) = when (tone) {
         Tone.INFO -> Triple(c.muted, c.textSecondary, c.accent)
-        Tone.OK -> Triple(c.accentSoft, c.accentInk, c.accent)
+        Tone.OK -> Triple(c.okSoft, c.onOkSoft, c.ok)
         Tone.WARN -> Triple(c.warnSoft, c.onWarnSoft, c.warn)
         Tone.DANGER -> Triple(c.dangerSoft, c.onDangerSoft, c.danger)
     }
@@ -75,12 +78,11 @@ private fun NoticeBody(text: String, tone: Tone, action: String?, title: String?
         }
         if (action != null && onAction != null) {
             Spacer(Modifier.width(8.dp))
-            val onStrong = when {
-                tone == Tone.WARN && !c.isDark -> Color.White
-                tone == Tone.WARN -> Color(0xFF2A1E00)
-                tone == Tone.DANGER && c.isDark -> Color(0xFF3A0A08)
-                tone == Tone.DANGER -> Color.White
-                else -> c.onAccent
+            val onStrong = when (tone) {
+                Tone.WARN -> c.onWarn
+                Tone.DANGER -> c.onDanger
+                Tone.OK -> bestOnColor(c.ok)
+                Tone.INFO -> c.onAccent
             }
             PillButton(action, onAction, style = PillStyle.Custom(strong, onStrong), height = 36.dp)
         }

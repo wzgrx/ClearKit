@@ -26,4 +26,6 @@ data class ClearType(
     val label: TextStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
     /** 12 / 17 · 400：副标题、路径、时间。 */
     val caption: TextStyle = TextStyle(fontSize = 12.sp, lineHeight = 17.sp),
+    /** 11 / 15 · 500：底栏标签、紧凑徽章（规范最低字阶，禁止低于 11sp）。 */
+    val micro: TextStyle = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium),
 )

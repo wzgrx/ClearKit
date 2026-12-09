@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 
@@ -54,19 +57,25 @@ fun PillButton(
     height: Dp = 44.dp,
 ) {
     val c = Clear.colors
+    val haptics = Clear.haptics
     val (bg, fg) = when (style) {
         PillStyle.Primary -> (if (enabled) c.accent else c.muted) to (if (enabled) c.onAccent else c.textDisabled)
         PillStyle.Tonal -> c.accentSoft to (if (enabled) c.accentInk else c.textDisabled)
         PillStyle.Outline -> Color.Transparent to (if (enabled) c.text else c.textDisabled)
         PillStyle.Text -> Color.Transparent to (if (enabled) c.accentInk else c.textDisabled)
         PillStyle.Danger -> c.dangerSoft to (if (enabled) c.onDangerSoft else c.textDisabled)
-        is PillStyle.Custom -> style.bg to style.fg
+        is PillStyle.Custom -> if (enabled) style.bg to style.fg else c.muted to c.textDisabled
     }
     val shape = Clear.shapes.pill
+    val outlineColor = if (enabled) c.fieldBorder else c.line
     Row(
         modifier.heightIn(min = height).clip(shape).background(bg)
-            .then(if (style == PillStyle.Outline) Modifier.border(1.dp, c.line, shape) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = if (style == PillStyle.Text) 10.dp else 16.dp),
+            .then(if (style == PillStyle.Outline) Modifier.border(1.dp, outlineColor, shape) else Modifier)
+            .clickable(enabled = enabled, role = Role.Button) {
+                haptics.perform(if (style == PillStyle.Danger) ClearHaptic.REJECT else ClearHaptic.TICK)
+                onClick()
+            }
+            .padding(horizontal = if (style == PillStyle.Text) 10.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -78,12 +87,18 @@ fun PillButton(
     }
 }
 
-/** 页底固定的一对按钮：左次要（描边）、右主要（实心），顶部带 0.5dp 细分割线。 */
+/** 页底固定的一对按钮：左次要（描边）、右主要（实心），顶部带 0.5dp 细分割线并自动避让导航条与软键盘。 */
 @Composable
 fun BottomActions(secondary: String? = null, onSecondary: () -> Unit = {}, primary: String, primaryEnabled: Boolean = true, onPrimary: () -> Unit) {
     val c = Clear.colors
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().background(c.ground)) {
-        androidx.compose.material3.HorizontalDivider(thickness = 0.5.dp, color = c.line)
+    androidx.compose.foundation.layout.Column(
+        Modifier
+            .fillMaxWidth()
+            .background(c.ground)
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        ClearDivider(startIndent = 0.dp, endIndent = 0.dp)
         Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (secondary != null) PillButton(secondary, onSecondary, Modifier.weight(0.42f), PillStyle.Outline, height = 46.dp)
             PillButton(primary, onPrimary, Modifier.weight(0.58f), PillStyle.Primary, enabled = primaryEnabled, height = 46.dp)
@@ -93,11 +108,19 @@ fun BottomActions(secondary: String? = null, onSecondary: () -> Unit = {}, prima
 
 /** 图标按钮（44 触摸区）。[filled] 时是浅灰圆底（一级页页头右边的按钮）。 */
 @Composable
-fun IconButton(icon: ImageVector, label: String, onClick: () -> Unit, filled: Boolean = false, tint: Color? = null) {
+fun IconButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    filled: Boolean = false,
+    tint: Color? = null,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     val c = Clear.colors
-    val base = Modifier.size(44.dp).clip(CircleShape)
+    val base = modifier.size(44.dp).clip(CircleShape)
     val styled = if (filled) base.background(c.muted) else base
-    Box(styled.clickable(role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = label, tint = tint ?: c.text, modifier = Modifier.size(22.dp))
+    Box(styled.clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = label, tint = if (enabled) (tint ?: c.text) else c.textDisabled, modifier = Modifier.size(22.dp))
     }
 }

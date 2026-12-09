@@ -4,8 +4,9 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
- * 宿主端界面的颜色（规范 v1，和 App 端 clearkit-ui 的 ClearColors 同一套值），ARGB 整数。
- * 中性色所有模块共用，强调色按模块预设（[ViewAccent.Teal] / [ViewAccent.Rose] / [ViewAccent.Copper]）或用 [ViewAccent.from] 从任意种子色推导。
+ * 宿主端界面的颜色（规范 v2.2，和 App 端 clearkit-ui 的 ClearColors 同一套值），ARGB 整数。
+ * 中性色所有模块共用，强调色按模块预设（[ViewAccent.Teal] / [ViewAccent.Rose] / [ViewAccent.Copper]）
+ * 或用 [ViewAccent.from] / [ViewAccent.fromHex] 从任意种子色推导。
  */
 data class ClearViewColors(
     val accent: Int,
@@ -37,6 +38,15 @@ data class ClearViewColors(
     val handle: Int,
     val pressed: Int,
     val dark: Boolean,
+    val onOkSoft: Int = if (dark) 0xFF8BE5B7.toInt() else 0xFF145937.toInt(),
+    val onWarn: Int = if (dark) 0xFF2A1E00.toInt() else 0xFFFFFFFF.toInt(),
+    val onDanger: Int = if (dark) 0xFF3A0A08.toInt() else 0xFFFFFFFF.toInt(),
+    val recessed: Int = if (dark) 0xFF131416.toInt() else 0xFFF1F1ED.toInt(),
+    val surfaceElevated: Int = if (dark) 0xFF1F2024.toInt() else 0xFFFFFFFF.toInt(),
+    val fieldBorder: Int = if (dark) 0xFF3C3E44.toInt() else 0xFFC8C9C4.toInt(),
+    val inverseSurface: Int = text,
+    val onInverseSurface: Int = surface,
+    val inverseAccent: Int = ensureViewContrast(accent, text, target = surface, minRatio = 4.5),
 )
 
 /** 一个模块的强调色（浅色、深色各一组：强调、强调上的字、浅底、浅底上的字）。 */
@@ -54,7 +64,8 @@ class ViewAccent(val light: IntArray, val dark: IntArray) {
 
         /**
          * 从任意 ARGB 种子色推导浅色 / 深色强调组（与 Compose 端 `ClearAccent.from` 同构，
-         * 自动保障 `accentInk` 在卡片底上的对比度 ≥ 4.5:1，且不依赖 Android Framework 以便纯 JVM 单测）。
+         * 自动保障 `accentInk` 在 `surface` 与 `accentSoft` 双底色上对比度均 ≥ 4.5:1，
+         * 且不依赖 Android Framework 以便纯 JVM 单测）。
          */
         fun from(seedArgb: Int): ViewAccent {
             val opaque = seedArgb or 0xFF000000.toInt()
@@ -62,18 +73,32 @@ class ViewAccent(val light: IntArray, val dark: IntArray) {
             val black = 0xFF000000.toInt()
             val darkGround = 0xFF0E0F10.toInt()
             val darkSurface = 0xFF18191B.toInt()
-            val lightOn = bestViewOnColor(opaque)
+            val lightOn = bestOnColor(opaque)
             val lightSoft = mixArgb(white, opaque, 0.12f)
-            val lightInk = ensureViewContrast(mixArgb(opaque, black, 0.25f), white, target = 0xFF111317.toInt())
+            val lightInk = ensureViewContrastAgainstBoth(
+                initial = mixArgb(opaque, black, 0.25f),
+                bgA = white,
+                bgB = lightSoft,
+                target = 0xFF111317.toInt(),
+            )
             val darkAccent = mixArgb(opaque, white, 0.45f)
-            val darkOn = bestViewOnColor(darkAccent)
+            val darkOn = bestOnColor(darkAccent)
             val darkSoft = mixArgb(darkGround, opaque, 0.24f)
-            val darkInk = ensureViewContrast(mixArgb(darkAccent, white, 0.30f), darkSurface, target = white)
+            val darkInk = ensureViewContrastAgainstBoth(
+                initial = mixArgb(darkAccent, white, 0.30f),
+                bgA = darkSurface,
+                bgB = darkSoft,
+                target = white,
+            )
             return ViewAccent(
                 light = intArrayOf(opaque, lightOn, lightSoft, lightInk),
                 dark = intArrayOf(darkAccent, darkOn, darkSoft, darkInk),
             )
         }
+
+        /** 从自定义十六进制强调色（支持 `#RRGGBB` / `RRGGBB` / `#AARRGGBB`）推导强调色，非法或空值回退 [fallback]。 */
+        fun fromHex(accentHex: String?, fallback: ViewAccent = Teal): ViewAccent =
+            accentHex?.let(::parseViewAccent)?.let(::from) ?: fallback
     }
 }
 
@@ -90,6 +115,24 @@ fun viewContrastRatio(a: Int, b: Int): Double {
     val la = relativeLuminance(a) + 0.05
     val lb = relativeLuminance(b) + 0.05
     return if (la >= lb) la / lb else lb / la
+}
+
+/**
+ * 为给定不透明背景色 [bgArgb] 选择对比度更高的前景色（默认在深墨 `#0E1418` 与纯白 `#FFFFFF` 间自动择优）。
+ */
+fun bestOnColor(
+    bgArgb: Int,
+    darkArgb: Int = 0xFF0E1418.toInt(),
+    lightArgb: Int = 0xFFFFFFFF.toInt(),
+): Int {
+    val opaqueBg = bgArgb or 0xFF000000.toInt()
+    val opaqueLight = lightArgb or 0xFF000000.toInt()
+    val opaqueDark = darkArgb or 0xFF000000.toInt()
+    return if (viewContrastRatio(opaqueLight, opaqueBg) >= viewContrastRatio(opaqueDark, opaqueBg)) {
+        opaqueLight
+    } else {
+        opaqueDark
+    }
 }
 
 private fun relativeLuminance(argb: Int): Double {
@@ -117,44 +160,86 @@ private fun mixArgb(a: Int, b: Int, t: Float): Int {
     return (0xFF shl 24) or (r shl 16) or (g shl 8) or bl
 }
 
-private fun bestViewOnColor(background: Int): Int {
-    val white = 0xFFFFFFFF.toInt()
-    val darkText = 0xFF0E1418.toInt()
-    return if (viewContrastRatio(white, background) >= viewContrastRatio(darkText, background)) white else darkText
+private fun ensureViewContrast(initial: Int, background: Int, target: Int, minRatio: Double = 4.5): Int {
+    var cur = initial or 0xFF000000.toInt()
+    val bg = background or 0xFF000000.toInt()
+    val tgt = target or 0xFF000000.toInt()
+    if (viewContrastRatio(cur, bg) >= minRatio) return cur
+    for (step in 1..24) {
+        cur = mixArgb(initial, tgt, step / 24f)
+        if (viewContrastRatio(cur, bg) >= minRatio) return cur
+    }
+    return cur
 }
 
-private fun ensureViewContrast(initial: Int, background: Int, target: Int, minRatio: Double = 4.5): Int {
-    var cur = initial
-    if (viewContrastRatio(cur, background) >= minRatio) return cur
-    for (step in 1..16) {
-        cur = mixArgb(initial, target, step / 16f)
-        if (viewContrastRatio(cur, background) >= minRatio) return cur
+private fun ensureViewContrastAgainstBoth(
+    initial: Int,
+    bgA: Int,
+    bgB: Int,
+    target: Int,
+    minRatio: Double = 4.5,
+): Int {
+    var cur = initial or 0xFF000000.toInt()
+    val a = bgA or 0xFF000000.toInt()
+    val b = bgB or 0xFF000000.toInt()
+    val tgt = target or 0xFF000000.toInt()
+    if (viewContrastRatio(cur, a) >= minRatio && viewContrastRatio(cur, b) >= minRatio) return cur
+    for (step in 1..24) {
+        cur = mixArgb(initial, tgt, step / 24f)
+        if (viewContrastRatio(cur, a) >= minRatio && viewContrastRatio(cur, b) >= minRatio) return cur
     }
     return cur
 }
 
 fun clearViewColors(accent: ViewAccent, dark: Boolean): ClearViewColors {
     val a = if (dark) accent.dark else accent.light
-    return if (dark) ClearViewColors(
-        accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = a[3],
-        ground = 0xFF0E0F10.toInt(), surface = 0xFF18191B.toInt(), muted = 0xFF232427.toInt(),
-        text = 0xFFECEDEE.toInt(), textSecondary = 0xFFA2A5AB.toInt(), textTertiary = 0xFF7A7E85.toInt(), textDisabled = 0xFF5A5D63.toInt(),
-        line = 0xFF2A2B2F.toInt(), seg = 0xFF232427.toInt(), segOn = 0xFF37393D.toInt(), outline = 0xFF8A8D93.toInt(),
-        switchOff = 0xFF3A3C40.toInt(), chipBorder = 0xFF333539.toInt(),
-        ok = 0xFF5CC994.toInt(), okSoft = 0xFF15301F.toInt(), warn = 0xFFF0B456.toInt(), warnSoft = 0xFF32270F.toInt(), onWarnSoft = 0xFFF5D597.toInt(),
-        danger = 0xFFFF8A7E.toInt(), dangerSoft = 0xFF381A17.toInt(), onDangerSoft = 0xFFFFB3A8.toInt(),
-        scrim = 0x99000000.toInt(), handle = 0xFF3A3C40.toInt(), pressed = 0xFF26272B.toInt(), dark = true,
-    ) else ClearViewColors(
-        accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = a[3],
-        ground = 0xFFF6F6F3.toInt(), surface = 0xFFFFFFFF.toInt(), muted = 0xFFEFEFEB.toInt(),
-        text = 0xFF16171A.toInt(), textSecondary = 0xFF5C5F66.toInt(), textTertiary = 0xFF8B8E94.toInt(), textDisabled = 0xFFB0B2B6.toInt(),
-        line = 0xFFE8E8E3.toInt(), seg = 0xFFEFEFEB.toInt(), segOn = 0xFFFFFFFF.toInt(), outline = 0xFF74777D.toInt(),
-        switchOff = 0xFFD4D5D1.toInt(), chipBorder = 0xFFDADAD5.toInt(),
-        ok = 0xFF1F7A4D.toInt(), okSoft = 0xFFE4F2EA.toInt(), warn = 0xFF9A5A00.toInt(), warnSoft = 0xFFFAF0DC.toInt(), onWarnSoft = 0xFF5A3B00.toInt(),
-        danger = 0xFFC2362B.toInt(), dangerSoft = 0xFFFBE9E6.toInt(), onDangerSoft = 0xFF8A1F14.toInt(),
-        scrim = 0x59101112, handle = 0xFFD4D5D1.toInt(), pressed = 0xFFE7E7E2.toInt(), dark = false,
-    )
+    val opp = if (dark) accent.light else accent.dark
+    return if (dark) {
+        val text = 0xFFECEDEE.toInt()
+        val surface = 0xFF18191B.toInt()
+        val invAccent = ensureViewContrast(opp[0], text, target = surface, minRatio = 4.5)
+        ClearViewColors(
+            accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = a[3],
+            ground = 0xFF0E0F10.toInt(), surface = surface, muted = 0xFF232427.toInt(),
+            text = text, textSecondary = 0xFFA2A5AB.toInt(), textTertiary = 0xFF8C9098.toInt(), textDisabled = 0xFF5A5D63.toInt(),
+            line = 0xFF2A2B2F.toInt(), seg = 0xFF232427.toInt(), segOn = 0xFF37393D.toInt(), outline = 0xFF8A8D93.toInt(),
+            switchOff = 0xFF3A3C40.toInt(), chipBorder = 0xFF333539.toInt(),
+            ok = 0xFF5CC994.toInt(), okSoft = 0xFF15301F.toInt(), warn = 0xFFF0B456.toInt(), warnSoft = 0xFF32270F.toInt(), onWarnSoft = 0xFFF5D597.toInt(),
+            danger = 0xFFFF8A7E.toInt(), dangerSoft = 0xFF381A17.toInt(), onDangerSoft = 0xFFFFB3A8.toInt(),
+            scrim = 0x99000000.toInt(), handle = 0xFF3A3C40.toInt(), pressed = 0xFF26272B.toInt(), dark = true,
+            onOkSoft = 0xFF8BE5B7.toInt(), onWarn = 0xFF2A1E00.toInt(), onDanger = 0xFF3A0A08.toInt(),
+            recessed = 0xFF131416.toInt(), surfaceElevated = 0xFF1F2024.toInt(), fieldBorder = 0xFF3C3E44.toInt(),
+            inverseSurface = text, onInverseSurface = surface, inverseAccent = invAccent,
+        )
+    } else {
+        val text = 0xFF16171A.toInt()
+        val surface = 0xFFFFFFFF.toInt()
+        val invAccent = ensureViewContrast(opp[0], text, target = surface, minRatio = 4.5)
+        ClearViewColors(
+            accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = a[3],
+            ground = 0xFFF6F6F3.toInt(), surface = surface, muted = 0xFFEFEFEB.toInt(),
+            text = text, textSecondary = 0xFF5C5F66.toInt(), textTertiary = 0xFF676A71.toInt(), textDisabled = 0xFFB0B2B6.toInt(),
+            line = 0xFFE8E8E3.toInt(), seg = 0xFFEFEFEB.toInt(), segOn = 0xFFFFFFFF.toInt(), outline = 0xFF74777D.toInt(),
+            switchOff = 0xFFD4D5D1.toInt(), chipBorder = 0xFFDADAD5.toInt(),
+            ok = 0xFF1F7A4D.toInt(), okSoft = 0xFFE4F2EA.toInt(), warn = 0xFF9A5A00.toInt(), warnSoft = 0xFFFAF0DC.toInt(), onWarnSoft = 0xFF5A3B00.toInt(),
+            danger = 0xFFC2362B.toInt(), dangerSoft = 0xFFFBE9E6.toInt(), onDangerSoft = 0xFF8A1F14.toInt(),
+            scrim = 0x59101112, handle = 0xFFD4D5D1.toInt(), pressed = 0xFFE7E7E2.toInt(), dark = false,
+            onOkSoft = 0xFF145937.toInt(), onWarn = 0xFFFFFFFF.toInt(), onDanger = 0xFFFFFFFF.toInt(),
+            recessed = 0xFFF1F1ED.toInt(), surfaceElevated = surface, fieldBorder = 0xFFC8C9C4.toInt(),
+            inverseSurface = text, onInverseSurface = surface, inverseAccent = invAccent,
+        )
+    }
 }
+
+/**
+ * 便捷工厂：按自定义十六进制强调色 [accentHex]（支持 `#RRGGBB`/`RRGGBB`，为空或非法时回退 [fallback]，默认 [ViewAccent.Teal]）
+ * 与深浅色状态生成与 Compose `ClearColors` 100% 同源的 [ClearViewColors]。
+ */
+fun clearViewColors(
+    accentHex: String?,
+    dark: Boolean,
+    fallback: ViewAccent = ViewAccent.Teal,
+): ClearViewColors = clearViewColors(ViewAccent.fromHex(accentHex, fallback), dark)
 
 /** 圆角（dp，规范 v1）：块 8 · 图标底 12 · 输入 14 · 小卡 16 · 卡片 20 · 状态卡 24 · 弹层 28。 */
 object ViewRadius {

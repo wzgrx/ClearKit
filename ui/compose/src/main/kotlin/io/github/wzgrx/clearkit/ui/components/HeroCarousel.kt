@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
-import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import io.github.wzgrx.clearkit.ui.theme.Space
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -94,12 +94,13 @@ fun HeroCarousel(
     var autoPaused by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.32f)
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
     val cardHeight = baseHeight * fontScale
 
-    LaunchedEffect(reduceMotion, autoPaused, dragging, pager.isScrollInProgress, pager.currentPage, pages.size, autoRotateMillis) {
-        if (pages.size > 1 && autoRotateMillis > 0L && !reduceMotion && !autoPaused && !dragging && !pager.isScrollInProgress) {
+    LaunchedEffect(windowFocused, reduceMotion, autoPaused, dragging, pager.isScrollInProgress, pager.currentPage, pages.size, autoRotateMillis) {
+        if (windowFocused && pages.size > 1 && autoRotateMillis > 0L && !reduceMotion && !autoPaused && !dragging && !pager.isScrollInProgress) {
             delay(autoRotateMillis)
-            if (!pager.isScrollInProgress) {
+            if (windowFocused && !pager.isScrollInProgress) {
                 pager.animateScrollToPage((pager.currentPage + 1) % pages.size)
             }
         }
@@ -134,7 +135,7 @@ fun HeroCarousel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = PageGutter)
+            .padding(horizontal = LocalHorizontalGutter.current)
             .padding(bottom = Space.card),
     ) {
         HorizontalPager(

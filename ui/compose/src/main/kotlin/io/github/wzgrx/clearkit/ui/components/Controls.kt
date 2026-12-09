@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -62,14 +61,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kyant.shapes.Capsule
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.liquidGlass
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
-import io.github.wzgrx.clearkit.ui.theme.PageGutter
+import io.github.wzgrx.clearkit.ui.theme.Radius
 import io.github.wzgrx.clearkit.ui.theme.Space
 
 /** 多选框行：点击整行勾选，带分段触觉反馈与无障碍状态播报。 */
@@ -141,13 +139,16 @@ fun ExpandableCard(
         animationSpec = tween(durationMillis = if (reduce) 0 else 200),
         label = "expandableArrow",
     )
+    val gutter = LocalHorizontalGutter.current
+    val cardShape = Clear.shapes.card
     Column(
         modifier = modifier
-            .padding(horizontal = PageGutter)
+            .padding(horizontal = gutter)
             .padding(bottom = Space.card)
             .fillMaxWidth()
-            .clip(Clear.shapes.card)
-            .background(c.surface),
+            .clip(cardShape)
+            .background(c.surface)
+            .lightCardHairline(cardShape, c.line, c.isDark),
     ) {
         Row(
             Modifier
@@ -192,8 +193,8 @@ fun ExpandableCard(
             exit = if (reduce) fadeOut() else shrinkVertically() + fadeOut(),
         ) {
             Column(Modifier.fillMaxWidth()) {
-                HorizontalDivider(Modifier.padding(horizontal = CardPadding), color = c.line)
-                CompositionLocalProvider(LocalInCard provides true) {
+                ClearDivider()
+                CompositionLocalProvider(LocalInCard provides true, LocalHorizontalGutter provides 0.dp) {
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -228,9 +229,9 @@ fun ClearDropdown(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = modifier.background(c.surface),
+        modifier = modifier.border(0.5.dp, c.line, Clear.shapes.small),
         shape = Clear.shapes.small,
-        containerColor = c.surface,
+        containerColor = c.surfaceElevated,
     ) {
         items.forEach { item ->
             val fg = if (item.danger) c.danger else c.text
@@ -270,10 +271,10 @@ fun SplitButton(
     val (bg, fg, borderColor) = when (style) {
         PillStyle.Primary -> Triple(if (enabled) c.accent else c.muted, if (enabled) c.onAccent else c.textDisabled, Color.Transparent)
         PillStyle.Tonal -> Triple(c.accentSoft, if (enabled) c.accentInk else c.textDisabled, Color.Transparent)
-        PillStyle.Outline -> Triple(Color.Transparent, if (enabled) c.text else c.textDisabled, c.line)
+        PillStyle.Outline -> Triple(Color.Transparent, if (enabled) c.text else c.textDisabled, if (enabled) c.fieldBorder else c.line)
         PillStyle.Text -> Triple(Color.Transparent, if (enabled) c.accentInk else c.textDisabled, Color.Transparent)
-        PillStyle.Danger -> Triple(c.dangerSoft, if (enabled) c.danger else c.textDisabled, Color.Transparent)
-        is PillStyle.Custom -> Triple(style.bg, style.fg, Color.Transparent)
+        PillStyle.Danger -> Triple(c.dangerSoft, if (enabled) c.onDangerSoft else c.textDisabled, Color.Transparent)
+        is PillStyle.Custom -> if (enabled) Triple(style.bg, style.fg, Color.Transparent) else Triple(c.muted, c.textDisabled, Color.Transparent)
     }
     val leftShape = Clear.shapes.uneven(topStart = height / 2, bottomStart = height / 2, topEnd = 6.dp, bottomEnd = 6.dp)
     val rightShape = Clear.shapes.uneven(topStart = 6.dp, bottomStart = 6.dp, topEnd = height / 2, bottomEnd = height / 2)
@@ -302,7 +303,7 @@ fun SplitButton(
             }
             Box(
                 Modifier
-                    .size(width = 38.dp, height = height)
+                    .size(width = 42.dp, height = height)
                     .clip(rightShape)
                     .background(bg)
                     .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, rightShape) else Modifier)
@@ -338,7 +339,7 @@ fun FloatingActionBar(
     ) {
         Row(
             Modifier
-                .liquidGlass(Capsule())
+                .liquidGlass(Clear.shapes.pill)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -434,7 +435,7 @@ fun SkeletonRow(divider: Boolean = true, showLeading: Boolean = true) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showLeading) {
-                ClearShimmer(Modifier.size(36.dp), radius = 11.dp)
+                ClearShimmer(Modifier.size(36.dp), radius = Radius.icon)
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

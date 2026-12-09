@@ -11,13 +11,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer
 import io.github.wzgrx.clearkit.ui.motion.LocalClearHaptics
 import io.github.wzgrx.clearkit.ui.motion.LocalClearHapticsEnabled
+import io.github.wzgrx.clearkit.ui.motion.LocalClearLowPower
 import io.github.wzgrx.clearkit.ui.motion.PressIndication
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscrollFactory
 import io.github.wzgrx.clearkit.ui.motion.rememberClearHaptics
 
 val LocalClearColors = staticCompositionLocalOf { clearColors(ClearAccent.Teal, dark = false) }
 val LocalClearType = staticCompositionLocalOf { ClearType() }
-/** 高密度（默认）：行 48 点高、说明一行；“宽松”时 60 点高、说明全显示。 */
+/** 高密度（默认）：行 52 点高、说明两行；“宽松”时 60 点高、说明全显示。 */
 val LocalClearCompact = staticCompositionLocalOf { true }
 /** 减少动效：页面切换不做动画、没有回弹和按压缩放。 */
 val LocalClearReduceMotion = staticCompositionLocalOf { false }
@@ -34,6 +35,7 @@ object Clear {
     val compact: Boolean @Composable get() = LocalClearCompact.current
     val reduceMotion: Boolean @Composable get() = LocalClearReduceMotion.current
     val glass: Boolean @Composable get() = LocalClearGlass.current
+    val lowPower: Boolean @Composable get() = LocalClearLowPower.current
     val haptics: ClearHapticPerformer @Composable get() = LocalClearHaptics.current
 }
 
@@ -50,6 +52,7 @@ fun ClearTheme(
     textTransform: (String) -> String = { it },
     haptics: Boolean = true,
     shapes: ClearShapeTokens = ClearShapes,
+    lowPower: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val motion = if (reduceMotion) arrayOf() else arrayOf(
@@ -64,6 +67,7 @@ fun ClearTheme(
         LocalClearCompact provides compact,
         LocalClearReduceMotion provides reduceMotion,
         LocalClearGlass provides glass,
+        LocalClearLowPower provides lowPower,
         LocalClearHapticsEnabled provides haptics,
         LocalClearHaptics provides hapticPerformer,
         LocalTextTransform provides textTransform,
@@ -82,9 +86,10 @@ fun materialScheme(c: ClearColors) = if (c.isDark) {
         tertiary = c.accent, onTertiary = c.onAccent,
         background = c.ground, onBackground = c.text, surface = c.surface, onSurface = c.text,
         surfaceVariant = c.muted, onSurfaceVariant = c.textSecondary, surfaceTint = c.surface,
-        outline = c.outline, outlineVariant = c.line, error = c.danger,
-        surfaceContainerLowest = c.ground, surfaceContainerLow = c.surface, surfaceContainer = c.surface,
-        surfaceContainerHigh = c.muted, surfaceContainerHighest = c.muted,
+        outline = c.outline, outlineVariant = c.line,
+        error = c.danger, onError = c.onDanger, errorContainer = c.dangerSoft, onErrorContainer = c.onDangerSoft,
+        surfaceContainerLowest = c.ground, surfaceContainerLow = c.recessed, surfaceContainer = c.surface,
+        surfaceContainerHigh = c.surfaceElevated, surfaceContainerHighest = c.muted,
     )
 } else {
     lightColorScheme(
@@ -93,8 +98,9 @@ fun materialScheme(c: ClearColors) = if (c.isDark) {
         tertiary = c.accent, onTertiary = c.onAccent,
         background = c.ground, onBackground = c.text, surface = c.surface, onSurface = c.text,
         surfaceVariant = c.muted, onSurfaceVariant = c.textSecondary, surfaceTint = c.surface,
-        outline = c.outline, outlineVariant = c.line, error = c.danger,
-        surfaceContainerLowest = c.surface, surfaceContainerLow = c.surface, surfaceContainer = c.surface,
-        surfaceContainerHigh = c.surface, surfaceContainerHighest = c.muted,
+        outline = c.outline, outlineVariant = c.line,
+        error = c.danger, onError = c.onDanger, errorContainer = c.dangerSoft, onErrorContainer = c.onDangerSoft,
+        surfaceContainerLowest = c.ground, surfaceContainerLow = c.surface, surfaceContainer = c.surface,
+        surfaceContainerHigh = c.recessed, surfaceContainerHighest = c.muted,
     )
 }

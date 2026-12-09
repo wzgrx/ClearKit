@@ -1,12 +1,12 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![Release](https://img.shields.io/badge/release-v2.1.1-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.1.1)
+[![Release](https://img.shields.io/badge/release-v2.2.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.2.0)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
 [![Compose](https://img.shields.io/badge/Compose%20BOM-2026.11.01-4285F4)](#共用-ui-库clearkit-ui--clearkit-view)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本：**[v2.1.1](https://github.com/wzgrx/ClearKit/releases/tag/v2.1.1)**（2026-12-09）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
+> 当前版本：**[v2.2.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.2.0)**（2026-12-09）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
 
 **ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**：
 - **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色、HyperOS 物理转场 `PageStack`、液态玻璃底栏与滚动渐进页头 `headerGlass`、大屏自适应玻璃侧轨 `GlassNavRail` / `AdaptiveTwoPane`、`LazyPageFrame` 虚拟化页骨架、`HeroCarousel` 多卡轮播、`LivePreviewCanvas` 实物预览引擎及全套高频业务组件。
@@ -63,7 +63,7 @@
 |---|---|
 | **G² 连续圆角与触觉反馈** | 基于已引入 `kyant-shapes` 封装全库 `ClearShapes`（`RoundedCornerStyle.Continuous`）；新增 `ClearHaptics` 自动按 Android 14+ / 旧版分级触发线性马达触感 |
 | **120Hz 顺滑滚动与回弹** | `RubberBandOverscroll` 严守 `velocity - consumed` 契约，根治中段下滑误反弹；`LazyPageFrame` + `ScrollBackdropBudget` 自动节流底栏取景；内置 `compose_compiler_config.conf` 稳定性白名单与精细化 Baseline Profile |
-| **全套高频业务组件** | 除基础卡片流与 `HeroCarousel` 外，补齐 `ClearSlider` / `SliderRow`、`ClearDialog` / `ConfirmDialog` / `InputDialog`、`ClearToastHost` / `FloatingUndoBar`、`ExpandableCard`、`CheckboxRow`、`ClearDropdown`、`SplitButton`、`FloatingActionBar`、`ClearPullToRefresh`、`ClearShimmer` / `SkeletonRow` 与 80+ 统一线条图标 |
+| **全套高频业务组件** | 除基础卡片流与 `HeroCarousel` 外，补齐 `CardSurface` / `MetricTile` / `ClearCompactField` / `LazyCardRow` / `ClearDivider` / `StackedMetricBar`、`ClearSlider` / `SliderRow`（步进与预设）、`ClearDialog` / `ConfirmDialog` / `InputDialog`、`ClearToastHost` / `FloatingUndoBar`、`ExpandableCard`、`CheckboxRow`、`ClearDropdown`、`SplitButton`、`FloatingActionBar`、`ClearPullToRefresh`、`ClearShimmer` / `SkeletonRow` 与 90+ 统一线条图标 |
 | **可复用实物预览引擎** | `LivePreviewCanvas` + `LivePreviewController`：单卡级 `Animatable` 绘制期脉冲光环、双向配置联动、内置「已净化 / 原貌」一键对比视图 |
 | **大屏自适应壳层与液态玻璃** | `ClearShell(adaptive = true)` 自动按 `ClearWindowSizeClass` 在折叠屏/平板切换侧边 `GlassNavRail` 与 `AdaptiveTwoPane` 双栏；页头内置滚动渐进磨砂 `headerGlass` 与低功耗降级 `LocalClearLowPower` |
 | **宿主端纯 View 完整套件** | `:clearkit-view` 内置 `HostFloatingCapsule`（免权限 `decorView` 悬浮球 + 120Hz 弹簧贴边 + 6dp 自动收折把手）、`HostSheet`（阻尼拖拽抽屉 + Android 12+ 可选虚化）、`HostToast`（队列提示 + 环形进度胶囊）与 `HostUi` 原子控件 |

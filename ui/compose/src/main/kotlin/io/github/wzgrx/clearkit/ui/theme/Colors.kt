@@ -61,6 +61,20 @@ data class ClearColors(
     /** 弹层后面的遮罩。 */
     val scrim: Color,
     val isDark: Boolean,
+    /** v2.2.0 语义前景色与层级扩展（全部附带默认值，保证二/源码向后兼容）。 */
+    val onOkSoft: Color = if (isDark) Color(0xFF8BE5B7) else Color(0xFF145937),
+    val onWarn: Color = if (isDark) Color(0xFF2A1E00) else Color.White,
+    val onDanger: Color = if (isDark) Color(0xFF3A0A08) else Color.White,
+    /** 卡片内部凹陷槽（输入框、内嵌指标格）：比 [surface] 更柔润区分，不再借用页面 [ground]。 */
+    val recessed: Color = if (isDark) Color(0xFF131416) else Color(0xFFF1F1ED),
+    /** 悬浮卡、下拉菜单等抬升容器底色。 */
+    val surfaceElevated: Color = if (isDark) Color(0xFF1F2024) else Color.White,
+    /** 输入框与交互控件非聚焦描边（比纯装饰性 [line] 更易辨识）。 */
+    val fieldBorder: Color = if (isDark) Color(0xFF43464D) else Color(0xFFBCBEB9),
+    /** 反相提示条（Toast / UndoBar）底色、正文色与反相强调色（确保亮暗均 ≥ 4.5:1）。 */
+    val inverseSurface: Color = text,
+    val onInverseSurface: Color = surface,
+    val inverseAccent: Color = if (isDark) Color(0xFF08524E) else Color(0xFF7FE3DA),
 )
 
 /** 一组强调色：浅色、深色各一份。 */
@@ -93,25 +107,27 @@ data class ClearAccent(val light: AccentSet, val dark: AccentSet) {
         /** 万象净界：暖铜橙。 */
         val Copper = from(Color(0xFFA95728))
 
-        /** 用户自选的强调色：浅色直接用，深色调亮；浅底、深字、状态卡都由它和底色混出来，并自动确保文字对比度 ≥ 4.5:1（WCAG AA）。 */
+        /** 用户自选的强调色：浅色直接用，深色调亮；浅底、深字、状态卡都由它和底色混出来，并自动确保文字在 `surface` 与 `accentSoft` 上对比度均 ≥ 4.5:1（WCAG AA）。 */
         fun from(seed: Color): ClearAccent {
             val opaque = seed.copy(alpha = 1f)
             val lightSurface = Color.White
             val darkSurface = Color(0xFF18191B)
             val darkGround = Color(0xFF0E0F10)
             val lightOn = bestOnColor(opaque)
-            val lightInk = ensureContrast(mix(opaque, Color.Black, 0.25f), lightSurface, target = Color(0xFF111317))
+            val lightSoft = mix(Color.White, opaque, 0.12f)
+            val lightInk = ensureContrastOnBoth(mix(opaque, Color.Black, 0.25f), lightSurface, lightSoft, target = Color(0xFF111317))
             val light = AccentSet(
                 accent = opaque, onAccent = lightOn,
-                accentSoft = mix(Color.White, opaque, 0.12f), accentInk = lightInk,
+                accentSoft = lightSoft, accentInk = lightInk,
                 hero = opaque, onHero = lightOn, onHeroSecondary = lightOn.copy(alpha = 0.84f),
             )
             val darkAccent = mix(opaque, Color.White, 0.45f)
             val darkOn = bestOnColor(darkAccent)
-            val darkInk = ensureContrast(mix(darkAccent, Color.White, 0.30f), darkSurface, target = Color.White)
+            val darkSoft = mix(darkGround, opaque, 0.24f)
+            val darkInk = ensureContrastOnBoth(mix(darkAccent, Color.White, 0.30f), darkSurface, darkSoft, target = Color.White)
             val dark = AccentSet(
                 accent = darkAccent, onAccent = darkOn,
-                accentSoft = mix(darkGround, opaque, 0.24f), accentInk = darkInk,
+                accentSoft = darkSoft, accentInk = darkInk,
                 hero = mix(darkGround, opaque, 0.35f), onHero = Color(0xFFECEDEE), onHeroSecondary = Color(0xFFB0B4BC),
             )
             return ClearAccent(light, dark)
@@ -126,10 +142,12 @@ fun contrastRatio(a: Color, b: Color): Double {
     return if (la >= lb) la / lb else lb / la
 }
 
-private fun bestOnColor(background: Color): Color {
-    val darkText = Color(0xFF0E1418)
-    return if (contrastRatio(Color.White, background) >= contrastRatio(darkText, background)) Color.White else darkText
-}
+/** 根据任意背景色自动选择高对比前景色（深墨水 [dark] 或亮白 [light]）。 */
+fun bestOnColor(
+    bg: Color,
+    dark: Color = Color(0xFF0E1418),
+    light: Color = Color.White,
+): Color = if (contrastRatio(light, bg) >= contrastRatio(dark, bg)) light else dark
 
 private fun ensureContrast(initial: Color, background: Color, target: Color, minRatio: Double = 4.5): Color {
     var cur = initial
@@ -137,6 +155,22 @@ private fun ensureContrast(initial: Color, background: Color, target: Color, min
     for (step in 1..16) {
         cur = mix(initial, target, step / 16f)
         if (contrastRatio(cur, background) >= minRatio) return cur
+    }
+    return cur
+}
+
+private fun ensureContrastOnBoth(
+    initial: Color,
+    backgroundA: Color,
+    backgroundB: Color,
+    target: Color,
+    minRatio: Double = 4.5,
+): Color {
+    var cur = initial
+    if (contrastRatio(cur, backgroundA) >= minRatio && contrastRatio(cur, backgroundB) >= minRatio) return cur
+    for (step in 1..24) {
+        cur = mix(initial, target, step / 24f)
+        if (contrastRatio(cur, backgroundA) >= minRatio && contrastRatio(cur, backgroundB) >= minRatio) return cur
     }
     return cur
 }
@@ -154,27 +188,42 @@ fun parseAccent(text: String): Color? {
 /** 规范里的中性色（暖纸浅色 / 近黑深色）+ [accent]，与宿主端 `clearViewColors` 保持一致。 */
 fun clearColors(accent: ClearAccent, dark: Boolean): ClearColors {
     val a = if (dark) accent.dark else accent.light
-    return if (dark) ClearColors(
-        accent = a.accent, onAccent = a.onAccent, accentSoft = a.accentSoft, accentInk = a.accentInk,
-        ground = Color(0xFF0E0F10), surface = Color(0xFF18191B), muted = Color(0xFF232427),
-        text = Color(0xFFECEDEE), textSecondary = Color(0xFFA2A5AB), textTertiary = Color(0xFF7A7E85), textDisabled = Color(0xFF5A5D63),
-        line = Color(0xFF2A2B2F),
-        ok = Color(0xFF5CC994), okSoft = Color(0xFF15301F), warn = Color(0xFFF0B456), danger = Color(0xFFFF8A7E),
-        seg = Color(0xFF232427), segOn = Color(0xFF37393D), outline = Color(0xFF8A8D93), switchOff = Color(0xFF3A3C40), chipBorder = Color(0xFF333539),
-        warnSoft = Color(0xFF32270F), onWarnSoft = Color(0xFFF5D597), dangerSoft = Color(0xFF381A17), onDangerSoft = Color(0xFFFFB3A8),
-        hero = a.hero, onHero = a.onHero, onHeroSecondary = a.onHeroSecondary,
-        glass = Color(0xC21C1D20), glassLine = Color(0x1AFFFFFF), scrim = Color(0x99000000),
-        isDark = true,
-    ) else ClearColors(
-        accent = a.accent, onAccent = a.onAccent, accentSoft = a.accentSoft, accentInk = a.accentInk,
-        ground = Color(0xFFF6F6F3), surface = Color.White, muted = Color(0xFFEFEFEB),
-        text = Color(0xFF16171A), textSecondary = Color(0xFF5C5F66), textTertiary = Color(0xFF8B8E94), textDisabled = Color(0xFFB0B2B6),
-        line = Color(0xFFE8E8E3),
-        ok = Color(0xFF1F7A4D), okSoft = Color(0xFFE4F2EA), warn = Color(0xFF9A5A00), danger = Color(0xFFC2362B),
-        seg = Color(0xFFEFEFEB), segOn = Color.White, outline = Color(0xFF74777D), switchOff = Color(0xFFD4D5D1), chipBorder = Color(0xFFDADAD5),
-        warnSoft = Color(0xFFFAF0DC), onWarnSoft = Color(0xFF5A3B00), dangerSoft = Color(0xFFFBE9E6), onDangerSoft = Color(0xFF8A1F14),
-        hero = a.hero, onHero = a.onHero, onHeroSecondary = a.onHeroSecondary,
-        glass = Color(0xE6FAFAF8), glassLine = Color(0x14000000), scrim = Color(0x59101112),
-        isDark = false,
-    )
+    val opposite = if (dark) accent.light else accent.dark
+    return if (dark) {
+        val inverseBg = Color(0xFFECEDEE)
+        val inverseAcc = ensureContrast(opposite.accentInk, inverseBg, target = Color(0xFF0E1418))
+        ClearColors(
+            accent = a.accent, onAccent = a.onAccent, accentSoft = a.accentSoft, accentInk = a.accentInk,
+            ground = Color(0xFF0E0F10), surface = Color(0xFF18191B), muted = Color(0xFF232427),
+            text = Color(0xFFECEDEE), textSecondary = Color(0xFFA2A5AB), textTertiary = Color(0xFF8C9098), textDisabled = Color(0xFF5A5D63),
+            line = Color(0xFF2A2B2F),
+            ok = Color(0xFF5CC994), okSoft = Color(0xFF15301F), warn = Color(0xFFF0B456), danger = Color(0xFFFF8A7E),
+            seg = Color(0xFF232427), segOn = Color(0xFF37393D), outline = Color(0xFF8A8D93), switchOff = Color(0xFF3A3C40), chipBorder = Color(0xFF333539),
+            warnSoft = Color(0xFF32270F), onWarnSoft = Color(0xFFF5D597), dangerSoft = Color(0xFF381A17), onDangerSoft = Color(0xFFFFB3A8),
+            hero = a.hero, onHero = a.onHero, onHeroSecondary = a.onHeroSecondary,
+            glass = Color(0xC21C1D20), glassLine = Color(0x1AFFFFFF), scrim = Color(0x99000000),
+            isDark = true,
+            onOkSoft = Color(0xFF8BE5B7), onWarn = Color(0xFF2A1E00), onDanger = Color(0xFF3A0A08),
+            recessed = Color(0xFF131416), surfaceElevated = Color(0xFF1F2024), fieldBorder = Color(0xFF3C3E44),
+            inverseSurface = inverseBg, onInverseSurface = Color(0xFF18191B), inverseAccent = inverseAcc,
+        )
+    } else {
+        val inverseBg = Color(0xFF16171A)
+        val inverseAcc = ensureContrast(opposite.accentInk, inverseBg, target = Color.White)
+        ClearColors(
+            accent = a.accent, onAccent = a.onAccent, accentSoft = a.accentSoft, accentInk = a.accentInk,
+            ground = Color(0xFFF6F6F3), surface = Color.White, muted = Color(0xFFEFEFEB),
+            text = Color(0xFF16171A), textSecondary = Color(0xFF5C5F66), textTertiary = Color(0xFF676A71), textDisabled = Color(0xFFB0B2B6),
+            line = Color(0xFFE8E8E3),
+            ok = Color(0xFF1F7A4D), okSoft = Color(0xFFE4F2EA), warn = Color(0xFF9A5A00), danger = Color(0xFFC2362B),
+            seg = Color(0xFFEFEFEB), segOn = Color.White, outline = Color(0xFF74777D), switchOff = Color(0xFFD4D5D1), chipBorder = Color(0xFFDADAD5),
+            warnSoft = Color(0xFFFAF0DC), onWarnSoft = Color(0xFF5A3B00), dangerSoft = Color(0xFFFBE9E6), onDangerSoft = Color(0xFF8A1F14),
+            hero = a.hero, onHero = a.onHero, onHeroSecondary = a.onHeroSecondary,
+            glass = Color(0xF0FAFAF8), glassLine = Color(0x14000000), scrim = Color(0x59101112),
+            isDark = false,
+            onOkSoft = Color(0xFF145937), onWarn = Color.White, onDanger = Color.White,
+            recessed = Color(0xFFF1F1ED), surfaceElevated = Color.White, fieldBorder = Color(0xFFC8C9C4),
+            inverseSurface = inverseBg, onInverseSurface = Color.White, inverseAccent = inverseAcc,
+        )
+    }
 }

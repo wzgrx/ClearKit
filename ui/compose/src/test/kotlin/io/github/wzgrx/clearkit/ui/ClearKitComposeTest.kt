@@ -8,8 +8,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
 import com.kyant.shapes.RoundedCornerStyle
+import io.github.wzgrx.clearkit.ui.components.CardFlow
 import io.github.wzgrx.clearkit.ui.components.ClearToastState
+import io.github.wzgrx.clearkit.ui.components.MetricSegment
+import io.github.wzgrx.clearkit.ui.components.SliderDragTracker
 import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.components.normalizeMetricWeights
+import io.github.wzgrx.clearkit.ui.components.shouldStackValue
+import io.github.wzgrx.clearkit.ui.components.sliderFractionForPosition
 import io.github.wzgrx.clearkit.ui.components.snapSliderValue
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
@@ -24,6 +30,7 @@ import io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget
 import io.github.wzgrx.clearkit.ui.shell.clearWindowSizeClass
 import io.github.wzgrx.clearkit.ui.theme.ClearAccent
 import io.github.wzgrx.clearkit.ui.theme.ClearShapes
+import io.github.wzgrx.clearkit.ui.theme.bestOnColor
 import io.github.wzgrx.clearkit.ui.theme.clearColors
 import io.github.wzgrx.clearkit.ui.theme.contrastRatio
 import io.github.wzgrx.clearkit.ui.theme.parseAccent
@@ -329,5 +336,120 @@ class ClearKitComposeTest {
         assertEquals(Color(0xFF0E0F10), dark.ground)
         assertEquals(Color(0xFF18191B), dark.surface)
         assertEquals(Color(0xFF2A2B2F), dark.line)
+    }
+
+    @Test
+    fun v22WcagContrastGuaranteesTertiaryInverseAccentAndAccentSoftAcrossAllSeeds() {
+        val accents = listOf(
+            ClearAccent.Teal,
+            ClearAccent.Rose,
+            ClearAccent.Copper,
+            ClearAccent.from(Color(0xFF07C160)), // 微信绿
+            ClearAccent.from(Color(0xFFF59E0B)), // 高亮琥珀
+            ClearAccent.from(Color(0xFF0EA5E9)), // 天蓝
+            ClearAccent.from(Color(0xFF16705B)), // 青玉
+            ClearAccent.from(Color(0xFF7C3AED)), // 深紫
+        )
+        for (accent in accents) {
+            for (dark in listOf(false, true)) {
+                val c = clearColors(accent, dark)
+                assertTrue("textTertiary/surface >= 4.5 (dark=$dark)", contrastRatio(c.textTertiary, c.surface) >= 4.5)
+                assertTrue("textTertiary/ground >= 4.5 (dark=$dark)", contrastRatio(c.textTertiary, c.ground) >= 4.5)
+                assertTrue("textTertiary/muted >= 4.5 (dark=$dark)", contrastRatio(c.textTertiary, c.muted) >= 4.5)
+                assertTrue("textTertiary/recessed >= 4.5 (dark=$dark)", contrastRatio(c.textTertiary, c.recessed) >= 4.5)
+
+                assertTrue("accentInk/surface >= 4.5 (dark=$dark)", contrastRatio(c.accentInk, c.surface) >= 4.5)
+                assertTrue("accentInk/accentSoft >= 4.5 (dark=$dark)", contrastRatio(c.accentInk, c.accentSoft) >= 4.5)
+
+                assertTrue("inverseAccent/inverseSurface >= 4.5 (dark=$dark)", contrastRatio(c.inverseAccent, c.inverseSurface) >= 4.5)
+                assertTrue("onInverseSurface/inverseSurface >= 7.0 (dark=$dark)", contrastRatio(c.onInverseSurface, c.inverseSurface) >= 7.0)
+
+                assertTrue("onOkSoft/okSoft >= 4.5 (dark=$dark)", contrastRatio(c.onOkSoft, c.okSoft) >= 4.5)
+                assertTrue("onWarn/warn >= 4.5 (dark=$dark)", contrastRatio(c.onWarn, c.warn) >= 4.5)
+                assertTrue("onDanger/danger >= 4.5 (dark=$dark)", contrastRatio(c.onDanger, c.danger) >= 4.5)
+                assertTrue("onDangerSoft/dangerSoft >= 4.5 (dark=$dark)", contrastRatio(c.onDangerSoft, c.dangerSoft) >= 4.5)
+            }
+        }
+        assertEquals(Color.White, bestOnColor(Color(0xFF0B6E69)))
+        assertEquals(Color(0xFF0E1418), bestOnColor(Color(0xFFF0B456)))
+    }
+
+    @Test
+    fun sliderFractionAccountsForThumbRadiusAndRoundTripDragReturnsToInitialValue() {
+        // 宽度 222px、滑块半径 11px -> 可用轨道 [11, 211] 长度 200px
+        assertEquals(0f, sliderFractionForPosition(0f, 222f, 11f), 0.001f)
+        assertEquals(0f, sliderFractionForPosition(11f, 222f, 11f), 0.001f)
+        assertEquals(0.5f, sliderFractionForPosition(111f, 222f, 11f), 0.001f)
+        assertEquals(1f, sliderFractionForPosition(211f, 222f, 11f), 0.001f)
+        assertEquals(1f, sliderFractionForPosition(250f, 222f, 11f), 0.001f)
+
+        // 连续滑块往返拖拽回归测试：初值 50 -> 拖到 80 -> 拖回 50，必须触发回调回到 50
+        val tracker = SliderDragTracker(50f)
+        tracker.reset(50f)
+        val to80 = tracker.step(xPx = 11f + 200f * 0.8f, widthPx = 222f, thumbRadiusPx = 11f, valueRange = 0f..100f, steps = 0)
+        assertTrue(to80.shouldEmit)
+        assertEquals(80f, to80.value, 0.01f)
+
+        val backTo50 = tracker.step(xPx = 11f + 200f * 0.5f, widthPx = 222f, thumbRadiusPx = 11f, valueRange = 0f..100f, steps = 0)
+        assertTrue("拖离后再拖回初始值 50 绝不能被跳过", backTo50.shouldEmit)
+        assertEquals(50f, backTo50.value, 0.01f)
+        assertTrue(backTo50.crossedBucket)
+
+        val samePos = tracker.step(xPx = 11f + 200f * 0.5f, widthPx = 222f, thumbRadiusPx = 11f, valueRange = 0f..100f, steps = 0)
+        assertFalse("原地微抖不应重复发射相同值", samePos.shouldEmit)
+    }
+
+    @Test
+    fun navigatorDeduplicatesConcurrentSameRoutePush() {
+        val stack = mutableListOf<String>()
+        val nav = Navigator(stack, onExit = null)
+        nav.open("settings/ai")
+        nav.open("settings/ai")
+        assertEquals("同路由重复压栈应被自动去重", 1, nav.depth)
+
+        nav.open("settings/ai", allowDuplicate = true)
+        assertEquals("显式 allowDuplicate=true 允许压入", 2, nav.depth)
+    }
+
+    @Test
+    fun cardFlowRecomputesTopCornersAfterStructureInvalidation() {
+        val flow = CardFlow()
+        val rev0 = flow.structureVersion
+        assertTrue(flow.nextTop(divider = true, version = rev0))
+        assertFalse(flow.nextTop(divider = false, version = rev0))
+        assertFalse(flow.closePass(rev0))
+
+        // 模拟首行被动态移除后触发结构失效，原先的第二行必须重新成为首行（top = true）
+        flow.invalidateStructure()
+        val rev1 = flow.structureVersion
+        assertTrue(rev1 > rev0)
+        assertTrue(flow.nextTop(divider = false, version = rev1))
+    }
+
+    @Test
+    fun v22HelpersAndIconsCoverValueStackingMetricBarAndNewVectors() {
+        assertFalse(shouldStackValue("128 MB"))
+        assertTrue(shouldStackValue("6 分包 · 18 DEX · 491 项核验 · 0 歧义"))
+        assertTrue(shouldStackValue("line1\nline2"))
+
+        val segs = listOf(
+            MetricSegment(0.8f, Color.Green, "media"),
+            MetricSegment(0.002f, Color.Blue, "tiny"),
+            MetricSegment(0f, Color.Red, "zero"),
+        )
+        val weights = normalizeMetricWeights(segs.map { it.weight }, minVisualShare = 0.03f)
+        assertEquals(2, weights.size)
+        assertTrue(weights[1] >= 0.03f)
+
+        val v22Icons = listOf(
+            ClearIcons.Scan, ClearIcons.Radar, ClearIcons.QrCode, ClearIcons.Cpu,
+            ClearIcons.Database, ClearIcons.ArrowUp, ClearIcons.ArrowDown, ClearIcons.Reset,
+            ClearIcons.CheckCircle, ClearIcons.Tune, ClearIcons.Wand,
+        )
+        v22Icons.forEach { icon ->
+            assertTrue(icon.name.isNotBlank())
+            assertEquals(24f, icon.viewportWidth, 0.001f)
+            assertEquals(24f, icon.viewportHeight, 0.001f)
+        }
     }
 }

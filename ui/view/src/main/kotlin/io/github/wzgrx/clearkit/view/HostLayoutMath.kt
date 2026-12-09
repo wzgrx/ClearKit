@@ -110,3 +110,64 @@ object HostToastTiming {
     /** 用户按住提示阅读后松手，确保至少留出 [AFTER_RELEASE_MIN_MS] 避免立刻消失。 */
     fun afterRelease(remainingMs: Long): Long = maxOf(remainingMs, AFTER_RELEASE_MIN_MS)
 }
+
+/**
+ * 宿主底部抽屉高度与安全视口几何纯函数（100% JVM 可单测）：
+ * - 抽屉总高默认封顶在屏幕可视高度的 86%（[MAX_HEIGHT_FRACTION]），同时严格扣除顶部状态栏/挖孔与安全余量；
+ * - 确保 28dp 顶圆角与上方遮罩在任何机型（含横屏、分屏、弹软键盘）下始终完整可见。
+ */
+object HostSheetMetrics {
+    const val MAX_HEIGHT_FRACTION = 0.86f
+    const val TOP_CLEARANCE_DP = 24
+    const val MIN_SCROLL_HEIGHT_DP = 96
+
+    /** 计算底部抽屉允许的最大像素高度（同时满足 `<= decorHeight * maxFraction` 与不撞顶部安全区）。 */
+    fun maxSheetHeightPx(
+        decorHeightPx: Int,
+        safeTopPx: Int,
+        topClearancePx: Int,
+        maxFraction: Float = MAX_HEIGHT_FRACTION,
+    ): Int {
+        if (decorHeightPx <= 0) return 0
+        val safeFraction = maxFraction.coerceIn(0.40f, 0.95f)
+        val byFraction = (decorHeightPx * safeFraction).toInt()
+        val bySafeTop = (decorHeightPx - safeTopPx.coerceAtLeast(0) - topClearancePx.coerceAtLeast(0)).coerceAtLeast(1)
+        return minOf(byFraction, bySafeTop).coerceAtLeast(1)
+    }
+
+    /** 计算抽屉内可滚动内容区最大像素高度（扣除顶部标题、底部固定操作栏与安全底距）。 */
+    fun maxScrollBodyHeightPx(
+        maxSheetHeightPx: Int,
+        headerHeightPx: Int,
+        footerHeightPx: Int,
+        verticalPaddingPx: Int,
+        minBodyHeightPx: Int = 0,
+    ): Int {
+        if (maxSheetHeightPx <= 0) return 0
+        val available = maxSheetHeightPx - headerHeightPx.coerceAtLeast(0) -
+            footerHeightPx.coerceAtLeast(0) - verticalPaddingPx.coerceAtLeast(0)
+        return available.coerceAtLeast(minBodyHeightPx.coerceAtLeast(0))
+    }
+}
+
+/** 宿主进程四边安全内边距快照（px，纯数据结构便于单测与跨控件传递）。 */
+data class HostEdgeInsets(
+    val left: Int = 0,
+    val top: Int = 0,
+    val right: Int = 0,
+    val bottom: Int = 0,
+) {
+    /** 由全窗尺寸与系统四边安全区计算安全可用视口矩形 `(left, top, right, bottom)`。 */
+    fun safeBounds(
+        windowWidth: Int,
+        windowHeight: Int,
+        minWidth: Int = 0,
+        minHeight: Int = 0,
+    ): HostTouchBox {
+        val safeL = left.coerceAtLeast(0)
+        val safeT = top.coerceAtLeast(0)
+        val safeR = (windowWidth - right.coerceAtLeast(0)).coerceAtLeast(safeL + minWidth.coerceAtLeast(0))
+        val safeB = (windowHeight - bottom.coerceAtLeast(0)).coerceAtLeast(safeT + minHeight.coerceAtLeast(0))
+        return HostTouchBox(safeL.toFloat(), safeT.toFloat(), safeR.toFloat(), safeB.toFloat())
+    }
+}

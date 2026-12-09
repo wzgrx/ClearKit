@@ -34,8 +34,9 @@ fun ClearTextField(
 ) {
     // 在开着的卡片里（分组标题下面）时，放进卡片的一段里；调用方给的左右留白正好是卡片内边距
     val flow = LocalCardFlow.current
+    val rev = flow.structureVersion
     val nested = LocalInCard.current
-    val inCard = remember(flow, nested) { flow.open && !nested }
+    val inCard = remember(flow, rev, nested) { flow.open && !nested }
     if (inCard) {
         CardSegment(top = false, bottom = false) {
             ClearTextFieldBody(value, onValueChange, modifier, enabled, readOnly, label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions, singleLine, maxLines, minLines, textStyle)
@@ -71,7 +72,7 @@ private fun ClearTextFieldBody(
 ) {
     val c = Clear.colors
     val nestedInSurface = LocalInCard.current
-    val idleContainer = if (nestedInSurface) c.ground else c.surface
+    val idleContainer = if (nestedInSurface) c.recessed else c.surface
     androidx.compose.material3.OutlinedTextField(
         value = value, onValueChange = onValueChange, modifier = modifier, enabled = enabled, readOnly = readOnly,
         textStyle = textStyle ?: Clear.type.body.copy(color = c.text),
@@ -80,11 +81,15 @@ private fun ClearTextFieldBody(
         keyboardActions = keyboardActions, singleLine = singleLine, maxLines = maxLines, minLines = minLines,
         shape = Clear.shapes.field,
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = c.surface, unfocusedContainerColor = idleContainer, disabledContainerColor = c.muted, errorContainerColor = c.surface,
-            focusedBorderColor = c.accent, unfocusedBorderColor = c.line, cursorColor = c.accent,
-            focusedLabelColor = c.accentInk, unfocusedLabelColor = c.textSecondary,
-            focusedTextColor = c.text, unfocusedTextColor = c.text,
-            focusedPlaceholderColor = c.textTertiary, unfocusedPlaceholderColor = c.textTertiary,
+            focusedContainerColor = c.surface, unfocusedContainerColor = idleContainer, disabledContainerColor = c.muted, errorContainerColor = idleContainer,
+            focusedBorderColor = c.accent, unfocusedBorderColor = c.fieldBorder, disabledBorderColor = c.line, errorBorderColor = c.danger,
+            cursorColor = c.accent, errorCursorColor = c.danger,
+            focusedLabelColor = c.accentInk, unfocusedLabelColor = c.textSecondary, disabledLabelColor = c.textDisabled, errorLabelColor = c.danger,
+            focusedTextColor = c.text, unfocusedTextColor = c.text, disabledTextColor = c.textDisabled, errorTextColor = c.text,
+            focusedPlaceholderColor = c.textTertiary, unfocusedPlaceholderColor = c.textTertiary, disabledPlaceholderColor = c.textDisabled,
+            focusedLeadingIconColor = c.textSecondary, unfocusedLeadingIconColor = c.textSecondary, disabledLeadingIconColor = c.textDisabled,
+            focusedTrailingIconColor = c.textSecondary, unfocusedTrailingIconColor = c.textSecondary, disabledTrailingIconColor = c.textDisabled, errorTrailingIconColor = c.danger,
+            errorSupportingTextColor = c.danger,
         ),
     )
 }

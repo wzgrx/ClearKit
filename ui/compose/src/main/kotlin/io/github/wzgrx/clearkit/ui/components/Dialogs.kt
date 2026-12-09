@@ -9,15 +9,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -25,8 +31,9 @@ import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
 
 /**
- * 净界统一对话框外壳（规范 v2）：
- * 采用 G² 连续曲率 24dp 圆角、卡片底色与胶囊动作按钮，消除裸 Material 3 `AlertDialog` 的视觉割裂。
+ * 净界统一对话框外壳（规范 v2.2）：
+ * 采用 G² 连续曲率 24dp 圆角、卡片底色与胶囊动作按钮，内置 [LocalInCard] / [LocalHorizontalGutter] 零边距防套壳、
+ * 82% 限高滚动与 `imePadding()` 键盘避让，消除裸 Material 3 `AlertDialog` 的视觉割裂。
  */
 @Composable
 fun ClearDialog(
@@ -40,6 +47,7 @@ fun ClearDialog(
 ) {
     val c = Clear.colors
     val shape = Clear.shapes.dialog
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.82f).coerceAtLeast(320f).dp
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -50,8 +58,10 @@ fun ClearDialog(
     ) {
         Column(
             modifier = Modifier
+                .imePadding()
                 .padding(horizontal = 24.dp)
                 .widthIn(max = 420.dp)
+                .heightIn(max = maxDialogHeight)
                 .fillMaxWidth()
                 .clip(shape)
                 .background(c.surface)
@@ -63,7 +73,16 @@ fun ClearDialog(
                 Spacer(Modifier.height(6.dp))
                 Text(subtitle, style = Clear.type.body, color = c.textSecondary)
             }
-            content()
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                CompositionLocalProvider(LocalInCard provides true, LocalHorizontalGutter provides 0.dp) {
+                    content()
+                }
+            }
             Spacer(Modifier.height(16.dp))
             actions()
         }
@@ -96,7 +115,7 @@ fun ConfirmDialog(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Outline,
-                    height = 42.dp,
+                    height = 44.dp,
                 )
                 PillButton(
                     text = confirmText,
@@ -106,14 +125,14 @@ fun ConfirmDialog(
                     },
                     modifier = Modifier.weight(1f),
                     style = if (danger) PillStyle.Danger else PillStyle.Primary,
-                    height = 42.dp,
+                    height = 44.dp,
                 )
             }
         },
     )
 }
 
-/** 文本输入对话框：内置单行/多行 [ClearTextField] 与输入校验。 */
+/** 文本输入对话框：内置单行/多行 [ClearTextField] 与输入校验（首次打开不提前标红）。 */
 @Composable
 fun InputDialog(
     title: String,
@@ -128,7 +147,9 @@ fun InputDialog(
     onConfirm: (String) -> Unit,
 ) {
     var text by remember(initialValue) { mutableStateOf(initialValue) }
+    var touched by remember(initialValue) { mutableStateOf(initialValue.isNotEmpty()) }
     val error = validate(text)
+    val visibleError = if (touched) error else null
     val haptics = Clear.haptics
     ClearDialog(
         title = title,
@@ -144,7 +165,7 @@ fun InputDialog(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Outline,
-                    height = 42.dp,
+                    height = 44.dp,
                 )
                 PillButton(
                     text = confirmText,
@@ -155,7 +176,7 @@ fun InputDialog(
                     modifier = Modifier.weight(1f),
                     style = PillStyle.Primary,
                     enabled = error == null,
-                    height = 42.dp,
+                    height = 44.dp,
                 )
             }
         },
@@ -163,13 +184,16 @@ fun InputDialog(
         Spacer(Modifier.height(12.dp))
         ClearTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = {
+                touched = true
+                text = it
+            },
             modifier = Modifier.fillMaxWidth(),
             placeholder = if (placeholder.isNotEmpty()) {
                 { Text(placeholder, color = Clear.colors.textTertiary) }
             } else null,
-            supportingText = error?.let { msg -> { Text(msg, color = Clear.colors.danger) } },
-            isError = error != null,
+            supportingText = visibleError?.let { msg -> { Text(msg, color = Clear.colors.danger) } },
+            isError = visibleError != null,
             singleLine = singleLine,
         )
     }

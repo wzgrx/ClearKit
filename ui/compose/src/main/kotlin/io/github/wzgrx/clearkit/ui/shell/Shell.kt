@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -262,14 +263,17 @@ private fun TabBase(
     val backdrop = rememberLayerBackdrop()
     val capture = Clear.glass && Glass.supported && shown.value && LocalTabBackdropEnabled.current() && scrollBudget.backdropAllowed
     val visited = remember { mutableStateListOf(current) }
-    if (current !in visited) visited += current
+    LaunchedEffect(current) {
+        if (current !in visited) visited += current
+    }
+    val renderIndices = if (current in visited) visited else visited + current
     if (useRail) {
         Row(Modifier.fillMaxSize().background(Clear.colors.ground)) {
             CompositionLocalProvider(LocalGlassBackdrop provides null) {
                 GlassNavRail(tabs = tabs, selected = current, onSelect = onSelect)
             }
             Box(Modifier.weight(1f).fillMaxSize()) {
-                visited.forEach { i ->
+                renderIndices.forEach { i ->
                     key(i) {
                         val isCurrent by rememberUpdatedState(i == current)
                         Box(
@@ -288,7 +292,7 @@ private fun TabBase(
     }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().then(if (capture) Modifier.layerBackdrop(backdrop) else Modifier)) {
-            visited.forEach { i ->
+            renderIndices.forEach { i ->
                 key(i) {
                     val isCurrent by rememberUpdatedState(i == current)
                     Box(
@@ -368,10 +372,16 @@ fun PageFrame(
 ) {
     val backAction: (() -> Unit)? = if (!back) null else onBack ?: LocalNavigator.current.let { nav -> { nav.back() } }
     val tabInset: Dp = bottomInset ?: if (back) 0.dp else LocalTabBarInset.current
+    val navBarInset: Dp = if (back && bottom == null && bottomInset == null) {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    } else {
+        0.dp
+    }
     val scrollState = rememberScrollState()
     val scrolled by remember(scrollState) { derivedStateOf { scrollState.value > 0 } }
+    val routeKey = LocalPageRoute.current ?: title
     if (!back) {
-        BindTabScrollBackdropBudget(key = "page:$title") { scrollState.isScrollInProgress }
+        BindTabScrollBackdropBudget(key = "page:$routeKey") { scrollState.isScrollInProgress }
     }
     // 在页面栈里时底色已经由页面栈画了，不再叠一层整屏底色
     Column(Modifier.fillMaxSize().then(if (LocalPageGroundDrawn.current) Modifier else Modifier.background(Clear.colors.ground))) {
@@ -381,16 +391,25 @@ fun PageFrame(
             LocalCardFlow provides remember(flowKey) { CardFlow() },
             LocalHideSectionLabels provides hideSectionLabels,
         ) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scrollState).padding(top = 4.dp)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .then(if (bottom == null) Modifier.imePadding() else Modifier)
+                    .verticalScroll(scrollState)
+                    .padding(top = 4.dp),
+            ) {
                 content()
                 CloseCard()
-                Spacer(Modifier.height(16.dp + tabInset))
+                Spacer(Modifier.height(24.dp + tabInset + navBarInset))
             }
         }
         if (bottom != null) {
-            if (back && bottomInset == null) Box(Modifier.navigationBarsPadding()) { bottom() } else bottom()
-        } else if (back && bottomInset == null) {
-            Box(Modifier.navigationBarsPadding())
+            when {
+                back && bottomInset == null -> Box(Modifier.navigationBarsPadding().imePadding()) { bottom() }
+                !back && tabInset > 0.dp -> Box(Modifier.padding(bottom = tabInset).imePadding()) { bottom() }
+                else -> Box(Modifier.imePadding()) { bottom() }
+            }
         }
     }
 }

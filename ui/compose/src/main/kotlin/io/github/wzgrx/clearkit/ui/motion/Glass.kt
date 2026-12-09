@@ -76,8 +76,8 @@ fun Modifier.liquidGlass(
     if (!enabled || lowPower || !Clear.glass || backdrop == null || !Glass.supported) {
         return scaled.background(colors.glass, shape).border(0.5.dp, colors.glassLine, shape)
     }
-    // 面板色只盖一层薄的，让下面的颜色透上来；深色模式下稍厚一点，文字更稳
-    val tint = if (colors.isDark) colors.surface.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.45f)
+    // 浅色模式提高暖白薄纱不透明度（0.86f），避免后方高饱和红绿按钮透出形成脏色污渍；深色保持 0.62f 稳重通透
+    val tint = if (colors.isDark) colors.surface.copy(alpha = 0.62f) else Color(0xFFFAFAF8).copy(alpha = 0.86f)
     return scaled.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
