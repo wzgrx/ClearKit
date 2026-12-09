@@ -29,10 +29,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -46,9 +50,11 @@ import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 
 /**
- * 底部弹层外壳（规范 v2.1）：28 连续曲率圆角、精简把手、标题行自带关闭键（[showClose]）、
- * 键盘避让（`imePadding`）及可选底部固定操作栏（[footer]）。[cardWrap] 为 true 时用单层 G² 白卡包住列表，
- * 并自动开启 [LocalInCard] 防止内部 `ListRow / SwitchRow` 二次套壳；为 false 时直接平铺用于表单编辑抽屉。
+ * 底部弹层外壳（规范 v2.1.1）：
+ * - 最高限高 86% 屏高，顶部永不顶撞状态栏，始终完整展示 28dp G² 连续曲率圆角与顶部暗色遮罩；
+ * - 标题区、内容区与底部固定操作栏严格对齐同一条 16dp (`PageGutter`) 左右纵轴；
+ * - 内置右上角 36dp 圆形关闭键（[showClose]）、滚动淡出顶部分割线、`imePadding()` 键盘避让及可选固定 [footer]；
+ * - [cardWrap] 为 true 时用单层 G² 白卡包住列表并开启 [LocalInCard] 防止内部行二次套壳；为 false 时直接平铺用于表单/复合抽屉。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
@@ -66,6 +72,9 @@ fun ClearSheet(
     val c = Clear.colors
     val s = Clear.shapes
     val haptics = Clear.haptics
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).coerceAtLeast(360f).dp
+    val scrollState = rememberScrollState()
+    val scrolled by remember(scrollState) { derivedStateOf { scrollState.value > 4 } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -85,18 +94,20 @@ fun ClearSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
                 .imePadding()
                 .navigationBarsPadding(),
         ) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = PageGutter, end = if (showClose) 12.dp else PageGutter, top = 4.dp, bottom = 12.dp),
+                    .padding(horizontal = PageGutter)
+                    .padding(top = 4.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = Clear.type.section, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, style = Clear.type.section, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (!subtitle.isNullOrBlank()) {
                         Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -107,7 +118,7 @@ fun ClearSheet(
                 if (showClose) {
                     Box(
                         Modifier
-                            .size(32.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(c.muted)
                             .clickable(role = Role.Button, onClickLabel = "关闭") {
@@ -120,13 +131,16 @@ fun ClearSheet(
                     }
                 }
             }
+            if (scrolled) {
+                HorizontalDivider(thickness = 0.5.dp, color = c.line)
+            }
             Column(
                 Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (cardWrap) 12.dp else PageGutter)
-                    .padding(bottom = if (footer != null) 14.dp else 16.dp),
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = PageGutter)
+                    .padding(top = if (scrolled) 8.dp else 2.dp, bottom = if (footer != null) 14.dp else 18.dp),
             ) {
                 if (cardWrap) {
                     Column(
@@ -376,35 +390,47 @@ fun ClearConfirmSheet(
     }
 }
 
-/** 弹层里的一行：单选是圆点，多选是方框；一行 48 点高。 */
+/** 弹层里的一行：单选是圆点，多选是方框；一行至少 52 点高，可选底部分割线（[divider]）。 */
 @Composable
-fun SheetOption(label: String, selected: Boolean, multi: Boolean, detail: String? = null, onClick: () -> Unit) {
+fun SheetOption(
+    label: String,
+    selected: Boolean,
+    multi: Boolean,
+    detail: String? = null,
+    divider: Boolean = false,
+    onClick: () -> Unit,
+) {
     val c = Clear.colors
     val haptics = Clear.haptics
-    Row(
-        Modifier.fillMaxWidth().clickable(role = if (multi) Role.Checkbox else Role.RadioButton, onClick = {
-            haptics.perform(if (multi) (if (!selected) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF) else ClearHaptic.TICK)
-            onClick()
-        })
-            .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)
-            .semantics { stateDescription = if (selected) "已选" else "未选" },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = Clear.type.body, color = c.text, fontWeight = if (selected) FontWeight.Medium else null)
-            detail?.let { Text(it, style = Clear.type.caption, color = c.textSecondary) }
-        }
-        Spacer(Modifier.width(12.dp))
-        val shape = if (multi) Clear.shapes.rounded(5.dp) else CircleShape
-        Box(
-            Modifier.size(20.dp).clip(shape).background(if (selected) c.accent else c.surface)
-                .border(2.dp, if (selected) c.accent else c.outline, shape),
-            contentAlignment = Alignment.Center,
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = if (multi) Role.Checkbox else Role.RadioButton, onClick = {
+                haptics.perform(if (multi) (if (!selected) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF) else ClearHaptic.TICK)
+                onClick()
+            })
+                .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp)
+                .semantics { stateDescription = if (selected) "已选" else "未选" },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selected) {
-                if (multi) Icon(ClearIcons.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(14.dp))
-                else Box(Modifier.size(8.dp).clip(CircleShape).background(c.onAccent))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = Clear.type.body, color = c.text, fontWeight = if (selected) FontWeight.Medium else null)
+                detail?.let { Text(it, style = Clear.type.caption, color = c.textSecondary) }
             }
+            Spacer(Modifier.width(12.dp))
+            val shape = if (multi) Clear.shapes.rounded(5.dp) else CircleShape
+            Box(
+                Modifier.size(20.dp).clip(shape).background(if (selected) c.accent else c.surface)
+                    .border(2.dp, if (selected) c.accent else c.outline, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    if (multi) Icon(ClearIcons.Check, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(14.dp))
+                    else Box(Modifier.size(8.dp).clip(CircleShape).background(c.onAccent))
+                }
+            }
+        }
+        if (divider) {
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = c.line)
         }
     }
 }

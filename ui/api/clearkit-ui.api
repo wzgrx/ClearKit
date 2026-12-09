@@ -68,7 +68,7 @@ io.github.wzgrx.clearkit.ui.components :: fun QuickGrid(entries: List<QuickEntry
 io.github.wzgrx.clearkit.ui.components :: fun SearchBar(hint: String, onClick: () -> Unit)
 io.github.wzgrx.clearkit.ui.components :: fun SectionLabel(text: String, action: String? = null, onAction: (() -> Unit)? = null, always: Boolean = false)
 io.github.wzgrx.clearkit.ui.components :: fun Segmented(items: List<String>, selected: Int, modifier: Modifier = Modifier, height: Dp = 32.dp, onSelect: (Int) -> Unit)
-io.github.wzgrx.clearkit.ui.components :: fun SheetOption(label: String, selected: Boolean, multi: Boolean, detail: String? = null, onClick: () -> Unit)
+io.github.wzgrx.clearkit.ui.components :: fun SheetOption( label: String, selected: Boolean, multi: Boolean, detail: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun SkeletonRow(divider: Boolean = true, showLeading: Boolean = true)
 io.github.wzgrx.clearkit.ui.components :: fun SliderRow( title: String, value: Float, onValueChange: (Float) -> Unit, summary: String? = null,
 io.github.wzgrx.clearkit.ui.components :: fun SplitButton( text: String, onPrimaryClick: () -> Unit, menuItems: List<SplitMenuAction>, modifier: Modifier = Modifier,

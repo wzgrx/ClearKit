@@ -462,8 +462,9 @@ private fun ComponentsCatalogTab() {
     }
     if (showSheet) {
         ClearSheet(title = "选择刷新策略", subtitle = "ClearSheet 统一 28dp 连续圆角", onDismiss = { showSheet = false }) {
-            listOf("仅 Wi-Fi 自动更新", "移动网络与 Wi-Fi", "手动检查").forEachIndexed { idx, label ->
-                SheetOption(label = label, selected = sheetPick == idx, multi = false) {
+            val opts = listOf("仅 Wi-Fi 自动更新", "移动网络与 Wi-Fi", "手动检查")
+            opts.forEachIndexed { idx, label ->
+                SheetOption(label = label, selected = sheetPick == idx, multi = false, divider = idx < opts.lastIndex) {
                     sheetPick = idx
                     showSheet = false
                 }
