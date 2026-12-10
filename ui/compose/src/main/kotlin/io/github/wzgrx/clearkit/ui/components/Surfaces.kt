@@ -51,8 +51,11 @@ import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
+import io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens
+import io.github.wzgrx.clearkit.ui.theme.ClearShapes
 import io.github.wzgrx.clearkit.ui.theme.DividerThickness
 import io.github.wzgrx.clearkit.ui.theme.Space
+import com.kyant.shapes.RoundedRectangularShape
 
 /**
  * 全库统一 0.5dp 细分割线（规范 v2.2.0）：支持自定义左右缩进，消除 `0.5dp / 0.6dp / 1dp` 混用。
@@ -400,10 +403,24 @@ fun ClearCompactField(
     }
 }
 
+/** [LazyCardRow] 形状、底距与外分割线解析结果（纯函数，便于 JVM 单测核验首/中/尾/单行契约）。 */
+internal data class LazyCardRowSpec(val shape: RoundedRectangularShape, val bottomSpacing: Dp, val drawOuterDivider: Boolean)
+
+internal fun resolveLazyCardRowSpec(
+    isFirst: Boolean,
+    isLast: Boolean,
+    divider: Boolean,
+    shapes: ClearShapeTokens = ClearShapes,
+): LazyCardRowSpec = LazyCardRowSpec(
+    shape = shapes.cardSegment(top = isFirst, bottom = isLast),
+    bottomSpacing = if (isLast) Space.card else 0.dp,
+    drawOuterDivider = divider && !isLast,
+)
+
 /**
  * 供 `LazyColumn` 使用的零 `CardFlow` 副作用虚拟化单行卡段（规范 v2.2.0）：
  * - 首行上圆角、末行下圆角 + 卡片间距、中间行直角无缝衔接，浅色模式无双线接缝；
- * - 自动提供 `LocalInCard = true` 与 `LocalHorizontalGutter = 0.dp`，统一取代业务侧 `DsVirtualizedCardRow`。
+ * - 自动提供 `LocalInCard = true` 与 `LocalHorizontalGutter = 0.dp`，内部可直接包裹 `SwitchRow`/`NavRow`/`ListRow`（传入 `divider = false` 防双分割线）。
  */
 @Composable
 fun LazyCardRow(
@@ -416,20 +433,20 @@ fun LazyCardRow(
 ) {
     val c = Clear.colors
     val gutter = LocalHorizontalGutter.current
-    val shape = Clear.shapes.cardSegment(top = isFirst, bottom = isLast)
+    val spec = resolveLazyCardRowSpec(isFirst = isFirst, isLast = isLast, divider = divider, shapes = Clear.shapes)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = gutter)
-            .padding(bottom = if (isLast) Space.card else 0.dp)
-            .clip(shape)
+            .padding(bottom = spec.bottomSpacing)
+            .clip(spec.shape)
             .background(c.surface)
-            .lightCardHairline(shape, c.line, c.isDark, top = isFirst, bottom = isLast),
+            .lightCardHairline(spec.shape, c.line, c.isDark, top = isFirst, bottom = isLast),
     ) {
         CompositionLocalProvider(LocalInCard provides true, LocalHorizontalGutter provides 0.dp) {
             content()
         }
-        if (divider && !isLast) {
+        if (spec.drawOuterDivider) {
             ClearDivider(startIndent = dividerStartIndent)
         }
     }

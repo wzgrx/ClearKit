@@ -24,7 +24,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -32,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
@@ -51,39 +52,49 @@ import io.github.wzgrx.clearkit.ui.theme.Space
 /**
  * 卡片的拼接状态：页面里一串行（开关行、导航行……）按出现顺序拼成一张卡片。
  * 分组标题打开一张卡片，`divider = false` 的行把它收口；独立的块（提示条、摘要卡）出现前先收口。
- * v2.2.0 通过结构版本号 [structureVersion] 感知动态条件显隐与 `divider` 变更，彻底消除首行圆角永久冻结与部分重组误判。
+ * v2.2.0 通过结构版本号 [structureVersion] 感知动态条件显隐与 `divider` 变更；
+ * v2.2.1 新增 [initialOpen] 并在首个 pass 开始前同步尊重外部写入的 [open]，兼容历史虚拟化行流写法。
  */
-class CardFlow {
-    var open: Boolean = false
+class CardFlow(private var initialOpen: Boolean = false) {
+    private var openField: Boolean = initialOpen
+
+    var open: Boolean
+        get() = openField
+        set(value) {
+            openField = value
+            if (passVersion == -1) {
+                initialOpen = value
+            }
+        }
 
     internal var structureVersion by mutableIntStateOf(0)
         private set
 
     private var passVersion = -1
-    private var passOpen = false
+    private var passOpen = initialOpen
     private var passSealed = false
 
     internal fun nextTop(divider: Boolean, version: Int): Boolean {
         if (passVersion != version) {
             passVersion = version
-            passOpen = false
+            passOpen = initialOpen
             passSealed = false
         }
         val top = !passOpen
         passOpen = divider
-        open = divider
+        openField = divider
         return top
     }
 
     internal fun closePass(version: Int): Boolean {
         if (passVersion != version) {
             passVersion = version
-            passOpen = false
+            passOpen = initialOpen
             passSealed = false
         }
         val wasOpen = passOpen
         passOpen = false
-        open = false
+        openField = false
         return wasOpen
     }
 
@@ -95,10 +106,44 @@ class CardFlow {
 
     internal fun invalidateStructure() {
         passVersion = -1
-        passOpen = false
+        passOpen = initialOpen
         passSealed = false
-        open = false
+        openField = initialOpen
         structureVersion++
+    }
+
+    internal fun invalidateStructureIfAt(version: Int) {
+        if (structureVersion == version) {
+            invalidateStructure()
+        }
+    }
+}
+
+/** 卡片行在 [LocalInCard] 容器内的短路策略（纯函数，便于 JVM 单测验证零副作用与单分割线契约）。 */
+internal data class CardRowPlan(val bypassCardFlow: Boolean, val drawInnerDivider: Boolean)
+
+internal fun resolveCardRowPlan(inCard: Boolean, divider: Boolean): CardRowPlan =
+    CardRowPlan(bypassCardFlow = inCard, drawInnerDivider = divider)
+
+/** 单行在 [CardFlow] 中的副作用状态机：保证动态入流仅触发单次结构失效，绝不陷入无限重组循环。 */
+internal class CardFlowRowState(
+    initialDivider: Boolean,
+    enteredAfterSeal: Boolean,
+) {
+    var needsRevalidate: Boolean = enteredAfterSeal
+        private set
+    var lastDivider: Boolean = initialDivider
+        private set
+
+    fun commitSideEffect(flow: CardFlow, version: Int, divider: Boolean): Boolean {
+        if (needsRevalidate || lastDivider != divider) {
+            needsRevalidate = false
+            lastDivider = divider
+            flow.invalidateStructureIfAt(version)
+            return true
+        }
+        flow.markPassSealed(version)
+        return false
     }
 }
 
@@ -120,7 +165,7 @@ val LocalHorizontalGutter = compositionLocalOf { PageGutter }
  */
 val LocalHideSectionLabels = staticCompositionLocalOf { false }
 
-/** 浅色模式下为卡片/分节段提供 0.5dp G² 轻描边，增强暖纸浅底上的白卡边界层次；相邻拼接边自动裁掉不叠双线。 */
+/** 浅色模式下为卡片/分节段提供 0.5dp G² 轻描边，增强暖纸浅底上的白卡边界层次；相邻拼接边无缝衔接且不叠双线。 */
 internal fun Modifier.lightCardHairline(
     shape: Shape,
     lineColor: Color,
@@ -133,11 +178,23 @@ internal fun Modifier.lightCardHairline(
     return this.drawWithContent {
         drawContent()
         val strokePx = DividerThickness.toPx()
-        val insetTop = if (top) 0f else strokePx * 2f
-        val insetBottom = if (bottom) size.height else (size.height - strokePx * 2f).coerceAtLeast(insetTop)
+        val insetTop = if (top) 0f else strokePx
+        val insetBottom = if (bottom) size.height else (size.height - strokePx).coerceAtLeast(insetTop)
         clipRect(left = 0f, top = insetTop, right = size.width, bottom = insetBottom) {
             val outline = shape.createOutline(size, layoutDirection, this)
             drawOutline(outline, color = lineColor, style = Stroke(width = strokePx * 2f))
+        }
+        // 补齐拼接边左右外框 0.5dp 竖向端点，消除行缝左右侧边微断口且绝不绘制横向接缝双线
+        if (!top && size.width >= strokePx * 2f) {
+            val capH = strokePx.coerceAtMost(size.height)
+            drawRect(color = lineColor, topLeft = Offset.Zero, size = Size(strokePx, capH))
+            drawRect(color = lineColor, topLeft = Offset(size.width - strokePx, 0f), size = Size(strokePx, capH))
+        }
+        if (!bottom && size.width >= strokePx * 2f) {
+            val capH = strokePx.coerceAtMost(size.height)
+            val y = (size.height - capH).coerceAtLeast(0f)
+            drawRect(color = lineColor, topLeft = Offset(0f, y), size = Size(strokePx, capH))
+            drawRect(color = lineColor, topLeft = Offset(size.width - strokePx, y), size = Size(strokePx, capH))
         }
     }
 }
@@ -170,18 +227,20 @@ fun CardSegment(top: Boolean, bottom: Boolean, content: @Composable ColumnScope.
 /** 一行放进当前卡片：自动判断首行（上圆角），[divider] 为 false 时收口（下圆角）。 */
 @Composable
 fun CardRow(divider: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val plan = resolveCardRowPlan(inCard = LocalInCard.current, divider = divider)
+    if (plan.bypassCardFlow) {
+        Column(Modifier.fillMaxWidth()) {
+            content()
+            if (plan.drawInnerDivider) ClearDivider()
+        }
+        return
+    }
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
-    val enteredAfterSeal = remember(flow) { flow.isPassSealed(rev) }
+    val rowState = remember(flow) { CardFlowRowState(initialDivider = divider, enteredAfterSeal = flow.isPassSealed(rev)) }
     val top = remember(flow, rev) { flow.nextTop(divider, rev) }
-    var lastDivider by remember(flow) { mutableStateOf(divider) }
     SideEffect {
-        if (enteredAfterSeal || lastDivider != divider) {
-            lastDivider = divider
-            flow.invalidateStructure()
-        } else {
-            flow.markPassSealed(rev)
-        }
+        rowState.commitSideEffect(flow, rev, divider)
     }
     DisposableEffect(flow) {
         onDispose { flow.invalidateStructure() }
@@ -195,6 +254,7 @@ fun CardRow(divider: Boolean, content: @Composable ColumnScope.() -> Unit) {
 /** 收口：前面还开着的卡片补一个下圆角的尾巴。独立的块出现前调用。 */
 @Composable
 fun CloseCard() {
+    if (LocalInCard.current) return
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
     val wasOpen = remember(flow, rev) { flow.closePass(rev) }
@@ -205,18 +265,16 @@ fun CloseCard() {
 /** 把自定义内容放进当前卡片（不画分隔线），比如卡片里的说明、chips、进度条。 */
 @Composable
 fun InCard(last: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    if (LocalInCard.current) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = CardPadding, vertical = 10.dp), content = content)
+        return
+    }
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
-    val enteredAfterSeal = remember(flow) { flow.isPassSealed(rev) }
+    val rowState = remember(flow) { CardFlowRowState(initialDivider = !last, enteredAfterSeal = flow.isPassSealed(rev)) }
     val top = remember(flow, rev) { flow.nextTop(!last, rev) }
-    var lastState by remember(flow) { mutableStateOf(last) }
     SideEffect {
-        if (enteredAfterSeal || lastState != last) {
-            lastState = last
-            flow.invalidateStructure()
-        } else {
-            flow.markPassSealed(rev)
-        }
+        rowState.commitSideEffect(flow, rev, !last)
     }
     DisposableEffect(flow) {
         onDispose { flow.invalidateStructure() }

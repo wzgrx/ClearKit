@@ -7,13 +7,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import com.kyant.shapes.RoundedCornerStyle
 import io.github.wzgrx.clearkit.ui.components.CardFlow
+import io.github.wzgrx.clearkit.ui.components.CardFlowRowState
 import io.github.wzgrx.clearkit.ui.components.ClearToastState
 import io.github.wzgrx.clearkit.ui.components.MetricSegment
 import io.github.wzgrx.clearkit.ui.components.SliderDragTracker
 import io.github.wzgrx.clearkit.ui.components.Tone
 import io.github.wzgrx.clearkit.ui.components.normalizeMetricWeights
+import io.github.wzgrx.clearkit.ui.components.resolveCardRowPlan
+import io.github.wzgrx.clearkit.ui.components.resolveLazyCardRowSpec
 import io.github.wzgrx.clearkit.ui.components.shouldStackValue
 import io.github.wzgrx.clearkit.ui.components.sliderFractionForPosition
 import io.github.wzgrx.clearkit.ui.components.snapSliderValue
@@ -30,6 +34,7 @@ import io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget
 import io.github.wzgrx.clearkit.ui.shell.clearWindowSizeClass
 import io.github.wzgrx.clearkit.ui.theme.ClearAccent
 import io.github.wzgrx.clearkit.ui.theme.ClearShapes
+import io.github.wzgrx.clearkit.ui.theme.Space
 import io.github.wzgrx.clearkit.ui.theme.bestOnColor
 import io.github.wzgrx.clearkit.ui.theme.clearColors
 import io.github.wzgrx.clearkit.ui.theme.contrastRatio
@@ -424,6 +429,119 @@ class ClearKitComposeTest {
         val rev1 = flow.structureVersion
         assertTrue(rev1 > rev0)
         assertTrue(flow.nextTop(divider = false, version = rev1))
+    }
+
+    @Test
+    fun cardFlowRespectsInitialOpenConstructorAndLegacyOpenAssignment() {
+        // 1. 构造参数 CardFlow(initialOpen = true)：非首行首帧即应返回 top = false
+        val constructedOpen = CardFlow(initialOpen = true)
+        val r0 = constructedOpen.structureVersion
+        assertFalse("CardFlow(initialOpen=true) 首行不得强刷 top=true", constructedOpen.nextTop(divider = true, version = r0))
+        constructedOpen.invalidateStructure()
+        val r1 = constructedOpen.structureVersion
+        assertFalse("结构失效后仍应保留 initialOpen=true 起点", constructedOpen.nextTop(divider = false, version = r1))
+
+        // 2. 兼容历史写法 CardFlow().apply { open = true }
+        val legacyOpen = CardFlow().apply { open = true }
+        val lr0 = legacyOpen.structureVersion
+        assertFalse("CardFlow().apply { open = true } 首 pass 必须返回 top=false", legacyOpen.nextTop(divider = true, version = lr0))
+        legacyOpen.invalidateStructure()
+        val lr1 = legacyOpen.structureVersion
+        assertFalse("历史 open=true 写法失效后仍应保持 top=false", legacyOpen.nextTop(divider = false, version = lr1))
+
+        // 3. 默认 CardFlow() 正常流转不受影响
+        val normal = CardFlow()
+        val nr0 = normal.structureVersion
+        assertTrue(normal.nextTop(divider = true, version = nr0))
+        assertFalse(normal.nextTop(divider = false, version = nr0))
+    }
+
+    @Test
+    fun inCardShortCircuitBypassesCardFlowAndPreservesSingleDividerContract() {
+        val untouchedFlow = CardFlow()
+        val revBefore = untouchedFlow.structureVersion
+
+        // LocalInCard = true（如 LazyCardRow / Card / ClearSheet）时短路，保留内部分割线且零 CardFlow 污染
+        val middlePlan = resolveCardRowPlan(inCard = true, divider = true)
+        assertTrue(middlePlan.bypassCardFlow)
+        assertTrue(middlePlan.drawInnerDivider)
+
+        val lastPlan = resolveCardRowPlan(inCard = true, divider = false)
+        assertTrue(lastPlan.bypassCardFlow)
+        assertFalse(lastPlan.drawInnerDivider)
+
+        // 与 LazyCardRow(divider = false) 组合时：外层 0 分割线，内层仅在非末行画 1 条分割线 -> 零双线、零漏线
+        val outerMiddle = resolveLazyCardRowSpec(isFirst = false, isLast = false, divider = false)
+        assertFalse(outerMiddle.drawOuterDivider)
+        assertTrue(middlePlan.drawInnerDivider)
+
+        val outerLast = resolveLazyCardRowSpec(isFirst = false, isLast = true, divider = false)
+        assertFalse(outerLast.drawOuterDivider)
+        assertFalse(lastPlan.drawInnerDivider)
+
+        assertEquals("LocalInCard 短路绝不触碰 CardFlow", revBefore, untouchedFlow.structureVersion)
+        assertFalse(untouchedFlow.open)
+    }
+
+    @Test
+    fun dynamicRowInsertionAfterSealInvalidatesOnceWithoutRecompositionLoop() {
+        val flow = CardFlow()
+        val rev0 = flow.structureVersion
+        assertTrue(flow.nextTop(divider = false, version = rev0))
+        val existingRow = CardFlowRowState(initialDivider = false, enteredAfterSeal = false)
+        assertFalse(existingRow.commitSideEffect(flow, rev0, divider = false))
+        assertTrue("首帧完成后 pass 应已封口", flow.isPassSealed(rev0))
+
+        // 模拟折叠组展开：3 行动态进入已封口的 CardFlow（处于 rev0）
+        val inserted1 = CardFlowRowState(initialDivider = true, enteredAfterSeal = flow.isPassSealed(rev0))
+        val inserted2 = CardFlowRowState(initialDivider = true, enteredAfterSeal = flow.isPassSealed(rev0))
+        val inserted3 = CardFlowRowState(initialDivider = false, enteredAfterSeal = flow.isPassSealed(rev0))
+        assertTrue(inserted1.needsRevalidate)
+        assertTrue(inserted2.needsRevalidate)
+        assertTrue(inserted3.needsRevalidate)
+
+        // 首轮 SideEffect：3 行均清零 needsRevalidate，且版本号合并仅递增 1 次（0 -> 1）
+        assertTrue(inserted1.commitSideEffect(flow, rev0, divider = true))
+        assertTrue(inserted2.commitSideEffect(flow, rev0, divider = true))
+        assertTrue(inserted3.commitSideEffect(flow, rev0, divider = false))
+        val rev1 = flow.structureVersion
+        assertEquals("同帧动态展开应仅触发单次结构版本递增", rev0 + 1, rev1)
+        assertFalse(inserted1.needsRevalidate)
+        assertFalse(inserted2.needsRevalidate)
+        assertFalse(inserted3.needsRevalidate)
+
+        // 次轮重组（rev1）：重算首/中/尾圆角并封口，绝不再触发失效（彻底根治 120fps 无限重组）
+        assertTrue(flow.nextTop(divider = true, version = rev1))
+        assertFalse(flow.nextTop(divider = true, version = rev1))
+        assertFalse(flow.nextTop(divider = false, version = rev1))
+        assertFalse(inserted1.commitSideEffect(flow, rev1, divider = true))
+        assertFalse(inserted2.commitSideEffect(flow, rev1, divider = true))
+        assertFalse(inserted3.commitSideEffect(flow, rev1, divider = false))
+        assertEquals("次轮重组后版本号必须完全稳定", rev1, flow.structureVersion)
+        assertTrue(flow.isPassSealed(rev1))
+    }
+
+    @Test
+    fun lazyCardRowSpecResolvesAllFourSegmentShapesAndSpacing() {
+        val single = resolveLazyCardRowSpec(isFirst = true, isLast = true, divider = true)
+        assertEquals(ClearShapes.card, single.shape)
+        assertEquals(Space.card, single.bottomSpacing)
+        assertFalse("单行末项绝不画外分割线", single.drawOuterDivider)
+
+        val first = resolveLazyCardRowSpec(isFirst = true, isLast = false, divider = true)
+        assertEquals(ClearShapes.segmentTop, first.shape)
+        assertEquals(0.dp, first.bottomSpacing)
+        assertTrue(first.drawOuterDivider)
+
+        val middle = resolveLazyCardRowSpec(isFirst = false, isLast = false, divider = true)
+        assertEquals(ClearShapes.segmentMiddle, middle.shape)
+        assertEquals(0.dp, middle.bottomSpacing)
+        assertTrue(middle.drawOuterDivider)
+
+        val last = resolveLazyCardRowSpec(isFirst = false, isLast = true, divider = true)
+        assertEquals(ClearShapes.segmentBottom, last.shape)
+        assertEquals(Space.card, last.bottomSpacing)
+        assertFalse("末项绝不画外分割线", last.drawOuterDivider)
     }
 
     @Test

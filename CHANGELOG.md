@@ -1,5 +1,14 @@
 # 更新日志
 
+## 2.2.1（2026-12-10）
+
+### 共用 Compose 库（`:clearkit-ui`）
+- **修复 `CardFlow` 与分组卡片圆角及重组缺陷**：
+  - `CardFlow` 新增 `initialOpen: Boolean = false` 构造参数，并在首个布局 pass 开始前同步尊重外部写入的 `open`，彻底修复 v2.2.0 `nextTop()` 强制重置 `passOpen = false` 导致虚拟化设置列表非末行全部呈现「上圆下直」的问题；
+  - `CardRow`、`InCard` 与 `CloseCard` 在 `LocalInCard.current == true`（`LazyCardRow` / `Card` / `ClearSheet` 内）立即提前短路，零 `LocalCardFlow` 污染、零额外 `SideEffect`/`DisposableEffect`，并精准保留单条行间分割线；
+  - `CardRow` / `InCard` 引入一次性 `CardFlowRowState` 状态机替代永不清零的 `val enteredAfterSeal`，彻底根治折叠分组动态展开后的 120fps 无限重组循环；
+  - 优化 `Modifier.lightCardHairline` 拼接边裁切并补齐左右外框 0.5dp 竖向端点，消除浅色模式行间左右边框微小断口；`ClearKitComposeTest` 增补 4 项回归单测。
+
 ## 2.2.0（2026-12-09）
 
 ### 共用 Compose 库（`:clearkit-ui`）
