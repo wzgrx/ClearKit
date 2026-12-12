@@ -1,5 +1,7 @@
 package io.github.wzgrx.clearkit.ui.components
 
+import android.os.Build
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,7 +39,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,11 +72,17 @@ data class ClearToastItem(
  * - 最多排队展示，支持单条替换、撤销动作或按文案精准撤回。
  */
 @Stable
-class ClearToastState {
+class ClearToastState(
+    private val maxQueueSize: Int = 8,
+) {
     private var nextId = 1L
     private val queue = ArrayDeque<ClearToastItem>()
 
     var current by mutableStateOf<ClearToastItem?>(null)
+        private set
+
+    /** 去重命中当前提示时自增，驱动 [ClearToastHost] 真正刷新倒计时。 */
+    var refreshNonce by mutableIntStateOf(0)
         private set
 
     val pendingCount: Int get() = queue.size
@@ -82,8 +96,15 @@ class ClearToastState {
         replaceCurrent: Boolean = false,
         onAction: (() -> Unit)? = null,
     ): Long {
+        val safeDuration = durationMs.coerceAtLeast(800L)
         val active = current
         if (!replaceCurrent && active != null && active.message == message && active.detail == detail && active.actionLabel == actionLabel) {
+            current = active.copy(
+                tone = tone,
+                durationMs = safeDuration,
+                onAction = onAction ?: active.onAction,
+            )
+            refreshNonce++
             return active.id
         }
         val item = ClearToastItem(
@@ -92,13 +113,18 @@ class ClearToastState {
             detail = detail,
             tone = tone,
             actionLabel = actionLabel,
-            durationMs = durationMs.coerceAtLeast(800L),
+            durationMs = safeDuration,
             onAction = onAction,
         )
         if (replaceCurrent || active == null) {
             current = item
+            refreshNonce++
         } else {
             if (queue.lastOrNull()?.let { it.message == message && it.detail == detail } != true) {
+                val cap = maxQueueSize.coerceAtLeast(1)
+                while (queue.size >= cap) {
+                    queue.removeFirst()
+                }
                 queue.addLast(item)
             }
         }
@@ -142,12 +168,21 @@ fun ClearToastHost(
     bottomPadding: Dp = 16.dp,
 ) {
     val item = state.current
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 36.dp.toPx() }
     var holding by remember(item?.id) { mutableStateOf(false) }
+    var dragOffsetY by remember(item?.id) { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(item?.id, holding) {
+    LaunchedEffect(item?.id, state.refreshNonce, holding) {
         val current = item ?: return@LaunchedEffect
         if (holding) return@LaunchedEffect
-        delay(current.durationMs)
+        val timeoutMs = resolveToastTimeoutMs(
+            requestedMs = current.durationMs,
+            hasAction = current.actionLabel != null,
+            accessibilityRecommendedMs = recommendedToastTimeoutMs(context, current.durationMs, current.actionLabel != null),
+        )
+        delay(timeoutMs)
         state.dismiss(current.id)
     }
 
@@ -175,19 +210,62 @@ fun ClearToastHost(
                         toast.onAction?.invoke()
                         state.dismiss(toast.id)
                     },
-                    modifier = Modifier.pointerInput(toast.id) {
-                        detectTapGestures(
-                            onPress = {
-                                holding = true
-                                tryAwaitRelease()
-                                holding = false
-                            },
-                        )
-                    },
+                    modifier = Modifier
+                        .graphicsLayer {
+                            translationY = dragOffsetY
+                            alpha = (1f - (dragOffsetY / (dismissThresholdPx * 2.4f)).coerceIn(0f, 0.7f))
+                        }
+                        .pointerInput(toast.id) {
+                            detectTapGestures(
+                                onPress = {
+                                    holding = true
+                                    tryAwaitRelease()
+                                    holding = false
+                                },
+                            )
+                        }
+                        .pointerInput(toast.id) {
+                            detectVerticalDragGestures(
+                                onDragStart = { holding = true },
+                                onDragCancel = {
+                                    dragOffsetY = 0f
+                                    holding = false
+                                },
+                                onDragEnd = {
+                                    if (dragOffsetY >= dismissThresholdPx) {
+                                        dragOffsetY = 0f
+                                        holding = false
+                                        state.dismiss(toast.id)
+                                    } else {
+                                        dragOffsetY = 0f
+                                        holding = false
+                                    }
+                                },
+                            ) { _, dragAmount ->
+                                dragOffsetY = (dragOffsetY + dragAmount).coerceAtLeast(0f)
+                            }
+                        },
                 )
             }
         }
     }
+}
+
+internal fun resolveToastTimeoutMs(
+    requestedMs: Long,
+    hasAction: Boolean,
+    accessibilityRecommendedMs: Long? = null,
+): Long {
+    val floor = if (hasAction) 4000L else 800L
+    val base = maxOf(requestedMs, floor)
+    return if (accessibilityRecommendedMs != null) maxOf(base, accessibilityRecommendedMs) else base
+}
+
+private fun recommendedToastTimeoutMs(context: android.content.Context, durationMs: Long, hasAction: Boolean): Long? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+    val am = context.getSystemService(AccessibilityManager::class.java) ?: return null
+    val flags = AccessibilityManager.FLAG_CONTENT_TEXT or (if (hasAction) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0)
+    return am.getRecommendedTimeoutMillis(durationMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), flags).toLong()
 }
 
 /** 独立可复用的浮动提示 / 撤销胶囊条。 */

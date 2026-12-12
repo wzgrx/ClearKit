@@ -13,16 +13,27 @@ import io.github.wzgrx.clearkit.ui.components.CardFlow
 import io.github.wzgrx.clearkit.ui.components.CardFlowRowState
 import io.github.wzgrx.clearkit.ui.components.ClearToastState
 import io.github.wzgrx.clearkit.ui.components.MetricSegment
+import io.github.wzgrx.clearkit.ui.components.PickerOption
+import io.github.wzgrx.clearkit.ui.components.SeverityLevel
 import io.github.wzgrx.clearkit.ui.components.SliderDragTracker
 import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.components.extractStackHeadline
+import io.github.wzgrx.clearkit.ui.components.filterPickerOptions
+import io.github.wzgrx.clearkit.ui.components.formatCodeLines
 import io.github.wzgrx.clearkit.ui.components.normalizeMetricWeights
 import io.github.wzgrx.clearkit.ui.components.resolveCardRowPlan
+import io.github.wzgrx.clearkit.ui.components.resolveChipGroupSlice
+import io.github.wzgrx.clearkit.ui.components.resolveClearCardGroupDividers
 import io.github.wzgrx.clearkit.ui.components.resolveLazyCardRowSpec
+import io.github.wzgrx.clearkit.ui.components.resolveSeverityColors
+import io.github.wzgrx.clearkit.ui.components.resolveToastTimeoutMs
 import io.github.wzgrx.clearkit.ui.components.shouldStackValue
 import io.github.wzgrx.clearkit.ui.components.sliderFractionForPosition
+import io.github.wzgrx.clearkit.ui.components.sliderStepDelta
 import io.github.wzgrx.clearkit.ui.components.snapSliderValue
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
+import io.github.wzgrx.clearkit.ui.motion.ClearMotion
 import io.github.wzgrx.clearkit.ui.motion.Rubber
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscroll
 import io.github.wzgrx.clearkit.ui.motion.resolveHapticConstant
@@ -33,12 +44,18 @@ import io.github.wzgrx.clearkit.ui.shell.PageMotion
 import io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget
 import io.github.wzgrx.clearkit.ui.shell.clearWindowSizeClass
 import io.github.wzgrx.clearkit.ui.theme.ClearAccent
+import io.github.wzgrx.clearkit.ui.theme.ClearColors
 import io.github.wzgrx.clearkit.ui.theme.ClearShapes
+import io.github.wzgrx.clearkit.ui.theme.ClearType
+import io.github.wzgrx.clearkit.ui.theme.Radius
 import io.github.wzgrx.clearkit.ui.theme.Space
 import io.github.wzgrx.clearkit.ui.theme.bestOnColor
 import io.github.wzgrx.clearkit.ui.theme.clearColors
 import io.github.wzgrx.clearkit.ui.theme.contrastRatio
 import io.github.wzgrx.clearkit.ui.theme.parseAccent
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import org.junit.Assert.assertSame
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -569,5 +586,132 @@ class ClearKitComposeTest {
             assertEquals(24f, icon.viewportWidth, 0.001f)
             assertEquals(24f, icon.viewportHeight, 0.001f)
         }
+    }
+
+    @Test
+    fun sliderStepDeltaHandlesUnitFloatRangesAndExplicitStepSize() {
+        // 回归测试：0f..1f 连续范围不得再被 coerceAtLeast(1f) 破坏成一步跳满
+        assertEquals(0.05f, sliderStepDelta(0f..1f, steps = 0), 0.0001f)
+        assertEquals(5f, sliderStepDelta(0f..100f, steps = 0), 0.0001f)
+        assertEquals(0.25f, sliderStepDelta(0f..1f, steps = 3), 0.0001f)
+        assertEquals(0.1f, sliderStepDelta(0f..1f, steps = 0, stepSize = 0.1f), 0.0001f)
+        assertEquals(0.3f, snapSliderValue(0.28f, 0f..1f, stepSize = 0.1f), 0.001f)
+        assertEquals(0.0f, sliderStepDelta(5f..5f, steps = 0), 0.0001f)
+    }
+
+    @Test
+    fun toastStateDeduplicationRefreshesNonceAndEnforcesQueueCap() {
+        val state = ClearToastState(maxQueueSize = 2)
+        val id1 = state.show("已保存", durationMs = 2000L)
+        val nonce1 = state.refreshNonce
+        val id1Again = state.show("已保存", durationMs = 4000L)
+        assertEquals("去重应返回原 id", id1, id1Again)
+        assertTrue("去重必须刷新 refreshNonce 以重启定时器", state.refreshNonce > nonce1)
+        assertEquals("去重应刷新持续时间", 4000L, state.current?.durationMs)
+
+        state.show("队列 1")
+        state.show("队列 2")
+        state.show("队列 3")
+        assertEquals("队列不得超过 maxQueueSize", 2, state.pendingCount)
+        state.dismiss(id1)
+        assertEquals("队列满时应淘汰最老待播项", "队列 2", state.current?.message)
+
+        assertEquals(4000L, resolveToastTimeoutMs(1500L, hasAction = true))
+        assertEquals(7000L, resolveToastTimeoutMs(2000L, hasAction = false, accessibilityRecommendedMs = 7000L))
+    }
+
+    @Test
+    fun clearColorsV23TokensFieldBorderDefaultAndHighContrastMeetWcagAa() {
+        for (dark in listOf(false, true)) {
+            val base = clearColors(ClearAccent.Teal, dark = dark)
+            val constructed = ClearColors(
+                accent = base.accent, onAccent = base.onAccent, accentSoft = base.accentSoft, accentInk = base.accentInk,
+                ground = base.ground, surface = base.surface, muted = base.muted,
+                text = base.text, textSecondary = base.textSecondary, textTertiary = base.textTertiary, textDisabled = base.textDisabled,
+                line = base.line, ok = base.ok, okSoft = base.okSoft, warn = base.warn, danger = base.danger,
+                seg = base.seg, segOn = base.segOn, outline = base.outline, switchOff = base.switchOff, chipBorder = base.chipBorder,
+                warnSoft = base.warnSoft, onWarnSoft = base.onWarnSoft, dangerSoft = base.dangerSoft, onDangerSoft = base.onDangerSoft,
+                hero = base.hero, onHero = base.onHero, onHeroSecondary = base.onHeroSecondary,
+                glass = base.glass, glassLine = base.glassLine, scrim = base.scrim, isDark = dark,
+            )
+            assertEquals("ClearColors 默认 fieldBorder 必须与 clearColors 一致", base.fieldBorder, constructed.fieldBorder)
+            assertEquals(base.onOk, constructed.onOk)
+            assertEquals(base.infoSoft, constructed.infoSoft)
+            assertEquals(base.onInfoSoft, constructed.onInfoSoft)
+            assertEquals(base.codeSurface, constructed.codeSurface)
+
+            for (hc in listOf(false, true)) {
+                val c = clearColors(ClearAccent.Teal, dark = dark, highContrast = hc)
+                assertTrue("onOk/ok >= 4.5", contrastRatio(c.onOk, c.ok) >= 4.5)
+                assertTrue("onInfoSoft/infoSoft >= 4.5", contrastRatio(c.onInfoSoft, c.infoSoft) >= 4.5)
+                assertTrue("codeText/codeSurface >= 7.0", contrastRatio(c.codeText, c.codeSurface) >= 7.0)
+                if (hc) {
+                    assertTrue("高对比正文 >= 10.0", contrastRatio(c.text, c.surface) >= 10.0)
+                    assertTrue("高对比 accentInk >= 7.0", contrastRatio(c.accentInk, c.surface) >= 7.0)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun clearTypeFloorMonospaceAndTabularNumbersAndShapeCacheHold() {
+        val t = ClearType()
+        val allStyles = listOf(
+            t.display, t.pageTitle, t.title, t.section, t.itemStrong,
+            t.item, t.body, t.label, t.caption, t.micro, t.mono, t.monoCaption,
+        )
+        allStyles.forEach { style ->
+            assertTrue("全库字阶不得低于 11sp，实得 ${style.fontSize}", style.fontSize >= 11.sp)
+        }
+        assertEquals("tnum", t.display.fontFeatureSettings)
+        assertEquals(FontFamily.Monospace, t.mono.fontFamily)
+        assertEquals(FontFamily.Monospace, t.monoCaption.fontFamily)
+
+        // ClearShapeTokens.rounded 常用半径应命中预分配单例，零分配
+        assertSame(ClearShapes.r4, ClearShapes.rounded(4.dp))
+        assertSame(ClearShapes.r6, ClearShapes.rounded(6.dp))
+        assertSame(ClearShapes.r10, ClearShapes.rounded(10.dp))
+        assertSame(ClearShapes.block, ClearShapes.rounded(Radius.block))
+        assertSame(ClearShapes.card, ClearShapes.rounded(Radius.card))
+        assertTrue(ClearMotion.HEADER > 0 && ClearMotion.SHIMMER > ClearMotion.PULSE)
+    }
+
+    @Test
+    fun clearCardGroupDividersNeverDrawTrailingLine() {
+        assertEquals(emptyList<Boolean>(), resolveClearCardGroupDividers(emptyList()))
+        assertEquals(listOf(false), resolveClearCardGroupDividers(listOf(true)))
+        assertEquals(listOf(true, true, false), resolveClearCardGroupDividers(listOf(true, true, true)))
+        assertEquals(listOf(false, true, false), resolveClearCardGroupDividers(listOf(false, true, true)))
+    }
+
+    @Test
+    fun diagnosticHelpersSeverityColorsPickerFilterAndChipSliceWorkCleanly() {
+        for (dark in listOf(false, true)) {
+            val c = clearColors(ClearAccent.Teal, dark = dark)
+            for (level in SeverityLevel.entries) {
+                for (solid in listOf(false, true)) {
+                    val (bg, fg) = resolveSeverityColors(level, c, solid)
+                    val ratio = contrastRatio(fg, bg)
+                    assertTrue("SeverityBadge($level, solid=$solid, dark=$dark) 对比度应 ≥ 4.5，实得 $ratio", ratio >= 4.5)
+                }
+            }
+        }
+        assertEquals(listOf("line1", "line2", "line3"), formatCodeLines("line1\r\nline2\rline3"))
+        assertEquals(emptyList<String>(), formatCodeLines(""))
+        assertEquals("IllegalStateException: boom", extractStackHeadline("\n  IllegalStateException: boom \n\tat Foo.bar"))
+
+        val options = listOf(
+            PickerOption("a", "Google Gemini", detail = "多模态", badge = "推荐", keywords = "ai"),
+            PickerOption("b", "本地模型", detail = "llama.cpp", keywords = "offline qwen"),
+        )
+        assertEquals(2, filterPickerOptions(options, "").size)
+        assertEquals(listOf(options[0]), filterPickerOptions(options, "GEMINI"))
+        assertEquals(listOf(options[1]), filterPickerOptions(options, "qwen"))
+        assertTrue(filterPickerOptions(options, "not-found").isEmpty())
+
+        assertEquals(5 to false, resolveChipGroupSlice(5, maxVisibleItems = null, expanded = false))
+        assertEquals(5 to false, resolveChipGroupSlice(5, maxVisibleItems = 5, expanded = false))
+        assertEquals(3 to true, resolveChipGroupSlice(6, maxVisibleItems = 3, expanded = false))
+        assertEquals(6 to true, resolveChipGroupSlice(6, maxVisibleItems = 3, expanded = true))
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -130,6 +131,7 @@ object PageMotion {
 }
 
 /** 记下一张卡片在屏幕上的位置（根布局坐标），点开时传给 [Navigator.open]：新页从这张卡片展开，返回时缩回来。 */
+@Stable
 class CardOrigin {
     var rect: Rect? = null
         internal set
@@ -390,6 +392,7 @@ private fun PageHost(
     val slide = remember(corner, slideDensity, slideShapes) {
         with(slideDensity) { slideShapes.rounded(corner.toDp()) }
     }
+    val cardExpandShape = remember { MutableRectShape() }
     Box(
         Modifier.fillMaxSize().layout { measurable, constraints ->
             // 保留组合和页面状态，完全离屏的深层页不参与新一轮屏幕测量。
@@ -421,7 +424,8 @@ private fun PageHost(
                                 // 缩放后的坐标里，裁成卡片高度到整屏高度之间的圆角矩形
                                 val clipH = lerp(o.height / s, h, q)
                                 val r = lerp(16f * density, corner, q) / s
-                                shape = RectShape(clipH, r)
+                                cardExpandShape.update(clipH, r)
+                                shape = cardExpandShape
                                 clip = true
                                 // 小的时候和卡片长得不一样（顶上是页头）：展开开头、缩回结尾那 1/4 跟着大小淡入淡出，融进卡片
                                 alpha = if (hidden) 0f else (q / 0.25f).coerceIn(0f, 1f)
@@ -461,8 +465,16 @@ private fun PageHost(
 
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
-/** 左上角起、宽度整页、高 [height] 的圆角矩形（缩放后的坐标）。 */
-private class RectShape(private val height: Float, private val radius: Float) : Shape {
+/** 可复用的卡片展开裁剪形状（避免 120Hz 转场每帧新建 Shape 对象）。 */
+private class MutableRectShape : Shape {
+    private var height: Float = 0f
+    private var radius: Float = 0f
+
+    fun update(height: Float, radius: Float) {
+        this.height = height
+        this.radius = radius
+    }
+
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(0f, 0f, size.width, height.coerceAtMost(size.height), CornerRadius(radius)))
 }

@@ -52,21 +52,41 @@ import io.github.wzgrx.clearkit.ui.theme.Clear
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 将任意连续值按范围与步数吸附到离散刻度（纯函数，可 JVM 单测）。 */
+/** 将任意连续值按范围与步数（或浮点步长 [stepSize]）吸附到离散刻度（纯函数，可 JVM 单测）。 */
 fun snapSliderValue(
     raw: Float,
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int = 0,
+    stepSize: Float? = null,
 ): Float {
     val start = valueRange.start
     val end = valueRange.endInclusive
     if (end <= start) return start
     val clamped = raw.coerceIn(start, end)
+    if (stepSize != null && stepSize.isFinite() && stepSize > 0f) {
+        val idx = ((clamped - start) / stepSize).roundToInt()
+        return (start + idx * stepSize).coerceIn(start, end)
+    }
     if (steps <= 0) return clamped
     val intervals = steps + 1
     val fraction = ((clamped - start) / (end - start)).coerceIn(0f, 1f)
     val snappedIdx = (fraction * intervals).roundToInt().coerceIn(0, intervals)
     return start + (end - start) * (snappedIdx.toFloat() / intervals)
+}
+
+/** 计算滑块 `−` / `+` 微调按钮的单步增量（纯函数，支持 `0f..1f` 等小于 1 的浮点范围，不再错误 `coerceAtLeast(1f)`）。 */
+fun sliderStepDelta(
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    stepSize: Float? = null,
+): Float {
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0f)
+    if (span <= 0f) return 0f
+    if (stepSize != null && stepSize.isFinite() && stepSize > 0f) {
+        return stepSize.coerceAtMost(span)
+    }
+    if (steps > 0) return span / (steps + 1)
+    return (span / 20f).coerceAtMost(span)
 }
 
 /**
@@ -111,19 +131,21 @@ internal class SliderDragTracker(initialValue: Float) {
         valueRange: ClosedFloatingPointRange<Float>,
         steps: Int,
         forceEmit: Boolean = false,
+        stepSize: Float? = null,
     ): StepResult {
         val f = sliderFractionForPosition(xPx, widthPx, thumbRadiusPx)
         val raw = valueRange.start + (valueRange.endInclusive - valueRange.start) * f
-        val snapped = snapSliderValue(raw, valueRange, steps)
+        val snapped = snapSliderValue(raw, valueRange, steps, stepSize)
         val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-6f)
-        val bucket = if (steps > 0) {
-            (((snapped - valueRange.start) / span) * (steps + 1)).roundToInt()
-        } else {
-            (((snapped - valueRange.start) / span) * 20f).roundToInt()
+        val bucket = when {
+            stepSize != null && stepSize.isFinite() && stepSize > 0f -> ((snapped - valueRange.start) / stepSize).roundToInt()
+            steps > 0 -> (((snapped - valueRange.start) / span) * (steps + 1)).roundToInt()
+            else -> (((snapped - valueRange.start) / span) * 20f).roundToInt()
         }
         val crossed = lastBucket != -1 && bucket != lastBucket
         lastBucket = bucket
-        val emit = forceEmit || steps > 0 || abs(snapped - lastEmitted) > 1e-5f
+        val discrete = steps > 0 || (stepSize != null && stepSize.isFinite() && stepSize > 0f)
+        val emit = forceEmit || discrete || abs(snapped - lastEmitted) > 1e-5f
         if (emit) lastEmitted = snapped
         return StepResult(value = snapped, shouldEmit = emit, crossedBucket = crossed)
     }
@@ -151,6 +173,7 @@ fun ClearSlider(
     presets: List<Float> = emptyList(),
     onValueCommit: ((Float) -> Unit)? = null,
     presetLabel: (Float) -> String = { it.roundToInt().toString() },
+    stepSize: Float? = null,
 ) {
     val c = Clear.colors
     val density = LocalDensity.current
@@ -161,6 +184,7 @@ fun ClearSlider(
     val latestOnCommit by rememberUpdatedState(onValueCommit)
     val latestRange by rememberUpdatedState(valueRange)
     val latestSteps by rememberUpdatedState(steps)
+    val latestStepSize by rememberUpdatedState(stepSize)
     val latestEnabled by rememberUpdatedState(enabled)
 
     val externalClamped = value.coerceIn(valueRange.start, valueRange.endInclusive)
@@ -178,10 +202,7 @@ fun ClearSlider(
     var widthPx by remember { mutableFloatStateOf(0f) }
     val tracker = remember { SliderDragTracker(externalClamped) }
 
-    fun stepDelta(): Float {
-        val r = latestRange
-        return if (latestSteps > 0) (r.endInclusive - r.start) / (latestSteps + 1) else ((r.endInclusive - r.start) / 20f).coerceAtLeast(1f).coerceAtMost(r.endInclusive - r.start)
-    }
+    fun stepDelta(): Float = sliderStepDelta(latestRange, latestSteps, latestStepSize)
 
     fun dispatchPosition(x: Float, commitImmediately: Boolean = false) {
         if (!latestEnabled || widthPx <= 0f) return
@@ -192,6 +213,7 @@ fun ClearSlider(
             valueRange = latestRange,
             steps = latestSteps,
             forceEmit = commitImmediately,
+            stepSize = latestStepSize,
         )
         if (res.crossedBucket) haptics.perform(ClearHaptic.TICK)
         dragValue = res.value
@@ -204,7 +226,7 @@ fun ClearSlider(
     }
 
     fun finishDrag() {
-        val finalVal = snapSliderValue(dragValue, latestRange, latestSteps)
+        val finalVal = snapSliderValue(dragValue, latestRange, latestSteps, latestStepSize)
         dragValue = finalVal
         isDragging = false
         tracker.reset(finalVal)
@@ -229,7 +251,7 @@ fun ClearSlider(
                     progressBarRangeInfo = ProgressBarRangeInfo(displayed, valueRange, steps.coerceAtLeast(0))
                     if (enabled) {
                         setProgress { target ->
-                            val next = snapSliderValue(target, valueRange, steps)
+                            val next = snapSliderValue(target, valueRange, steps, stepSize)
                             dragValue = next
                             tracker.reset(next)
                             onValueChange(next)
@@ -325,7 +347,7 @@ fun ClearSlider(
                     label = "减少",
                     enabled = enabled && displayed > valueRange.start + 1e-4f,
                     onClick = {
-                        val next = snapSliderValue(displayed - stepDelta(), valueRange, steps)
+                        val next = snapSliderValue(displayed - stepDelta(), valueRange, steps, stepSize)
                         dragValue = next
                         tracker.reset(next)
                         haptics.perform(ClearHaptic.TICK)
@@ -342,7 +364,7 @@ fun ClearSlider(
                     label = "增加",
                     enabled = enabled && displayed < valueRange.endInclusive - 1e-4f,
                     onClick = {
-                        val next = snapSliderValue(displayed + stepDelta(), valueRange, steps)
+                        val next = snapSliderValue(displayed + stepDelta(), valueRange, steps, stepSize)
                         dragValue = next
                         tracker.reset(next)
                         haptics.perform(ClearHaptic.TICK)
@@ -393,6 +415,7 @@ private fun SliderStepButton(
         modifier = Modifier
             .size(44.dp)
             .clip(shape)
+            .semantics(mergeDescendants = true) { contentDescription = label }
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -432,8 +455,12 @@ fun SliderRow(
     presets: List<Float> = emptyList(),
     onValueCommit: ((Float) -> Unit)? = null,
     presetLabel: (Float) -> String = { it.roundToInt().toString() },
+    stepSize: Float? = null,
+    valueFormatter: ((Float) -> String)? = null,
 ) {
     val c = Clear.colors
+    var liveValue by remember(value) { mutableFloatStateOf(value.coerceIn(valueRange.start, valueRange.endInclusive)) }
+    val resolvedValueText = valueFormatter?.invoke(liveValue) ?: valueText
     CardRow(divider) {
         Column(
             Modifier
@@ -474,7 +501,7 @@ fun SliderRow(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    valueText,
+                    resolvedValueText,
                     style = Clear.type.caption,
                     fontWeight = FontWeight.Bold,
                     color = if (enabled) c.accentInk else c.textDisabled,
@@ -487,16 +514,25 @@ fun SliderRow(
             }
             ClearSlider(
                 value = value,
-                onValueChange = onValueChange,
+                onValueChange = { next ->
+                    liveValue = next
+                    onValueChange(next)
+                },
                 enabled = enabled,
                 valueRange = valueRange,
                 steps = steps,
                 onValueChangeFinished = onValueChangeFinished,
-                contentDescription = "$title $valueText",
+                contentDescription = "$title $resolvedValueText",
                 stepButtons = stepButtons,
                 presets = presets,
-                onValueCommit = onValueCommit,
+                onValueCommit = onValueCommit?.let { commit ->
+                    { finalVal ->
+                        liveValue = finalVal
+                        commit(finalVal)
+                    }
+                },
                 presetLabel = presetLabel,
+                stepSize = stepSize,
             )
         }
     }

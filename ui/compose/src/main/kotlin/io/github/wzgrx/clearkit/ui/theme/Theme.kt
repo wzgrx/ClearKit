@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer
 import io.github.wzgrx.clearkit.ui.motion.LocalClearHaptics
@@ -16,8 +17,10 @@ import io.github.wzgrx.clearkit.ui.motion.PressIndication
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscrollFactory
 import io.github.wzgrx.clearkit.ui.motion.rememberClearHaptics
 
+private val DefaultClearType = ClearType()
+
 val LocalClearColors = staticCompositionLocalOf { clearColors(ClearAccent.Teal, dark = false) }
-val LocalClearType = staticCompositionLocalOf { ClearType() }
+val LocalClearType = staticCompositionLocalOf { DefaultClearType }
 /** 高密度（默认）：行 52 点高、说明两行；“宽松”时 60 点高、说明全显示。 */
 val LocalClearCompact = staticCompositionLocalOf { true }
 /** 减少动效：页面切换不做动画、没有回弹和按压缩放。 */
@@ -60,9 +63,10 @@ fun ClearTheme(
         LocalOverscrollFactory provides RubberBandOverscrollFactory,
     )
     val hapticPerformer = rememberClearHaptics(enabled = haptics && !reduceMotion)
+    val scheme = remember(colors) { materialScheme(colors) }
     CompositionLocalProvider(
         LocalClearColors provides colors,
-        LocalClearType provides ClearType(),
+        LocalClearType provides DefaultClearType,
         LocalClearShapes provides shapes,
         LocalClearCompact provides compact,
         LocalClearReduceMotion provides reduceMotion,
@@ -72,7 +76,7 @@ fun ClearTheme(
         LocalClearHaptics provides hapticPerformer,
         LocalTextTransform provides textTransform,
     ) {
-        MaterialTheme(colorScheme = materialScheme(colors)) {
+        MaterialTheme(colorScheme = scheme) {
             CompositionLocalProvider(*motion, content = content)
         }
     }

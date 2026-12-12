@@ -5,7 +5,6 @@ import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -47,7 +46,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -174,54 +175,55 @@ fun ClearShell(
     val returns = remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { snapshotFlow { stack.isEmpty() }.drop(1).collect { if (it) returns.intValue++ } }
     DropWindowBackground()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val sizeClass = clearWindowSizeClass(maxWidth.value.toInt())
-        val useRail = adaptive && sizeClass != ClearWindowSizeClass.COMPACT
-        val toastBottom = if (stack.isEmpty() && !single && !useRail) {
-            TabBarSize.space + navBar + 4.dp
-        } else {
-            navBar + 16.dp
-        }
-        CompositionLocalProvider(
-            LocalNavigator provides nav,
-            LocalScrollBackdropBudget provides scrollBudget,
-            LocalClearToast provides toastState,
-            LocalWindowSizeClass provides sizeClass,
-        ) {
-            // 不再铺整屏底色：页面栈的每一页自己画不透明底色，把整屏盖满（多铺一层，GPU 每帧多填一整屏）
-            Box(Modifier.fillMaxSize()) {
-                PageStack(
-                    stack = stack,
-                    saved = saved,
-                    gestureEnabled = !guarded && stack.size > root,
-                    onBack = { nav.back() },
-                    originOf = nav::originOf,
-                    onDropOrigin = nav::pruneOrigin,
-                    reduceMotion = reduceMotion,
-                    base = if (single) null else { shown ->
-                        CompositionLocalProvider(LocalTabReturns provides returns) {
-                            TabBase(
-                                tabs = tabs,
-                                current = current,
-                                shown = shown,
-                                inset = if (useRail) navBar else TabBarSize.space + navBar,
-                                navBar = navBar,
-                                useRail = useRail,
-                                scrollBudget = scrollBudget,
-                                onSelect = { current = it },
-                            ) { t ->
-                                saved.SaveableStateProvider("tab:${t.key}") { tab(t) }
-                            }
+    val windowWidthDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+    }
+    val sizeClass = clearWindowSizeClass(if (windowWidthDp > 0) windowWidthDp else 360)
+    val useRail = adaptive && sizeClass != ClearWindowSizeClass.COMPACT
+    val toastBottom = if (stack.isEmpty() && !single && !useRail) {
+        TabBarSize.space + navBar + 4.dp
+    } else {
+        navBar + 16.dp
+    }
+    CompositionLocalProvider(
+        LocalNavigator provides nav,
+        LocalScrollBackdropBudget provides scrollBudget,
+        LocalClearToast provides toastState,
+        LocalWindowSizeClass provides sizeClass,
+    ) {
+        // 不再铺整屏底色：页面栈的每一页自己画不透明底色，把整屏盖满（多铺一层，GPU 每帧多填一整屏）
+        Box(Modifier.fillMaxSize()) {
+            PageStack(
+                stack = stack,
+                saved = saved,
+                gestureEnabled = !guarded && stack.size > root,
+                onBack = { nav.back() },
+                originOf = nav::originOf,
+                onDropOrigin = nav::pruneOrigin,
+                reduceMotion = reduceMotion,
+                base = if (single) null else { shown ->
+                    CompositionLocalProvider(LocalTabReturns provides returns) {
+                        TabBase(
+                            tabs = tabs,
+                            current = current,
+                            shown = shown,
+                            inset = if (useRail) navBar else TabBarSize.space + navBar,
+                            navBar = navBar,
+                            useRail = useRail,
+                            scrollBudget = scrollBudget,
+                            onSelect = { current = it },
+                        ) { t ->
+                            saved.SaveableStateProvider("tab:${t.key}") { tab(t) }
                         }
-                    },
-                    page = page,
-                )
-                ClearToastHost(
-                    state = toastState,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    bottomPadding = toastBottom,
-                )
-            }
+                    }
+                },
+                page = page,
+            )
+            ClearToastHost(
+                state = toastState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                bottomPadding = toastBottom,
+            )
         }
     }
 }

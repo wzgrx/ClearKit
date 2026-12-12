@@ -12,11 +12,14 @@ android {
     }
     buildToolsVersion = libs.versions.buildTools.get()
 
+    val verParts = rootProject.file("VERSION").readText().trim().substringBefore('-').split('.').mapNotNull { it.toIntOrNull() }
+    val computedVersionCode = (verParts.getOrElse(0) { 2 } * 10000) + (verParts.getOrElse(1) { 0 } * 100) + verParts.getOrElse(2) { 0 }
+
     defaultConfig {
         applicationId = "io.github.wzgrx.clearkit.catalog"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 20000
+        versionCode = computedVersionCode
         versionName = rootProject.file("VERSION").readText().trim()
     }
 
@@ -38,6 +41,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    lint {
+        disable += setOf("GradleDependency", "NewerVersionAvailable")
     }
 
     testOptions {

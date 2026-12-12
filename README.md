@@ -1,16 +1,17 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![Release](https://img.shields.io/badge/release-v2.2.1-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.2.1)
+[![Release](https://img.shields.io/badge/release-v2.3.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.3.0)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
 [![Compose](https://img.shields.io/badge/Compose%20BOM-2026.11.01-4285F4)](#共用-ui-库clearkit-ui--clearkit-view)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本：**[v2.2.1](https://github.com/wzgrx/ClearKit/releases/tag/v2.2.1)**（2026-12-10）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
+> 当前版本：**[v2.3.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.3.0)**（2026-12-12）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
 
 **ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**：
-- **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色、HyperOS 物理转场 `PageStack`、液态玻璃底栏与滚动渐进页头 `headerGlass`、大屏自适应玻璃侧轨 `GlassNavRail` / `AdaptiveTwoPane`、`LazyPageFrame` 虚拟化页骨架、`HeroCarousel` 多卡轮播、`LivePreviewCanvas` 实物预览引擎及全套高频业务组件。
-- **`ui/view`（`:clearkit-view`）**：宿主进程**零 Compose、零 AndroidX、零资源依赖**纯代码 View 套件——像素级同源色板 `ViewAccent.from`、120Hz 物理弹簧 `HostViewSpring`、免悬浮窗权限 `HostFloatingCapsule` 悬浮球、可拖拽 `HostSheet` 底部抽屉（支持 Android 12+ 虚化）、队列化 `HostToast` 提示与进度胶囊及 `HostUi` 原子控件。
+- **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色（含高对比度模式与等宽日志字阶 `ClearType.mono`）、声明式卡片组 `ClearCardGroup` / `clearCardItems`、诊断与日志套件（`ClearCodeBlock` / `ClearLogRow` / `ClearStackTraceCard` / `SeverityBadge` / `StatusDot`）、边界态与步进器（`EmptyStateCard` / `ErrorStateCard` / `SummaryBannerCard` / `ClearStepper` / `ProgressRow`）、可搜索选择器与换行胶囊组（`ClearSearchField` / `ClearSearchablePicker` / `ClearChipGroup`）、HyperOS 物理转场 `PageStack`、液态玻璃底栏与滚动渐进页头 `headerGlass`、大屏自适应玻璃侧轨 `GlassNavRail` / `AdaptiveTwoPane`、`LazyPageFrame` 虚拟化页骨架、`HeroCarousel` 多卡轮播及 `LivePreviewCanvas` / `SchematicKit` 实物预览引擎。
+- **`ui/view`（`:clearkit-view`）**：宿主进程**零 Compose、零 AndroidX、零资源依赖**纯代码 View 套件——像素级同源色板 `ViewAccent.from` + `HostThemeResolver`、零依赖 G² 超椭圆 `SmoothRoundRectDrawable`、120Hz 物理弹簧 `HostViewSpring`、线性马达 `HostHaptics`、纯净窗口 `HostWindow` / `HostDialog`、可拖拽缩放 `HostFloatingPanel`、免悬浮窗权限 `HostFloatingCapsule` 悬浮球、可拖拽 `HostSheet`（含 `show` / `confirm` / `edit` 与 Android 12+ 虚化）、主线程安全 `HostToast` 及完备 `HostUi` 原子与复合控件。
+- **`bom/`（`:clearkit-bom`）**：Gradle `java-platform` 物料清单，统一对齐 `:clearkit-ui` 与 `:clearkit-view` 版本。
 - **`catalog/`（`:catalog`）**：独立可视化陈列馆 App 与 Robolectric 视觉渲染回归测试套件，支持一键调参体验 App 端与宿主端全部能力。
 - **`starter/` + `tools/new_module.py`**：一条命令（支持 `--accent` 与 `--preset single|multi`）生成开箱即构建、带完整门禁与防越界护栏的新模块工程。
 - **`blender/` + `tools/svg2vector.py`**：一条命令渲染水晶玻璃家族图标与 Android 自适应矢量资源（支持 `<use>`、透明度与整目录批量转换）。
@@ -55,18 +56,18 @@
    includeBuild("../clear-kit")
    // 依赖：implementation("io.github.wzgrx.clearkit:clearkit-ui")
    ```
-3. **本地 Maven 构件发布**：在 ClearKit 根目录执行 `./gradlew publishToMavenLocal` 即可输出 `io.github.wzgrx.clearkit:clearkit-ui` 与 `io.github.wzgrx.clearkit:clearkit-view`（含 sources jar）。
+3. **本地 Maven 构件发布（含 `:clearkit-bom`）**：在 ClearKit 根目录执行 `./gradlew publishToMavenLocal` 即可输出 `io.github.wzgrx.clearkit:clearkit-bom`、`io.github.wzgrx.clearkit:clearkit-ui` 与 `io.github.wzgrx.clearkit:clearkit-view`（含 sources jar 与完整 POM 元数据）。
 
 ### 核心能力一览
 
 | 维度 | 说明 |
 |---|---|
-| **G² 连续圆角与触觉反馈** | 基于已引入 `kyant-shapes` 封装全库 `ClearShapes`（`RoundedCornerStyle.Continuous`）；新增 `ClearHaptics` 自动按 Android 14+ / 旧版分级触发线性马达触感 |
-| **120Hz 顺滑滚动与回弹** | `RubberBandOverscroll` 严守 `velocity - consumed` 契约，根治中段下滑误反弹；`LazyPageFrame` + `ScrollBackdropBudget` 自动节流底栏取景；内置 `compose_compiler_config.conf` 稳定性白名单与精细化 Baseline Profile |
-| **全套高频业务组件** | 除基础卡片流与 `HeroCarousel` 外，补齐 `CardSurface` / `MetricTile` / `ClearCompactField` / `LazyCardRow` / `ClearDivider` / `StackedMetricBar`、`ClearSlider` / `SliderRow`（步进与预设）、`ClearDialog` / `ConfirmDialog` / `InputDialog`、`ClearToastHost` / `FloatingUndoBar`、`ExpandableCard`、`CheckboxRow`、`ClearDropdown`、`SplitButton`、`FloatingActionBar`、`ClearPullToRefresh`、`ClearShimmer` / `SkeletonRow` 与 90+ 统一线条图标 |
-| **可复用实物预览引擎** | `LivePreviewCanvas` + `LivePreviewController`：单卡级 `Animatable` 绘制期脉冲光环、双向配置联动、内置「已净化 / 原貌」一键对比视图 |
+| **G² 连续圆角与触觉反馈** | Compose 端基于 `kyant-shapes` 封装 `ClearShapes`（预分配常用圆角缓存），View 端零依赖自研 `SmoothRoundRectDrawable` 像素对齐；双端 `ClearHaptics` / `HostHaptics` 自动按 Android 14+ / 旧版分级触发线性马达触感 |
+| **120Hz 顺滑滚动与稳定性** | `RubberBandOverscroll` 严守 `velocity - consumed` 契约；`LazyPageFrame` + `ScrollBackdropBudget` 自动节流底栏取景；`ClearShimmer`/`HeroCarousel` 零每帧 `Brush` 分配、`ClearSwitch` GPU `graphicsLayer` 动画、`ClearCardGroup` / `clearCardItems` 零副作用声明式分组 |
+| **全套高频与诊断组件** | 除基础卡片流与 `HeroCarousel` 外，提供 `ClearCardGroup` / `CardSurface` / `MetricTile` / `ClearCompactField` / `StackedMetricBar`、`ClearCodeBlock` / `ClearLogRow` / `ClearStackTraceCard` / `SeverityBadge` / `StatusDot`、`EmptyStateCard` / `ErrorStateCard` / `SummaryBannerCard` / `ClearStepper` / `ProgressRow`、`ClearSearchField` / `ClearSearchablePicker` / `ClearChipGroup`（`FlowRow` 自适应换行）、`ClearSlider` / `SliderRow`（支持 `0f..1f` 浮点步进与预设）、`ClearDialog` / `ClearSheet` / `ClearEditSheet` / `ClearConfirmSheet`、`ClearToastHost`（去重续期 + 下滑关闭）与 90+ 统一线条图标 |
+| **可复用实物预览引擎** | `LivePreviewCanvas` + `SchematicKit`（`rememberPreviewPulseState`、`Modifier.clearPreviewHotspot`、`PreviewControlBar`、`PreviewSceneTabs`、`PreviewStageFrame`、`PreviewPagerStage`）：单卡绘制期脉冲光环、双向配置联动与「已净化 / 原貌」一键对比 |
 | **大屏自适应壳层与液态玻璃** | `ClearShell(adaptive = true)` 自动按 `ClearWindowSizeClass` 在折叠屏/平板切换侧边 `GlassNavRail` 与 `AdaptiveTwoPane` 双栏；页头内置滚动渐进磨砂 `headerGlass` 与低功耗降级 `LocalClearLowPower` |
-| **宿主端纯 View 完整套件** | `:clearkit-view` 内置 `HostFloatingCapsule`（免权限 `decorView` 悬浮球 + 120Hz 弹簧贴边 + 6dp 自动收折把手）、`HostSheet`（阻尼拖拽抽屉 + Android 12+ 可选虚化）、`HostToast`（队列提示 + 环形进度胶囊）与 `HostUi` 原子控件 |
+| **宿主端纯 View 完整套件** | `:clearkit-view` 内置 `SmoothRoundRectDrawable`、`HostThemeResolver`（支持高对比度）、`HostWindow` / `HostDialog`（剥离 `FLAG_DIM_BEHIND` 灰泥底）、`HostFloatingPanel`（360° 拖拽 + 底角缩放 + 可读性底面底线）、`HostFloatingCapsule`、`HostSheet`（`show`/`confirm`/`edit` + Android 12+ 虚化）、主线程安全 `HostToast` 及完备 `HostUi` 控件 |
 
 ---
 
@@ -147,12 +148,13 @@ python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable -
 ```text
 clear-kit/
 ├── settings.gradle.kts / build.gradle.kts / gradlew   独立根工程（支持 includeBuild 与 MavenLocal 分发）
+├── bom/                     :clearkit-bom（Maven / Gradle 平台 BOM 版本对齐）
 ├── ui/
 │   ├── README.md            共用界面库接入与组件文档
-│   ├── api/                 公开 Kotlin API 签名基线（tools/check_api.py 自动守护）
-│   ├── compose/             :clearkit-ui（G² 圆角、触觉、120Hz 动效、组件、实物预览引擎、自适应壳层、稳定性配置与单测）
-│   └── view/                :clearkit-view（宿主端零依赖色板、120Hz 弹簧、悬浮胶囊、拖拽抽屉、队列 Toast 与单测）
-├── catalog/                 :catalog 独立可视化陈列馆 App + Robolectric 视觉渲染与交互回归测试
+│   ├── api/                 公开 Kotlin API 签名基线（tools/check_api.py 词法/作用域树自动守护）
+│   ├── compose/             :clearkit-ui（G² 圆角、触觉、120Hz 动效、声明式卡片组、诊断/步进/搜索/换行胶囊、SchematicKit、自适应壳层与单测）
+│   └── view/                :clearkit-view（宿主端零依赖色板、G² 圆角、120Hz 弹簧、纯净对话框、可缩放浮窗、悬浮胶囊、拖拽/编辑抽屉、主线程安全 Toast 与单测）
+├── catalog/                 :catalog 独立可视化陈列馆 App + Compose↔View 令牌对齐与 Robolectric 视觉/交互回归测试
 ├── starter/                 新模块工程骨架（零具体宿主硬编码，已接入 LivePreviewCanvas）
 ├── tools/
 │   ├── new_module.py        新模块生成器（支持 --accent WCAG 推导、--preset single|multi、失败自动清理）

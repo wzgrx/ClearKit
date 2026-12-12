@@ -28,9 +28,64 @@ enum class HostToastTone {
     DANGER,
 }
 
+/** 宿主提示队列与去重纯状态机（可 JVM 单测）：支持去重续期、有界排队与精准撤回。 */
+internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
+    data class Entry<T>(val message: String, val detail: String?, val action: String?, val payload: T)
+
+    private val queue = ArrayDeque<Entry<T>>()
+    var current: Entry<T>? = null
+        private set
+
+    val pendingCount: Int get() = queue.size
+
+    enum class Outcome { SHOW_NOW, REFRESH_CURRENT, ENQUEUED }
+
+    fun offer(
+        message: String,
+        detail: String?,
+        action: String?,
+        payload: T,
+        enqueue: Boolean,
+    ): Outcome {
+        val active = current
+        if (active != null && active.message == message && active.detail == detail && active.action == action) {
+            current = Entry(message, detail, action, payload)
+            return Outcome.REFRESH_CURRENT
+        }
+        val entry = Entry(message, detail, action, payload)
+        if (!enqueue || active == null) {
+            queue.clear()
+            current = entry
+            return Outcome.SHOW_NOW
+        }
+        if (queue.lastOrNull()?.let { it.message == message && it.detail == detail && it.action == action } != true) {
+            val cap = maxQueueSize.coerceAtLeast(1)
+            while (queue.size >= cap) queue.removeFirst()
+            queue.addLast(entry)
+        }
+        return Outcome.ENQUEUED
+    }
+
+    fun onDismissed(): Entry<T>? {
+        current = if (queue.isEmpty()) null else queue.removeFirst()
+        return current
+    }
+
+    fun removeByMessage(message: String): Boolean {
+        queue.removeAll { it.message == message }
+        return current?.message == message
+    }
+
+    fun clear() {
+        queue.clear()
+        current = null
+    }
+}
+
 /**
  * 宿主进程零依赖悬浮提示与进度胶囊（与 App 端 `ClearToastHost` 视觉同源，不依赖宿主 Theme）：
- * - 支持语义色调 [HostToastTone]、可选 ≥44dp 动作按钮（「撤销」「查看」）、按住暂停计时与无障碍推荐超时；
+ * - 全入口内置主线程自动调度，可在任意后台 Hook / IO 线程安全调用；
+ * - 支持语义色调 [HostToastTone]、可选 ≥44dp 动作按钮（「撤销」「查看」）、按住暂停计时、无障碍推荐超时与可选排队去重；
  * - 默认 `INFO` 态使用 `inverseSurface` / `onInverseSurface` / `inverseAccent`，彻底杜绝暗色前景贴暗底对比度不足；
  * - 支持顶部环形进度胶囊（如批量保存/适配中），零硬编码色值，再次调用原地刷新不闪烁。
  */
@@ -38,9 +93,34 @@ object HostToast {
     private val main = Handler(Looper.getMainLooper())
     private var activeSnack: WeakReference<SnackHolder>? = null
     private var activeProgress: WeakReference<ProgressHolder>? = null
+    private val pendingQueue = ArrayDeque<QueuedToast>()
+    private const val MAX_QUEUE_SIZE = 6
+
+    private data class QueuedToast(
+        val activityRef: WeakReference<Activity>,
+        val colors: ClearViewColors,
+        val message: String,
+        val detail: String?,
+        val action: String?,
+        val durationMs: Long,
+        val top: Boolean,
+        val tone: HostToastTone,
+        val onAction: (() -> Unit)?,
+    )
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            main.post(block)
+        }
+    }
 
     fun dismissIfMessage(message: String) {
-        activeSnack?.get()?.takeIf { it.message == message }?.close()
+        runOnMain {
+            pendingQueue.removeAll { it.message == message }
+            activeSnack?.get()?.takeIf { it.message == message }?.close()
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -53,11 +133,55 @@ object HostToast {
         durationMs: Long = 3500L,
         top: Boolean = false,
         tone: HostToastTone = HostToastTone.INFO,
+        queue: Boolean = false,
         onAction: (() -> Unit)? = null,
+    ) {
+        runOnMain {
+            showOnMain(activity, colors, message, detail, action, durationMs, top, tone, queue, onAction)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showOnMain(
+        activity: Activity,
+        colors: ClearViewColors,
+        message: String,
+        detail: String?,
+        action: String?,
+        durationMs: Long,
+        top: Boolean,
+        tone: HostToastTone,
+        queue: Boolean,
+        onAction: (() -> Unit)?,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val decor = activity.window?.decorView as? ViewGroup ?: return
-        activeSnack?.get()?.close()
+
+        val current = activeSnack?.get()
+        if (current != null && !current.closing && current.row.parent === decor &&
+            current.message == message && current.detail == detail && current.action == action
+        ) {
+            val refreshedMs = HostToastTiming.timeout(
+                requestedMs = durationMs,
+                hasAction = action != null,
+                accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
+            )
+            current.schedule(refreshedMs)
+            return
+        }
+
+        if (queue && current != null && !current.closing && current.row.parent === decor) {
+            if (pendingQueue.lastOrNull()?.let { it.message == message && it.detail == detail && it.action == action } != true) {
+                while (pendingQueue.size >= MAX_QUEUE_SIZE) pendingQueue.removeFirst()
+                pendingQueue.addLast(
+                    QueuedToast(WeakReference(activity), colors, message, detail, action, durationMs, top, tone, onAction),
+                )
+            }
+            return
+        }
+
+        if (!queue) pendingQueue.clear()
+        current?.close(dispatchNext = false)
 
         val ui = HostUi(activity, colors)
         val style = resolveToastStyle(colors, tone)
@@ -76,7 +200,8 @@ object HostToast {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = ui.rounded(style.bg, ViewRadius.SMALL, style.stroke, 0.75f)
+            background = ui.smoothRounded(style.bg, ViewRadius.SMALL, style.stroke, 0.75f)
+            clipToOutline = true
             elevation = ui.dpF(8f)
             setPadding(ui.dp(16), ui.dp(10), ui.dp(if (action != null) 10 else 16), ui.dp(10))
             addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -87,7 +212,13 @@ object HostToast {
             hasAction = action != null,
             accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
         )
-        val holder = SnackHolder(row, message, timeoutMs)
+        val holder = SnackHolder(row, message, detail, action, timeoutMs) {
+            val next = pendingQueue.removeFirstOrNull()
+            val act = next?.activityRef?.get()
+            if (next != null && act != null && !act.isFinishing && !act.isDestroyed) {
+                showOnMain(act, next.colors, next.message, next.detail, next.action, next.durationMs, next.top, next.tone, false, next.onAction)
+            }
+        }
 
         if (action != null && onAction != null) {
             val btn = ui.text(action, ViewType.LABEL, style.actionFg, bold = true, maxLines = 1).apply {
@@ -155,7 +286,7 @@ object HostToast {
         activeSnack = WeakReference(holder)
     }
 
-    /** 顶部环形进度胶囊：再次调用原地更新文案、进度与主题色调，调用 [hideProgress] 收起。 */
+    /** 顶部环形进度胶囊（主线程安全）：再次调用原地更新文案、进度与主题色调，调用 [hideProgress] 收起。 */
     fun progress(
         activity: Activity,
         colors: ClearViewColors,
@@ -163,6 +294,19 @@ object HostToast {
         fraction: Float,
         tone: HostToastTone = HostToastTone.INFO,
         onTap: (() -> Unit)? = null,
+    ) {
+        runOnMain {
+            progressOnMain(activity, colors, label, fraction, tone, onTap)
+        }
+    }
+
+    private fun progressOnMain(
+        activity: Activity,
+        colors: ClearViewColors,
+        label: String,
+        fraction: Float,
+        tone: HostToastTone,
+        onTap: (() -> Unit)?,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val decor = activity.window?.decorView as? ViewGroup ?: return
@@ -189,6 +333,7 @@ object HostToast {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = ui.rounded(style.bg, 999f, style.stroke, 0.75f)
+            clipToOutline = true
             elevation = ui.dpF(8f)
             minimumHeight = ui.dp(44)
             setPadding(ui.dp(10), ui.dp(8), ui.dp(16), ui.dp(8))
@@ -230,8 +375,10 @@ object HostToast {
     }
 
     fun hideProgress() {
-        activeProgress?.get()?.close()
-        activeProgress = null
+        runOnMain {
+            activeProgress?.get()?.close()
+            activeProgress = null
+        }
     }
 
     private data class ToastStyle(
@@ -323,9 +470,12 @@ object HostToast {
     }
 
     private class SnackHolder(
-        private val row: View,
+        val row: View,
         val message: String,
+        val detail: String?,
+        val action: String?,
         private val initialTimeoutMs: Long,
+        private val onClosed: () -> Unit,
     ) {
         private val expire = Runnable { close() }
         private var deadline = 0L
@@ -358,12 +508,13 @@ object HostToast {
             onCleanup = null
         }
 
-        fun close() {
+        fun close(dispatchNext: Boolean = true) {
             if (closing) return
             closing = true
             cleanup()
             row.animate().alpha(0f).setDuration(150L).withEndAction {
                 (row.parent as? ViewGroup)?.removeView(row)
+                if (dispatchNext) onClosed()
             }.start()
         }
     }

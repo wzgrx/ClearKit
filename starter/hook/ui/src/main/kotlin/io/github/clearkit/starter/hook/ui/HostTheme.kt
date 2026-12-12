@@ -1,53 +1,54 @@
 package io.github.clearkit.starter.hook.ui
 
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
+import io.github.wzgrx.clearkit.view.ClearViewColors
+import io.github.wzgrx.clearkit.view.HostThemeMode
+import io.github.wzgrx.clearkit.view.HostThemeResolver
+import io.github.wzgrx.clearkit.view.ViewAccent
+import io.github.wzgrx.clearkit.view.ViewType
 
 /**
- * 【宿主】进程里自己画的界面的配色（和 App 的 5.0 主题同一套值）。【宿主】的 Context 解析不了模块资源，
- * 所以界面都在代码里搭。
+ * 【宿主】进程里自己画的界面的配色（直接委托 ClearKit v2.3 `:clearkit-view` 单源色板，消除手工副本）。
+ * 【宿主】的 Context 解析不了模块资源，所有界面均纯代码构造。
  */
-class HostTheme private constructor(val context: Context, val dark: Boolean) {
-    private fun c(light: String, night: String) = Color.parseColor(if (dark) night else light)
-
-    val accent = c("#0B6E69", "#4FD1C5")
-    val onAccent = c("#FFFFFF", "#00302C")
-    val accentText = c("#0B6E69", "#4FD1C5")
-    val accentSoft = c("#DCF1EE", "#1E3F3C")
-    val onAccentSoft = c("#08524E", "#7FE3DA")
-    val ground = c("#F3F5F4", "#0F1413")
-    val surface = c("#FFFFFF", "#182020")
-    val surfaceMuted = c("#EEF1F0", "#222B2A")
-    val text = c("#15201E", "#E9F0EE")
-    val textSecondary = c("#55625E", "#9AA8A4")
-    val textDisabled = c("#8A9693", "#66736F")
-    val divider = c("#E4EAE7", "#263130")
-    val handle = c("#C9D2CF", "#3A4644")
-    /** 分段控件的槽、关着的开关轨道；选中那一段。 */
-    val seg = c("#E6EBE9", "#1B2423")
-    val segOn = c("#FFFFFF", "#33413F")
-    /** 关着的开关描边和滑块（非文字对比 ≥ 3:1）。 */
-    val outline = c("#6F7C78", "#8C9A96")
-    val chipBorder = c("#D5DDDA", "#33403E")
-    val ok = c("#0B6E69", "#4FD1C5")
-    val warn = c("#7A5200", "#F2C46B")
-    val inverse = c("#15201E", "#E9F0EE")
-    val onInverse = c("#FFFFFF", "#15201E")
-    /** 反相条（深底）上的强调色按钮。 */
-    val inverseAccent = c("#4FD1C5", "#0B6E69")
-    val onInverseAccent = c("#00302C", "#FFFFFF")
-    val scrim = Color.argb(122, 10, 16, 15)
-    val warnSoft = c("#FBEFD6", "#2E2512")
-    val onWarnSoft = c("#5C3D00", "#F2D79B")
-    val danger = c("#B3261E", "#FFB4AB")
-    val dangerSoft = c("#FBE4E1", "#3A1714")
-    val okSoft = c("#DCF1EE", "#1E3F3C")
-    val pressed = c("#E6EBE9", "#26302F")
-    /** 设置行高亮（搜索定位）。 */
-    val highlight = c("#FBE7A6", "#5C4A12")
+class HostTheme private constructor(
+    val context: Context,
+    val clearColors: ClearViewColors,
+) {
+    val dark: Boolean = clearColors.dark
+    val accent: Int = clearColors.accent
+    val onAccent: Int = clearColors.onAccent
+    val accentText: Int = clearColors.accentInk
+    val accentSoft: Int = clearColors.accentSoft
+    val onAccentSoft: Int = clearColors.accentInk
+    val ground: Int = clearColors.ground
+    val surface: Int = clearColors.surface
+    val surfaceMuted: Int = clearColors.muted
+    val text: Int = clearColors.text
+    val textSecondary: Int = clearColors.textSecondary
+    val textDisabled: Int = clearColors.textDisabled
+    val divider: Int = clearColors.line
+    val handle: Int = clearColors.handle
+    val seg: Int = clearColors.seg
+    val segOn: Int = clearColors.segOn
+    val outline: Int = clearColors.outline
+    val chipBorder: Int = clearColors.chipBorder
+    val ok: Int = clearColors.ok
+    val warn: Int = clearColors.warn
+    val inverse: Int = clearColors.inverseSurface
+    val onInverse: Int = clearColors.onInverseSurface
+    val inverseAccent: Int = clearColors.inverseAccent
+    val onInverseAccent: Int = clearColors.onInverseSurface
+    val scrim: Int = clearColors.scrim
+    val warnSoft: Int = clearColors.warnSoft
+    val onWarnSoft: Int = clearColors.onWarnSoft
+    val danger: Int = clearColors.danger
+    val dangerSoft: Int = clearColors.dangerSoft
+    val okSoft: Int = clearColors.okSoft
+    val pressed: Int = clearColors.pressed
+    val highlight: Int = clearColors.warnSoft
 
     fun dp(value: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics).toInt()
     fun dp(value: Int): Int = dp(value.toFloat())
@@ -56,18 +57,25 @@ class HostTheme private constructor(val context: Context, val dark: Boolean) {
     val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     companion object {
-        fun of(context: Context): HostTheme {
-            val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            return HostTheme(context, night == Configuration.UI_MODE_NIGHT_YES)
+        const val DEFAULT_ACCENT_HEX = "#0B6E69"
+
+        fun of(context: Context, accentHex: String = DEFAULT_ACCENT_HEX, mode: HostThemeMode = HostThemeMode.SYSTEM): HostTheme {
+            val colors = HostThemeResolver.resolveColors(
+                context = context,
+                accentHex = accentHex,
+                mode = mode,
+                fallback = ViewAccent.Teal,
+            )
+            return HostTheme(context, colors)
         }
     }
 }
 
-/** Text sizes in sp (design language board 00). */
+/** Text sizes in sp (delegated to ClearKit ViewType). */
 object TextSize {
-    const val SECTION = 18f
-    const val ITEM = 16f
-    const val BODY = 14f
-    const val LABEL = 13f
-    const val CAPTION = 12f
+    const val SECTION = ViewType.SECTION
+    const val ITEM = ViewType.ITEM_STRONG
+    const val BODY = ViewType.BODY
+    const val LABEL = ViewType.LABEL
+    const val CAPTION = ViewType.CAPTION
 }

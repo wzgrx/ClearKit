@@ -59,10 +59,16 @@ ARCHIVE_REF="$([[ "$MODE" == "publish" ]] && echo "$TAG" || echo "HEAD")"
 git archive --format=zip --prefix="ClearKit-$VERSION/" "$ARCHIVE_REF" -o "$OUT_DIR/$ZIP_NAME"
 
 python3 - "$OUT_DIR/validation.json" "$VERSION" "$COMMIT" "$METRICS_LINE" "$REPO" <<'PY'
-import json, pathlib, sys
+import json, pathlib, re, sys
 out_path, version, commit, metrics_raw, repo = sys.argv[1:6]
+root = pathlib.Path(repo)
 metrics = json.loads(metrics_raw)
-dexadapt = (pathlib.Path(repo) / "starter" / "gradle" / "dexadapt.commit").read_text(encoding="utf-8").strip()
+dexadapt = (root / "starter" / "gradle" / "dexadapt.commit").read_text(encoding="utf-8").strip()
+wrapper = (root / "gradle" / "wrapper" / "gradle-wrapper.properties").read_text(encoding="utf-8")
+gradle_m = re.search(r"gradle-([0-9.]+)-(?:bin|all)\.zip", wrapper)
+toml = (root / "gradle" / "libs.versions.toml").read_text(encoding="utf-8")
+agp_m = re.search(r'^\s*agp\s*=\s*"([^"]+)"', toml, flags=re.M)
+bom_m = re.search(r'^\s*composeBom\s*=\s*"([^"]+)"', toml, flags=re.M)
 payload = {
     "version": version,
     "commit": commit,
@@ -71,9 +77,9 @@ payload = {
     "generatedApkBytes": metrics["generatedApkBytes"],
     "generatedApkSha256": metrics["generatedApkSha256"],
     "dexadaptCommit": dexadapt,
-    "gradle": "9.9.2",
-    "agp": "9.5.3",
-    "composeBom": "2026.11.01",
+    "gradle": gradle_m.group(1) if gradle_m else "unknown",
+    "agp": agp_m.group(1) if agp_m else "unknown",
+    "composeBom": bom_m.group(1) if bom_m else "unknown",
 }
 pathlib.Path(out_path).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 PY

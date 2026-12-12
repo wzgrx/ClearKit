@@ -1,5 +1,6 @@
 package io.github.wzgrx.clearkit.ui.preview
 
+import android.annotation.SuppressLint
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -52,10 +54,12 @@ import io.github.wzgrx.clearkit.ui.components.LocalInCard
 import io.github.wzgrx.clearkit.ui.components.Text
 import io.github.wzgrx.clearkit.ui.components.lightCardHairline
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
+import io.github.wzgrx.clearkit.ui.motion.ClearMotion
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
 
 /** 实物预览块的表现语义。 */
+@Immutable
 enum class PreviewEffect {
     /** 开启后在原页面里隐藏/去除（划掉或消隐）。 */
     HIDE,
@@ -139,6 +143,7 @@ class LivePreviewScope internal constructor(
     fun pulseAlpha(): Float = pulseAlphaProvider()
 
     /** 绘制期脉冲光环：不触发重组，仅在绘制层读透明度。 */
+    @SuppressLint("ComposableModifierFactory")
     @Composable
     fun Modifier.previewPulseRing(key: String, corner: Dp = 8.dp): Modifier {
         val hit = isPulsed(key)
@@ -175,7 +180,7 @@ fun LivePreviewCanvas(
     inCardFlow: Boolean = true,
     showComparisonToggle: Boolean = true,
     controller: LivePreviewController = rememberLivePreviewController(),
-    pulseDurationMs: Int = 820,
+    pulseDurationMs: Int = ClearMotion.PULSE,
     content: @Composable LivePreviewScope.() -> Unit,
 ) {
     val pulseAlpha = remember { Animatable(0f) }
@@ -243,6 +248,8 @@ fun LivePreviewCanvas(
 
     if (inCardFlow) {
         CardRow(divider) { body() }
+    } else if (LocalInCard.current) {
+        body()
     } else {
         val c = Clear.colors
         val shape = Clear.shapes.card
@@ -434,16 +441,20 @@ fun LivePreviewScope.PreviewHotspotChip(
     }
 
     val dashedReveal = if (revealedInBefore) {
-        Modifier.drawBehind {
+        Modifier.drawWithCache {
             val r = corner.toPx()
-            drawRoundRect(
-                color = c.warn,
-                cornerRadius = CornerRadius(r, r),
-                style = Stroke(
-                    width = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f),
-                ),
+            val cr = CornerRadius(r, r)
+            val stroke = Stroke(
+                width = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f),
             )
+            onDrawBehind {
+                drawRoundRect(
+                    color = c.warn,
+                    cornerRadius = cr,
+                    style = stroke,
+                )
+            }
         }
     } else {
         Modifier.border(1.dp, borderColor, shape)

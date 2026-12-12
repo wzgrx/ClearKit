@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.Space
-import io.github.wzgrx.clearkit.ui.theme.bestOnColor
 
 /**
  * 提示条：按语气上色的圆角块，说明当前状态或下一步；可带一个动作。
@@ -32,16 +32,19 @@ import io.github.wzgrx.clearkit.ui.theme.bestOnColor
 @Composable
 fun Notice(text: String, tone: Tone = Tone.INFO, action: String? = null, title: String? = null, onAction: (() -> Unit)? = null) {
     // 分组标题下面紧跟的提示放进那张卡片里；其它地方按容器水平边距排布
-    val flow = LocalCardFlow.current
-    val rev = flow.structureVersion
     val nested = LocalInCard.current
     val gutter = LocalHorizontalGutter.current
-    val inCard = remember(flow, rev, nested) { flow.open || nested }
     if (nested) {
         NoticeBody(text, tone, action, title, onAction, Modifier.padding(vertical = 6.dp))
         return
     }
+    val flow = LocalCardFlow.current
+    val rev = flow.structureVersion
+    val inCard = remember(flow, rev) { flow.open }
     if (inCard) {
+        DisposableEffect(flow) {
+            onDispose { flow.invalidateStructure() }
+        }
         CardSegment(top = false, bottom = false) {
             Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { NoticeBody(text, tone, action, title, onAction) }
         }
@@ -81,7 +84,7 @@ private fun NoticeBody(text: String, tone: Tone, action: String?, title: String?
             val onStrong = when (tone) {
                 Tone.WARN -> c.onWarn
                 Tone.DANGER -> c.onDanger
-                Tone.OK -> bestOnColor(c.ok)
+                Tone.OK -> c.onOk
                 Tone.INFO -> c.onAccent
             }
             PillButton(action, onAction, style = PillStyle.Custom(strong, onStrong), height = 36.dp)

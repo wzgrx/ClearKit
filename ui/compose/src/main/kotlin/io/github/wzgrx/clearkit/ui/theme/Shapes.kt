@@ -49,9 +49,30 @@ data class ClearShapeTokens(
         style = style,
     )
     val segmentMiddle: RoundedRectangularShape = RoundedRectangle(0.dp, style)
+    val r4: RoundedRectangularShape = RoundedRectangle(4.dp, style)
+    val r6: RoundedRectangularShape = RoundedRectangle(6.dp, style)
+    val r7: RoundedRectangularShape = RoundedRectangle(7.dp, style)
+    val r9: RoundedRectangularShape = RoundedRectangle(9.dp, style)
+    val r10: RoundedRectangularShape = RoundedRectangle(10.dp, style)
+    val r13: RoundedRectangularShape = RoundedRectangle(13.dp, style)
 
-    /** 任意圆角半径的连续曲率矩形。 */
-    fun rounded(radius: Dp): RoundedRectangularShape = RoundedRectangle(radius, style)
+    /** 任意圆角半径的连续曲率矩形（高频标准半径命中预分配单例，零重组分配）。 */
+    fun rounded(radius: Dp): RoundedRectangularShape = when (radius) {
+        0.dp -> segmentMiddle
+        4.dp -> r4
+        6.dp -> r6
+        7.dp -> r7
+        Radius.block -> block
+        9.dp -> r9
+        10.dp -> r10
+        Radius.icon -> icon
+        13.dp -> r13
+        Radius.field -> field
+        Radius.small -> small
+        Radius.card -> card
+        Radius.hero -> hero
+        else -> RoundedRectangle(radius, style)
+    }
 
     /** 四角独立的连续曲率矩形。 */
     fun uneven(

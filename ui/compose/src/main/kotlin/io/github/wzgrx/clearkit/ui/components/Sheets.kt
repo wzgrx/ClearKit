@@ -1,5 +1,6 @@
 package io.github.wzgrx.clearkit.ui.components
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -73,7 +75,10 @@ fun ClearSheet(
     val c = Clear.colors
     val s = Clear.shapes
     val haptics = Clear.haptics
-    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).coerceAtLeast(360f).dp
+    val containerHeightDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp().value
+    }.let { if (it > 0f) it else 800f }
+    val maxSheetHeight = (containerHeightDp * 0.86f).coerceAtLeast(360f).dp
     val scrollState = rememberScrollState()
     val scrolled by remember(scrollState) { derivedStateOf { scrollState.value > 4 } }
     ModalBottomSheet(
@@ -340,7 +345,10 @@ fun ClearConfirmSheet(
     val c = Clear.colors
     val s = Clear.shapes
     val haptics = Clear.haptics
-    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).coerceAtLeast(320f).dp
+    val containerHeightDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp().value
+    }.let { if (it > 0f) it else 800f }
+    val maxSheetHeight = (containerHeightDp * 0.86f).coerceAtLeast(320f).dp
     val (iconBg, iconFg) = when (iconTone) {
         Tone.OK -> c.okSoft to c.onOkSoft
         Tone.WARN -> c.warnSoft to c.onWarnSoft
@@ -501,6 +509,7 @@ fun SheetOption(
 }
 
 /** 正在加载：转圈 + 说明在做什么；不遮住已经显示的内容。 */
+@SuppressLint("ModifierParameter")
 @Composable
 fun LoadingState(text: String = "正在读取…", modifier: Modifier = Modifier) {
     val gutter = LocalHorizontalGutter.current
@@ -515,6 +524,7 @@ fun LoadingState(text: String = "正在读取…", modifier: Modifier = Modifier
 }
 
 /** 没有结果：可选图标 + 说明为什么空、下一步做什么；操作使用规范胶囊按钮 [PillButton] 替代裸 M3 `TextButton`。 */
+@SuppressLint("ModifierParameter")
 @Composable
 fun EmptyState(
     title: String,

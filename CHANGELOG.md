@@ -1,5 +1,50 @@
 # 更新日志
 
+## 2.3.0（2026-12-12）
+
+### 工程质量、CI 门禁与 API 守护重写（P0）
+- **Release Lint 清零与 CI 加固**：
+  - 彻底清除 `:clearkit-ui:lintRelease` 全部 10 项问题（`Dialogs.kt` / `Sheets.kt` 迁移 `LocalWindowInfo` + `LocalDensity` 替代 `LocalConfiguration.screenHeightDp`；`Glass.kt` / `LivePreview.kt` / `Buttons.kt` / `Sheets.kt` 规范注解与 `@Immutable` 标注；`:clearkit-ui` / `:clearkit-view` / `:catalog` 显式配置 `lint { disable += setOf("GradleDependency", "NewerVersionAvailable") }`）；
+  - `.github/workflows/ci.yml` 升级 Python XML 解析逐条打印 Lint 详情并在失败时归档 Lint 报告；补齐 `ui/compose/consumer-rules.pro` 与 `ui/view/consumer-rules.pro` 防止消费方 R8 误裁剪；
+  - 新增 `:clearkit-bom`（`java-platform`）并补齐 Maven POM `licenses` / `developers` / `scm` 元数据；`:catalog` 改为从 `VERSION` 动态计算 `versionCode`。
+- **彻底重写 `tools/check_api.py`（词法 + 作用域树解析）**：
+  - 修复原正则遇到默认参数 `=` 即截断、主构造参数 `val`/`var` 泄漏成伪顶层声明、忽略 `brace_depth > 0` 类/对象/伴生对象成员（`HostUi.*`、`HostSheet.*`、`ClearIcons.*`）三大缺陷；刷新 `ui/api/clearkit-ui.api` 与 `ui/api/clearkit-view.api`，并在 `tests/test_tools.py` 增补 `CheckApiGuardTest` 4 项门禁自测。
+
+### 真实 Bug 修复、120Hz 热点优化与声明式卡片组（P0）
+- **6 项真实缺陷修复**：
+  - `ClearSlider` / `SliderRow`：新增 `sliderStepDelta` 修复 `0f..1f` 等浮点区间因 `.coerceAtLeast(1f)` 直接跳 1.0 的 Bug；新增可选 `stepSize: Float? = null`、`valueFormatter: ((Float) -> String)? = null` 及内部 `liveValue` 追踪，解决使用 `onValueCommit` 拖拽时数值胶囊冻结不动的问题；
+  - `ClearToastState` / `ClearToastHost`：去重复用同一 Toast 时递增 `refreshNonce` 重置定时器，新增队列上限 `maxQueueSize = 8`、`AccessibilityManager` 推荐超时与下滑手动关闭手势；
+  - 彻底清零全库 6 处 `< 11.sp` 字号违规（`HeroCarousel.kt` 5 处、`Media.kt` 1 处）；
+  - 修正 `ClearColors` 主构造默认 `fieldBorder`（浅色 `#C8C9C4` / 深色 `#3C3E44`）与 `clearColors` 工厂一致；
+  - 修复 `ClearViewColors` 深/浅色 `inverseAccent` 错用主色板导致的低对比度问题（现与 Compose 端逐色值对齐）；
+  - 消除 `Glass.kt` / `TabBar.kt` 硬编码 `0xFFFAFAF8`，改走 `colors.glass` 并在 `headerGlass` 接入 `LocalClearLowPower`。
+- **120Hz 渲染热点与稳定性优化**：
+  - `ClearShimmer` 与 `HeroCarousel` 径向光晕迁入 `drawWithCache`，消除每帧 `Brush` 分配；`HeroCarousel` 使用 `derivedStateOf` 与单 `Canvas` 指示条替代逐点布局重测；
+  - `ClearSwitch` 拇指改用 `Modifier.graphicsLayer`（避免 `Modifier.offset` + `shadow` 触发每帧重新布局）；`ClearTheme` 缓存 `DefaultClearType` 与 `remember(colors) { materialScheme(colors) }`；`ClearShapeTokens.rounded(...)` 预分配常用圆角（4/6/7/9/10/13dp）缓存；`ClearShell` 移除根 `BoxWithConstraints` 改用 `LocalWindowInfo`；`PageStack` 复用 `MutableRectShape`；修正 `compose_compiler_config.conf` 无效白名单并扩展双端 `baseline-prof.txt`。
+- **声明式 `ClearCardGroup` 与 `LazyListScope.clearCardItems`**：
+  - 新增零副作用声明式卡片组 `ClearCardGroup`（`ClearCardGroupScope.item` 自动渲染组内单条分割线并屏蔽内部 `LocalSuppressRowDivider`）与 `LazyListScope.clearCardItems` / `clearCardItemsIndexed`；与旧版 `CardFlow` 100% 向后兼容共存。
+
+### 共用 Compose 库反哺升级（`:clearkit-ui`，P1）
+- **语义令牌与字阶扩展**：`ClearColors` 与 `ClearViewColors` 双端同步新增 `onOk`、`info`、`infoSoft`、`onInfoSoft`、`codeSurface`、`codeText`、`codeBorder`，`clearColors` / `clearViewColors` 新增 `highContrast: Boolean = false` 高对比度模式；`ClearType` 新增 `mono`（12.5sp/18sp 等宽代码/日志）、`monoCaption`（11sp/15sp 等宽注解）并为 `display` 开启 `tnum` 等宽数字。
+- **高价值通用组件反哺**：
+  - 日志与诊断套件（`Diagnostics.kt`）：`SeverityLevel`、`SeverityBadge`（`CRITICAL`/`ERROR`/`WARN`/`INFO`/`OK`）、`StatusDot`、`ClearCodeBlock`（行号/等宽/复制/换行）、`ClearLogRow`、`ClearStackTraceCard`（可展开完整堆栈 + 一键复制）；
+  - 边界态与进度套件（`Steppers.kt`）：`EmptyStateCard`、`ErrorStateCard`、`SummaryBannerCard`、`BannerActionPill`、`ClearStepper`（`StepState` / `StepItem`）、`ClearLinearProgress`、`ProgressRow`；
+  - 检索与多选套件（`Pickers.kt` / `ChipGroup.kt`）：`ClearSearchField`、`ClearSearchablePicker`、`ClearMultiSearchablePicker`、`ClearChipGroup`（基于 `FlowRow` 自适应换行，绝不右缘裁切）、`ClearSingleChipGroup`；
+  - 实物预览工具箱（`preview/SchematicKit.kt`）：`rememberPreviewPulseState`、`Modifier.clearPreviewHotspot`（G² 裁切内高亮脉冲）、`PreviewControlBar`、`PreviewSceneTabs`、`PreviewStageFrame`、`PreviewPagerStage`、`PreviewCompactCard`（完全保留原 `LivePreview.kt` 符号并修复 `LocalInCard` 双层卡片嵌套）。
+
+### 宿主端纯 View 套件反哺升级（`:clearkit-view`，P1）
+- **零依赖 G² 圆角与感知基础设施**：新增 `SmoothRoundRectDrawable` / `SmoothCornerMath`（纯数学 G² 连续曲率超椭圆，API 33+ `Outline.setPath` + API 28–32 圆角平滑退化）、`HostHaptics` / `HostHaptic`（对齐 Compose 线性马达分级）、`HostThemeResolver` / `HostThemeMode`（含 Android 14+ `UiModeManager.contrast` 高对比度感知）。
+- **纯净窗口、浮窗与交互对齐**：
+  - 新增 `HostWindow.configureCleanDialogWindow` 与 `HostDialog`（`show` / `confirm` / `input`），彻底剥离系统 `FLAG_DIM_BEHIND` 灰泥底并统一干净浅/深色 G² 底面；
+  - 新增 `HostFloatingPanel`（360° GPU 拖拽 + 双底角 44dp 缩放把手 + 94/92/60 可读性不透明度底线 + 闲置柔和透明 + 触摸穿透 + `clipToOutline = true`）与纯 JVM 可测 `HostFloatingPanelMath`；
+  - `HostToast` 全入口主线程自动派发、去重续期、队列上限与 `HostToastQueue` 纯状态机；
+  - `HostSheet` 新增 `headerExtra`、滚动显隐 0.5dp 页头分割线、G² 28dp 顶圆角、`confirm(..., solidDanger)` 及与 `ClearEditSheet` 齐平的 `HostSheet.edit(...)`（含 `isDirty` 内联放弃确认条）；
+  - `HostUi` 新增 `smoothRounded` / `smoothTopRounded`、`sectionHeader`、`searchBar`、`chipRow`、`flowChipGroup`（自适应换行）、`codeBlock`、`logBlock`、`metricTile`、`metricRow`、`emptyState`、`errorState`、`loadingRow`、`checkboxRow`、`optionRow`、`expandableCard`、`progressBar`、`stackedMetricBar`、`hueBadge`、`hueTile`，并全面补齐 `clipToOutline = true`。
+
+### 测试倍增、陈列馆、模板与文档同步（P2）
+- 扩充 `ClearKitComposeTest`、`ClearKitViewTest`，并在 `:catalog` 新增 `ClearKitParityAndComponentsTest`（Compose ↔ View 38+ 色值跨 7 色系 × 浅/深 × 普通/高对比度逐位校验 + 真实 Compose UI 与 Pure-View Activity 交互测试）；
+- 更新 `:catalog` 陈列馆展示全部 v2.3 能力并修复 `PreviewCatalogTab` 双边距；同步 `starter/`（移除 v1.0 `#F3F5F4` / `#0F1413` 硬编码，直接基于 `clearColors` / `HostThemeResolver` 动态派生）；升级 `scripts/release.sh` 动态读取版本号并清理文档个人本机路径。
+
 ## 2.2.1（2026-12-10）
 
 ### 共用 Compose 库（`:clearkit-ui`）

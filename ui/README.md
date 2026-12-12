@@ -24,8 +24,14 @@ implementation("io.github.wzgrx.clearkit:clearkit-ui")
 implementation("io.github.wzgrx.clearkit:clearkit-view")
 ```
 
-### 方式 C：本地 / 私有 Maven 制品
-在 ClearKit 根目录执行 `./gradlew publishToMavenLocal`，业务模块即可按坐标 `io.github.wzgrx.clearkit:clearkit-ui:<version>` 与 `io.github.wzgrx.clearkit:clearkit-view:<version>` 引入（含 sources jar）。
+### 方式 C：本地 / 私有 Maven 制品（支持 `:clearkit-bom`）
+在 ClearKit 根目录执行 `./gradlew publishToMavenLocal`，业务模块即可通过 BOM 统一对齐版本引入（含 sources jar）：
+
+```kotlin
+implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.3.0"))
+implementation("io.github.wzgrx.clearkit:clearkit-ui")
+implementation("io.github.wzgrx.clearkit:clearkit-view")
+```
 
 > 使用方式 A 时，版本跟随业务模块自己的 `gradle/libs.versions.toml`：`plugins`（`android-library`、`kotlin-compose`）；`versions`（`compileSdk`、`compileSdkMinor`、`buildTools`、`minSdk`）；`libraries`（`androidx-compose-bom`、`androidx-compose-ui`、`androidx-compose-foundation`、`androidx-compose-material3`、`androidx-activity-compose`、`androidx-lifecycle-runtime-compose`、`androidx-lifecycle-viewmodel-compose`、`backdrop`、`kyant-shapes`、`junit`）。
 
@@ -35,12 +41,12 @@ implementation("io.github.wzgrx.clearkit:clearkit-view")
 
 | 包 | 核心 API |
 |---|---|
-| `theme` | `ClearColors`（暖纸浅色 `#F6F6F3` / 近黑深色 `#0E0F10` 中性色）、`ClearAccent`（`Teal` / `Rose` / `Copper` / `from(seed)`，WCAG AA ≥ 4.5:1）、`contrastRatio`、`parseAccent`、`ClearType` 九档字号、`ClearHue` 九色相、`ClearShapes` / `ClearShapeTokens`（G² 连续曲率圆角）、`Radius`、`Space`、`ClearTheme`、`Clear.colors/type/shapes/haptics/compact/reduceMotion/glass` |
+| `theme` | `ClearColors`（暖纸浅色 `#F6F6F3` / 近黑深色 `#0E0F10`、含 `onOk` / `info` / `infoSoft` / `onInfoSoft` / `codeSurface` / `codeText` / `codeBorder` 与 `highContrast` 高对比度模式）、`ClearAccent`（`Teal` / `Rose` / `Copper` / `from(seed)`，WCAG AA ≥ 4.5:1）、`bestOnColor`、`contrastRatio`、`parseAccent`、`ClearType`（含 `micro`、`mono`、`monoCaption` 与 `display` 等宽数字 `tnum`）、`ClearHue` 九色相、`ClearShapes` / `ClearShapeTokens`（G² 连续曲率圆角 + 常用尺寸预缓存）、`Radius`、`Space`、`ClearTheme`、`Clear.colors/type/shapes/haptics/compact/reduceMotion/lowPower/glass` |
 | `motion` | `RubberBandOverscroll` / `Rubber`（120Hz 速度契约修正版）、`ClearHaptics` / `ClearHaptic` / `LocalClearHaptics`（Android 14+ 分级线性马达触觉）、`PressIndication`、`liquidGlass` / `headerGlass` / `LocalClearLowPower` / `Glass` / `LocalGlassBackdrop`、`ClearMotion`、`ClearSprings` |
-| `icons` | `ClearIcons`：80+ 枚 24×24、2px 圆头统一线条图标（含悬浮球、正则、传感器、调试、代码、导入导出、终端等） |
-| `components` | 卡片流（`CardFlow`、`CardRow`、`CardSegment`、`InCard`、`CloseCard`、`SectionLabel`、`GroupLabel`、`Card`、`SummaryCard`、`PageSummary`、`EntryCard`、`CountChip`）；列表与输入（`ListRow`、`NavRow`、`SwitchRow`、`CheckboxRow`、`SliderRow`、`ClearSlider`、`PickerRow`、`ValueRow`、`CategoryRow`、`UndoRow`、`ClearSwitch`、`ClearTextField`、`Segmented`、`FilterPill(s)`、`ClearChip`、`SearchBar`）；高级交互与反馈（`ExpandableCard`、`ClearDropdown`、`SplitButton`、`FloatingActionBar`、`ClearPullToRefresh`、`ClearShimmer` / `SkeletonRow`、`ClearDialog` / `ConfirmDialog` / `InputDialog`、`ClearToastHost` / `ClearToastState` / `FloatingUndoBar` / `LocalClearToast`、`ClearSheet`、`ClearEditSheet`、`ClearConfirmSheet`、`Notice`、`PillButton`、`BottomActions`、`IconButton`、`LoadingState`、`EmptyState`、`ErrorState`）；首页与媒体（`BlockHeading`、`HeroCard`、`HeroCarousel` 全套、`TileGrid`、`ToggleTile`、`QuickGrid`、`ProgressBar`、`ProgressCard`、`CoverCard`、`MasonryColumns`、`ThumbRow`） |
-| `preview` | `LivePreviewCanvas`、`LivePreviewController` / `rememberLivePreviewController`、`LivePreviewScope`、`PreviewHotspot`、`PreviewHotspotChip`、`PreviewMediaStage`、`PreviewSectionBox`、`PreviewDiffToggle`（「已净化 / 原貌」对比胶囊）、`PreviewLegendRow` |
-| `shell` | `ClearShell`（支持 `adaptive = true` 大屏自适应 + 内置 `LocalClearToast`）、`ClearWindowSizeClass` / `LocalWindowSizeClass`、`GlassNavRail`、`AdaptiveTwoPane`、`PageStack`、`PageMotion`、`CardOrigin`、`PageHeader`（滚动渐进 `headerGlass`）、`PageFrame`、`LazyPageFrame` / `LazyCardGroup` / `ScrollPageFrame`、`ScrollBackdropBudget`、`GlassTabBar` / `ShellTab`、`Navigator`、`UnsavedGuard`（基于 `ClearConfirmSheet` + `onDiscard` 回滚）、`DropWindowBackground` |
+| `icons` | `ClearIcons`：90+ 枚 24×24、2px 圆头统一线条图标（含悬浮球、正则、传感器、调试、代码、导入导出、终端、雷达、扫码、数据库等） |
+| `components` | 声明式与卡片流（`ClearCardGroup`、`LazyListScope.clearCardItems` / `clearCardItemsIndexed`、`CardSurface`、`ClearDivider`、`LazyCardRow`、`MetricTile`、`StackedMetricBar`、`ClearCompactField`、`CardFlow`、`CardRow`、`CardSegment`、`InCard`、`CloseCard`、`SectionLabel`、`GroupLabel`、`Card`、`SummaryCard`、`PageSummary`、`EntryCard`、`CountChip`）；诊断与状态（`SeverityLevel`、`SeverityBadge`、`StatusDot`、`ClearCodeBlock`、`ClearLogRow`、`ClearStackTraceCard`）；边界态与步进器（`EmptyStateCard`、`ErrorStateCard`、`SummaryBannerCard`、`BannerActionPill`、`ClearStepper`、`ClearLinearProgress`、`ProgressRow`）；检索与多选（`ClearSearchField`、`ClearSearchablePicker`、`ClearMultiSearchablePicker`、`ClearChipGroup`、`ClearSingleChipGroup`）；列表与输入（`ListRow`、`NavRow`、`SwitchRow`、`CheckboxRow`、`SliderRow`、`ClearSlider`（支持 `0f..1f` 浮点步进与预设）、`PickerRow`、`ValueRow`、`CategoryRow`、`UndoRow`、`ClearSwitch`、`ClearTextField`、`Segmented`、`FilterPill(s)`、`ClearChip`、`SearchBar`）；高级交互与反馈（`ExpandableCard`、`ClearDropdown`、`SplitButton`、`FloatingActionBar`、`ClearPullToRefresh`、`ClearShimmer` / `SkeletonRow`、`ClearDialog` / `ConfirmDialog` / `InputDialog`、`ClearToastHost` / `ClearToastState` / `FloatingUndoBar` / `LocalClearToast`、`ClearSheet`、`ClearEditSheet`、`ClearConfirmSheet`、`Notice`、`PillButton`、`BottomActions`、`IconButton`、`LoadingState`、`EmptyState`、`ErrorState`）；首页与媒体（`BlockHeading`、`HeroCard`、`HeroCarousel` 全套、`TileGrid`、`ToggleTile`、`QuickGrid`、`ProgressBar`、`ProgressCard`、`CoverCard`、`MasonryColumns`、`ThumbRow`） |
+| `preview` | `LivePreviewCanvas`、`LivePreviewController` / `rememberLivePreviewController`、`LivePreviewScope`、`PreviewHotspot`、`PreviewHotspotChip`、`PreviewMediaStage`、`PreviewSectionBox`、`PreviewDiffToggle`、`PreviewLegendRow`；v2.3 `SchematicKit`：`rememberPreviewPulseState`、`Modifier.clearPreviewHotspot`、`PreviewControlBar`、`PreviewSceneTabs`、`PreviewStageFrame`、`PreviewPagerStage`、`PreviewCompactCard` |
+| `shell` | `ClearShell`（支持 `adaptive = true` 大屏自适应 + 内置 `LocalClearToast`）、`ClearWindowSizeClass` / `LocalWindowSizeClass`、`GlassNavRail`、`AdaptiveTwoPane`、`PageStack`、`PageMotion`、`CardOrigin`、`PageHeader`（滚动渐进 `headerGlass`）、`PageFrame`、`LazyPageFrame` / `LazyCardGroup` / `ScrollPageFrame`、`ScrollBackdropBudget`、`GlassTabBar` / `ShellTab`、`Navigator`、`UnsavedGuard`（基于 `ClearConfirmSheet` + `onDiscard` / `onSaveAsync`）、`DropWindowBackground` |
 
 ---
 
@@ -75,9 +81,9 @@ LivePreviewCanvas(
 ## 4. 宿主端（View）：`io.github.wzgrx.clearkit.view`
 
 详细文档与安全纪律见 [../docs/12-host-view-kit.md](../docs/12-host-view-kit.md)。核心能力：
-- **配色与令牌**：`clearViewColors`、`ViewAccent.from(seedArgb)`、`parseViewAccent`、`viewContrastRatio`、`ViewRadius`、`ViewSpace`、`ViewType`、`ViewHue`、`ViewMotion.physic`。
-- **物理与布局纯函数（100% JVM 可测）**：`HostSpringPhysics`、`HostViewSpring`（120Hz `Choreographer`）、`HostSpringInterpolator`、`HostCapsuleMetrics`、`HostPanelPlacement`、`HostSheetDragMath`、`HostToastTiming`。
-- **开箱即用宿主浮层**：`HostUi`（原子控件工厂）、`HostFloatingCapsule`（免悬浮窗权限 `decorView` 悬浮球 + 弹簧贴边 + 6dp 自动收折把手）、`HostSheet`（阻尼拖拽关闭底部抽屉 + Android 12+ 可选 `RenderEffect` 虚化）、`HostToast`（队列提示条 + 顶部环形进度胶囊）与 `HostInsets` 安全区工具。
+- **配色、G² 圆角与系统感知**：`clearViewColors(..., highContrast)`、`ViewAccent.from(seedArgb)`、`HostThemeResolver`（含 Android 14+ 高对比度）、`SmoothRoundRectDrawable` / `SmoothCornerMath`（零依赖 G² 连续曲率超椭圆）、`HostHaptics`、`ViewRadius`、`ViewSpace`、`ViewType`（含 `MONO` / `MONO_CAPTION`）、`ViewHue`、`ViewMotion.physic`。
+- **物理与布局纯函数（100% JVM 可测）**：`HostSpringPhysics`、`HostViewSpring`（120Hz `Choreographer`）、`HostSpringInterpolator`、`HostCapsuleMetrics`、`HostPanelPlacement`、`HostFloatingPanelMath`、`HostSheetDragMath`、`HostSheetMetrics`、`HostToastTiming`、`HostToastQueue`。
+- **开箱即用宿主浮层与全套控件**：`HostWindow.configureCleanDialogWindow` & `HostDialog`（零灰泥底纯净对话框）、`HostFloatingPanel`（360° 拖拽 + 双底角缩放 + 可读性底面底线）、`HostFloatingCapsule`（免权限 `decorView` 悬浮球 + 弹簧贴边 + 6dp 自动收折把手）、`HostSheet`（`show` / `confirm` / `edit` 阻尼拖拽抽屉 + Android 12+ 虚化）、主线程安全 `HostToast`、`HostInsets` 安全区工具及完备 `HostUi` 控件（`sectionHeader`、`searchBar`、`chipRow`、`flowChipGroup`、`codeBlock`、`logBlock`、`metricTile`、`metricRow`、`emptyState`、`errorState`、`loadingRow`、`checkboxRow`、`optionRow`、`expandableCard`、`progressBar`、`stackedMetricBar`、`hueBadge`、`hueTile` 等）。
 
 ---
 

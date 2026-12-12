@@ -120,8 +120,9 @@ def apply_accent(root: Path, package: str, seed_hex: str) -> dict[str, str]:
     theme_kt = root / "app" / "src" / "main" / "kotlin" / pkg_rel / "app" / "ui" / "theme" / "Theme.kt"
     if theme_kt.is_file():
         s = theme_kt.read_text(encoding="utf-8")
-        # 浅色与深色基线默认青绿色槽位精准替换
+        # 兼容 v2.3 ClearKit 单源委托种子与历史静态色槽
         repl = [
+            ("val DEFAULT_ACCENT_COLOR = Color(0xFF0B6E69)", f"val DEFAULT_ACCENT_COLOR = Color(0xFF{t['light_accent']})"),
             ("accent = Color(0xFF0B6E69),", f"accent = Color(0xFF{t['light_accent']}),"),
             ("onAccent = Color.White,", f"onAccent = Color(0xFF{t['light_on']}),"),
             ("accentSoft = Color(0xFFDCF1EE),", f"accentSoft = Color(0xFF{t['light_soft']}),"),
@@ -143,6 +144,7 @@ def apply_accent(root: Path, package: str, seed_hex: str) -> dict[str, str]:
     if host_theme.is_file():
         s = host_theme.read_text(encoding="utf-8")
         repl = [
+            ('const val DEFAULT_ACCENT_HEX = "#0B6E69"', f'const val DEFAULT_ACCENT_HEX = "#{t["light_accent"]}"'),
             ('val accent = c("#0B6E69", "#4FD1C5")', f'val accent = c("#{t["light_accent"]}", "#{t["dark_accent"]}")'),
             ('val onAccent = c("#FFFFFF", "#00302C")', f'val onAccent = c("#{t["light_on"]}", "#{t["dark_on"]}")'),
             ('val accentText = c("#0B6E69", "#4FD1C5")', f'val accentText = c("#{t["light_ink"]}", "#{t["dark_ink"]}")'),

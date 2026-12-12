@@ -1,5 +1,6 @@
 package io.github.wzgrx.clearkit.ui.motion
 
+import android.annotation.SuppressLint
 import android.os.Build
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.animation.core.Spring
@@ -52,6 +53,7 @@ object Glass {
  * 折射按它的圆角计算。[enabled] 为 false、低功耗模式、主题关了玻璃或没有背景来源时用玻璃色加细边。
  * 可选 [interactiveScale] 支持按压/拖拽时的轻微液态形变，在绘制阶段读取零重组。
  */
+@SuppressLint("ComposableModifierFactory")
 @Composable
 fun Modifier.liquidGlass(
     shape: RoundedRectangularShape,
@@ -77,7 +79,7 @@ fun Modifier.liquidGlass(
         return scaled.background(colors.glass, shape).border(0.5.dp, colors.glassLine, shape)
     }
     // 浅色模式提高暖白薄纱不透明度（0.86f），避免后方高饱和红绿按钮透出形成脏色污渍；深色保持 0.62f 稳重通透
-    val tint = if (colors.isDark) colors.surface.copy(alpha = 0.62f) else Color(0xFFFAFAF8).copy(alpha = 0.86f)
+    val tint = if (colors.isDark) colors.surface.copy(alpha = 0.62f) else colors.glass.copy(alpha = 0.86f)
     return scaled.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
@@ -96,20 +98,24 @@ fun Modifier.liquidGlass(
  * 顶部页头随滚动渐进呈现的轻质磨砂与底部分割线（参考 HyperOS / iOS 顶栏）：
  * 列表在顶部时完全融入页面底色；滚出后在绘制阶段平滑浮出表面薄纱与细边，零额外重组。
  */
+@SuppressLint("ComposableModifierFactory")
 @Composable
 fun Modifier.headerGlass(scrolled: Boolean): Modifier {
     val c = Clear.colors
     val reduce = Clear.reduceMotion
+    val lowPower = LocalClearLowPower.current
     val progress by animateFloatAsState(
         targetValue = if (scrolled) 1f else 0f,
-        animationSpec = tween(durationMillis = if (reduce) 0 else 180),
+        animationSpec = tween(durationMillis = if (reduce || lowPower) 0 else ClearMotion.HEADER),
         label = "headerGlassProgress",
     )
     return this.drawBehind {
         drawRect(c.ground)
         if (progress > 0.005f) {
-            val veil = if (c.isDark) c.surface.copy(alpha = 0.72f * progress) else Color.White.copy(alpha = 0.65f * progress)
-            drawRect(veil)
+            if (!lowPower) {
+                val veil = if (c.isDark) c.surface.copy(alpha = 0.72f * progress) else c.surface.copy(alpha = 0.65f * progress)
+                drawRect(veil)
+            }
             val stroke = 0.5.dp.toPx()
             drawLine(
                 color = c.line.copy(alpha = progress),

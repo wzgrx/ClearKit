@@ -2,6 +2,7 @@ package io.github.wzgrx.clearkit.ui.shell
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,6 +17,7 @@ import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import kotlinx.coroutines.launch
 
 /** 页面间跳转：[open] 压一页，[back] 退一页（栈底时退出单页入口）。 */
+@Stable
 class Navigator(
     private val stack: MutableList<String>,
     private val onExit: (() -> Unit)?,

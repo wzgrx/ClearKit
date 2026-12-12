@@ -23,7 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -47,7 +48,10 @@ fun ClearDialog(
 ) {
     val c = Clear.colors
     val shape = Clear.shapes.dialog
-    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.82f).coerceAtLeast(320f).dp
+    val containerHeightDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp().value
+    }.let { if (it > 0f) it else 800f }
+    val maxDialogHeight = (containerHeightDp * 0.82f).coerceAtLeast(320f).dp
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(

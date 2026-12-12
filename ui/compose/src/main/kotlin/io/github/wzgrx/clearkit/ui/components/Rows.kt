@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,15 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
@@ -222,12 +221,20 @@ fun ClearSwitch(checked: Boolean, enabled: Boolean = true) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
-            Modifier.offset { IntOffset((3.dp + 18.dp * p).roundToPx(), 0) }.size(20.dp).shadow(2.dp, CircleShape).clip(CircleShape)
+            Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    translationX = (3.dp + 18.dp * p).toPx()
+                    shadowElevation = 2.dp.toPx()
+                    shape = CircleShape
+                    clip = true
+                }
                 .background(Color.White.copy(alpha = if (enabled) 1f else 0.8f)),
         )
     }
 }
 
+@Immutable
 enum class Tone { INFO, OK, WARN, DANGER }
 
 /** 小标签（“重开生效”“大会员”）。v2.2.0 起 `Tone.OK` 统一为语义绿 `okSoft` / `onOkSoft`；如需强调色底可传 `accent = true`。 */

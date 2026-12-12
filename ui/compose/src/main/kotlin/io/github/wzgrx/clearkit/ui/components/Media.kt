@@ -173,7 +173,7 @@ fun ThumbBox(badge: String? = null, content: @Composable BoxScope.() -> Unit) {
         content()
         if (badge != null) {
             Text(
-                badge, fontSize = 10.sp, lineHeight = 14.sp, color = Color.White, maxLines = 1,
+                badge, fontSize = 11.sp, lineHeight = 15.sp, color = Color.White, maxLines = 1,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(s.rounded(4.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 4.dp),
             )
         }

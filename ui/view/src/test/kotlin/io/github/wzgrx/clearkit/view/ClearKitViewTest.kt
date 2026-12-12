@@ -306,4 +306,128 @@ class ClearKitViewTest {
         assertEquals(950f, tight.right, 0.001f)
         assertEquals(1020f, tight.bottom, 0.001f)
     }
+
+    @Test
+    fun inverseAccentMatchesOppositeAccentInkAndV23TokensMeetWcagAa() {
+        for (dark in listOf(false, true)) {
+            for (hc in listOf(false, true)) {
+                val teal = clearViewColors(ViewAccent.Teal, dark = dark, highContrast = hc)
+                if (!hc) {
+                    // 回归校验：v2.3 修复 inverseAccent 改用 opposite.accentInk（不再用 accent）
+                    val expected = if (dark) ViewAccent.Teal.light[3] else ViewAccent.Teal.dark[3]
+                    assertEquals("Teal inverseAccent 应与 opposite.accentInk 对齐 (dark=$dark)", expected, teal.inverseAccent)
+                }
+                assertTrue("onOk/ok >= 4.5", viewContrastRatio(teal.onOk, teal.ok) >= 4.5)
+                assertTrue("onInfoSoft/infoSoft >= 4.5", viewContrastRatio(teal.onInfoSoft, teal.infoSoft) >= 4.5)
+                assertTrue("codeText/codeSurface >= 7.0", viewContrastRatio(teal.codeText, teal.codeSurface) >= 7.0)
+                if (hc) {
+                    assertTrue("高对比正文 >= 10.0", viewContrastRatio(teal.text, teal.surface) >= 10.0)
+                    assertTrue("高对比 accentInk >= 7.0", viewContrastRatio(teal.accentInk, teal.surface) >= 7.0)
+                }
+            }
+        }
+        assertEquals(46f, ViewType.DISPLAY, 0.001f)
+        assertEquals(16f, ViewType.ITEM_STRONG, 0.001f)
+        assertEquals(11f, ViewType.MICRO, 0.001f)
+        assertEquals(13f, ViewType.MONO, 0.001f)
+        assertEquals(12f, ViewType.MONO_CAPTION, 0.001f)
+    }
+
+    @Test
+    fun smoothCornerMathClampsDegenerateAndOversizedRadiiSafely() {
+        val zero = SmoothCornerMath.clampRadii(0f, 100f, 20f, 20f, 20f, 20f)
+        assertTrue(zero.all { it == 0f })
+
+        val clamped = SmoothCornerMath.clampRadii(40f, 40f, 30f, 30f, 30f, 30f)
+        assertEquals(20f, clamped[0], 0.01f)
+        assertEquals(20f, clamped[1], 0.01f)
+        assertEquals(20f, clamped[2], 0.01f)
+        assertEquals(20f, clamped[3], 0.01f)
+
+        assertEquals(25.6f, SmoothCornerMath.smoothExtent(20f, 50f), 0.01f)
+        assertEquals(20f, SmoothCornerMath.smoothExtent(20f, 20f), 0.01f)
+        assertEquals(0f, SmoothCornerMath.smoothExtent(-5f, 20f), 0.01f)
+    }
+
+    @Test
+    fun hostHapticsAndThemeResolverMapAllModesAndApiLevels() {
+        assertEquals(android.view.HapticFeedbackConstants.SEGMENT_FREQUENT_TICK, HostHaptics.resolveConstant(HostHaptic.TICK, android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+        assertEquals(android.view.HapticFeedbackConstants.TOGGLE_ON, HostHaptics.resolveConstant(HostHaptic.TOGGLE_ON, android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+        assertEquals(android.view.HapticFeedbackConstants.TOGGLE_OFF, HostHaptics.resolveConstant(HostHaptic.TOGGLE_OFF, android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+        assertEquals(android.view.HapticFeedbackConstants.CONFIRM, HostHaptics.resolveConstant(HostHaptic.CONFIRM, android.os.Build.VERSION_CODES.R))
+        assertEquals(android.view.HapticFeedbackConstants.REJECT, HostHaptics.resolveConstant(HostHaptic.REJECT, android.os.Build.VERSION_CODES.R))
+        assertEquals(android.view.HapticFeedbackConstants.CLOCK_TICK, HostHaptics.resolveConstant(HostHaptic.TICK, android.os.Build.VERSION_CODES.P))
+
+        assertTrue(HostThemeResolver.resolveDark(HostThemeMode.DARK, systemDark = false))
+        assertFalse(HostThemeResolver.resolveDark(HostThemeMode.LIGHT, systemDark = true))
+        assertTrue(HostThemeResolver.resolveDark(HostThemeMode.SYSTEM, systemDark = true))
+        assertFalse(HostThemeResolver.resolveDark(HostThemeMode.SYSTEM, systemDark = false))
+        assertEquals(HostThemeMode.DARK, HostThemeMode.fromName("dark"))
+        assertEquals(HostThemeMode.LIGHT, HostThemeMode.fromName("LIGHT"))
+        assertEquals(HostThemeMode.SYSTEM, HostThemeMode.fromName(null))
+        assertFalse(HostThemeResolver.isHighContrastScore(0.2f))
+        assertTrue(HostThemeResolver.isHighContrastScore(0.5f))
+        assertTrue(HostThemeResolver.isHighContrastScore(1.0f))
+        assertFalse(HostThemeResolver.isHighContrastScore(Float.NaN))
+    }
+
+    @Test
+    fun hostFloatingPanelMathEnforcesOpacityFloorsResizeAndNormalization() {
+        assertEquals(94, HostFloatingPanelMath.enforceReadabilityOpacityPct(40, dark = false, passThroughOutside = false))
+        assertEquals(92, HostFloatingPanelMath.enforceReadabilityOpacityPct(40, dark = true, passThroughOutside = false))
+        assertEquals(60, HostFloatingPanelMath.enforceReadabilityOpacityPct(30, dark = false, passThroughOutside = true))
+        assertEquals(100, HostFloatingPanelMath.enforceReadabilityOpacityPct(140, dark = false))
+
+        // 右下角缩放夹紧在安全视口内
+        val (rLeft, rW, rH) = HostFloatingPanelMath.computeDualCornerResize(
+            fromLeftCorner = false,
+            startLeftPx = 100,
+            startWidthPx = 400,
+            startHeightPx = 500,
+            dxPx = 900,
+            dyPx = -400,
+            visLeft = 0, visTop = 80, visRight = 1080, visBottom = 2200,
+            minWidthPx = 300, minHeightPx = 320, marginPx = 20, currentTopPx = 200,
+        )
+        assertEquals(100, rLeft)
+        assertEquals(960, rW) // 1080 - 20 - 100
+        assertEquals(320, rH)
+
+        // 左下角缩放同步左移 left 保持右缘固定
+        val (lLeft, lW, lH) = HostFloatingPanelMath.computeDualCornerResize(
+            fromLeftCorner = true,
+            startLeftPx = 300,
+            startWidthPx = 400,
+            startHeightPx = 500,
+            dxPx = -100,
+            dyPx = 120,
+            visLeft = 0, visTop = 80, visRight = 1080, visBottom = 2200,
+            minWidthPx = 300, minHeightPx = 320, marginPx = 20, currentTopPx = 200,
+        )
+        assertEquals(200, lLeft)
+        assertEquals(500, lW)
+        assertEquals(620, lH)
+
+        val (nx, ny) = HostFloatingPanelMath.normalizePosition(220, 400, 400, 500, 0, 100, 1080, 2100, 20)
+        val (rx, ry) = HostFloatingPanelMath.denormalizePosition(nx, ny, 400, 500, 0, 100, 1080, 2100, 20)
+        assertTrue(kotlin.math.abs(rx - 220) <= 2)
+        assertTrue(kotlin.math.abs(ry - 400) <= 2)
+    }
+
+    @Test
+    fun hostToastQueueDeduplicatesRefreshesAndEnforcesBoundedFifo() {
+        val q = HostToastQueue<Int>(maxQueueSize = 2)
+        assertEquals(HostToastQueue.Outcome.SHOW_NOW, q.offer("A", null, null, 1, enqueue = true))
+        assertEquals(HostToastQueue.Outcome.REFRESH_CURRENT, q.offer("A", null, null, 2, enqueue = true))
+        assertEquals(2, q.current?.payload)
+
+        assertEquals(HostToastQueue.Outcome.ENQUEUED, q.offer("B", null, null, 3, enqueue = true))
+        assertEquals(HostToastQueue.Outcome.ENQUEUED, q.offer("C", null, null, 4, enqueue = true))
+        assertEquals(HostToastQueue.Outcome.ENQUEUED, q.offer("D", null, null, 5, enqueue = true))
+        assertEquals(2, q.pendingCount)
+        assertFalse(q.removeByMessage("B")) // 已被淘汰
+        assertEquals("C", q.onDismissed()?.message)
+        assertEquals("D", q.onDismissed()?.message)
+        assertNull(q.onDismissed())
+    }
 }

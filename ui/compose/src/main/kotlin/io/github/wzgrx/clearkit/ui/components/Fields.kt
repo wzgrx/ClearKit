@@ -33,11 +33,18 @@ fun ClearTextField(
     textStyle: androidx.compose.ui.text.TextStyle? = null,
 ) {
     // 在开着的卡片里（分组标题下面）时，放进卡片的一段里；调用方给的左右留白正好是卡片内边距
+    val nested = LocalInCard.current
+    if (nested) {
+        ClearTextFieldBody(value, onValueChange, modifier, enabled, readOnly, label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions, singleLine, maxLines, minLines, textStyle)
+        return
+    }
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
-    val nested = LocalInCard.current
-    val inCard = remember(flow, rev, nested) { flow.open && !nested }
+    val inCard = remember(flow, rev) { flow.open }
     if (inCard) {
+        androidx.compose.runtime.DisposableEffect(flow) {
+            onDispose { flow.invalidateStructure() }
+        }
         CardSegment(top = false, bottom = false) {
             ClearTextFieldBody(value, onValueChange, modifier, enabled, readOnly, label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions, singleLine, maxLines, minLines, textStyle)
         }

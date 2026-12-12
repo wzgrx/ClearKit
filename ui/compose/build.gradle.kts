@@ -23,6 +23,7 @@ android {
     buildToolsVersion = libs.versions.buildTools.get()
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
+        consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -30,6 +31,9 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    lint {
+        disable += setOf("GradleDependency", "NewerVersionAvailable")
     }
     testOptions {
         unitTests.isReturnDefaultValues = true

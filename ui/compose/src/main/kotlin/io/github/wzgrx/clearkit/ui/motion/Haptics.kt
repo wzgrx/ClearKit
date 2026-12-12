@@ -15,6 +15,7 @@ import io.github.wzgrx.clearkit.ui.theme.Clear
  * 净界家族触觉反馈分级（规范 v2）：
  * 按交互语义区分马达波形，Android 14+ 自动映射精细线性马达常量，低版本平滑回退到标准触感常量。
  */
+@Immutable
 enum class ClearHaptic {
     /** 轻触点选、分段切换、底栏滑过刻度。 */
     TICK,

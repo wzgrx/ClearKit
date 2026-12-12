@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -203,11 +205,10 @@ fun MetricTile(
         }
         Text(
             text = value,
-            style = TextStyle(
+            style = Clear.type.mono.copy(
                 fontSize = 19.sp,
                 lineHeight = 24.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
             ),
             color = valueColor ?: if (selected) c.accentInk else c.text,
             maxLines = 1,
@@ -322,11 +323,10 @@ fun ClearCompactField(
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
             cursorBrush = SolidColor(if (isError) c.danger else c.accent),
-            textStyle = TextStyle(
+            textStyle = (if (monospace) Clear.type.mono else Clear.type.body).copy(
                 color = if (enabled) c.text else c.textDisabled,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
-                fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -448,6 +448,58 @@ fun LazyCardRow(
         }
         if (spec.drawOuterDivider) {
             ClearDivider(startIndent = dividerStartIndent)
+        }
+    }
+}
+
+/**
+ * `LazyColumn` 声明式虚拟化卡片分组 DSL（规范 v2.3.0）：
+ * 自动计算 `isFirst` / `isLast` 圆角与相邻单条分割线，内部放 `SwitchRow` / `NavRow` / `ListRow` 无需手传 `divider = false`，
+ * 彻底告别手动索引判断与双分割线隐患。
+ */
+fun <T> LazyListScope.clearCardItems(
+    items: List<T>,
+    key: ((item: T) -> Any)? = null,
+    contentType: (item: T) -> Any? = { "clearkit_card_row" },
+    divider: Boolean = true,
+    dividerStartIndent: Dp = CardPadding,
+    itemContent: @Composable ColumnScope.(item: T) -> Unit,
+) {
+    clearCardItemsIndexed(
+        items = items,
+        key = key?.let { k -> { _, item -> k(item) } },
+        contentType = { _, item -> contentType(item) },
+        divider = divider,
+        dividerStartIndent = dividerStartIndent,
+    ) { _, item ->
+        itemContent(item)
+    }
+}
+
+/** 带索引的 `LazyColumn` 声明式虚拟化卡片分组 DSL（规范 v2.3.0）。 */
+fun <T> LazyListScope.clearCardItemsIndexed(
+    items: List<T>,
+    key: ((index: Int, item: T) -> Any)? = null,
+    contentType: (index: Int, item: T) -> Any? = { _, _ -> "clearkit_card_row" },
+    divider: Boolean = true,
+    dividerStartIndent: Dp = CardPadding,
+    itemContent: @Composable ColumnScope.(index: Int, item: T) -> Unit,
+) {
+    val lastIndex = items.lastIndex
+    itemsIndexed(
+        items = items,
+        key = key,
+        contentType = contentType,
+    ) { idx, item ->
+        LazyCardRow(
+            isFirst = idx == 0,
+            isLast = idx == lastIndex,
+            divider = divider && idx < lastIndex,
+            dividerStartIndent = dividerStartIndent,
+        ) {
+            CompositionLocalProvider(LocalSuppressRowDivider provides true) {
+                itemContent(idx, item)
+            }
         }
     }
 }

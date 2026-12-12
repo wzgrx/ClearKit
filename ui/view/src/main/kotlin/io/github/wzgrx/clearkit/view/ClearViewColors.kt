@@ -46,7 +46,15 @@ data class ClearViewColors(
     val fieldBorder: Int = if (dark) 0xFF3C3E44.toInt() else 0xFFC8C9C4.toInt(),
     val inverseSurface: Int = text,
     val onInverseSurface: Int = surface,
-    val inverseAccent: Int = ensureViewContrast(accent, text, target = surface, minRatio = 4.5),
+    val inverseAccent: Int = ensureViewContrast(accentInk, text, target = if (dark) 0xFF0E1418.toInt() else 0xFFFFFFFF.toInt(), minRatio = 4.5),
+    /** v2.3.0 语义前景色、独立信息色与终端/代码表面令牌（全部附带默认值，100% 向后兼容）。 */
+    val onOk: Int = if (dark) 0xFF0A2A1A.toInt() else 0xFFFFFFFF.toInt(),
+    val info: Int = if (dark) 0xFF6BB1FF.toInt() else 0xFF1B64C2.toInt(),
+    val infoSoft: Int = if (dark) 0xFF152940.toInt() else 0xFFE7F0FD.toInt(),
+    val onInfoSoft: Int = if (dark) 0xFF9ACBFF.toInt() else 0xFF174A8B.toInt(),
+    val codeSurface: Int = if (dark) 0xFF111215.toInt() else 0xFFF3F4F0.toInt(),
+    val codeText: Int = if (dark) 0xFFE2E6EC.toInt() else 0xFF1C2026.toInt(),
+    val codeBorder: Int = if (dark) 0xFF2B2E35.toInt() else 0xFFDFDFD8.toInt(),
 )
 
 /** 一个模块的强调色（浅色、深色各一组：强调、强调上的字、浅底、浅底上的字）。 */
@@ -191,42 +199,80 @@ private fun ensureViewContrastAgainstBoth(
     return cur
 }
 
-fun clearViewColors(accent: ViewAccent, dark: Boolean): ClearViewColors {
+@JvmOverloads
+fun clearViewColors(accent: ViewAccent, dark: Boolean, highContrast: Boolean = false): ClearViewColors {
     val a = if (dark) accent.dark else accent.light
     val opp = if (dark) accent.light else accent.dark
+    val minRatio = if (highContrast) 7.0 else 4.5
     return if (dark) {
-        val text = 0xFFECEDEE.toInt()
+        val inverseBg = 0xFFECEDEE.toInt()
         val surface = 0xFF18191B.toInt()
-        val invAccent = ensureViewContrast(opp[0], text, target = surface, minRatio = 4.5)
+        val accentInk = if (highContrast) {
+            ensureViewContrastAgainstBoth(a[3], surface, a[2], target = 0xFFFFFFFF.toInt(), minRatio = 7.0)
+        } else {
+            a[3]
+        }
+        val invAccent = ensureViewContrast(opp[3], inverseBg, target = 0xFF0E1418.toInt(), minRatio = minRatio)
         ClearViewColors(
-            accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = a[3],
-            ground = 0xFF0E0F10.toInt(), surface = surface, muted = 0xFF232427.toInt(),
-            text = text, textSecondary = 0xFFA2A5AB.toInt(), textTertiary = 0xFF8C9098.toInt(), textDisabled = 0xFF5A5D63.toInt(),
-            line = 0xFF2A2B2F.toInt(), seg = 0xFF232427.toInt(), segOn = 0xFF37393D.toInt(), outline = 0xFF8A8D93.toInt(),
-            switchOff = 0xFF3A3C40.toInt(), chipBorder = 0xFF333539.toInt(),
+            accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = accentInk,
+            ground = if (highContrast) 0xFF050607.toInt() else 0xFF0E0F10.toInt(),
+            surface = surface,
+            muted = if (highContrast) 0xFF282A2E.toInt() else 0xFF232427.toInt(),
+            text = if (highContrast) 0xFFFFFFFF.toInt() else 0xFFECEDEE.toInt(),
+            textSecondary = if (highContrast) 0xFFD2D5DC.toInt() else 0xFFA2A5AB.toInt(),
+            textTertiary = if (highContrast) 0xFFB5B9C2.toInt() else 0xFF8C9098.toInt(),
+            textDisabled = 0xFF5A5D63.toInt(),
+            line = if (highContrast) 0xFF4A4D55.toInt() else 0xFF2A2B2F.toInt(),
+            seg = 0xFF232427.toInt(), segOn = 0xFF37393D.toInt(),
+            outline = if (highContrast) 0xFFB0B4BC.toInt() else 0xFF8A8D93.toInt(),
+            switchOff = if (highContrast) 0xFF52555C.toInt() else 0xFF3A3C40.toInt(),
+            chipBorder = if (highContrast) 0xFF5C6068.toInt() else 0xFF333539.toInt(),
             ok = 0xFF5CC994.toInt(), okSoft = 0xFF15301F.toInt(), warn = 0xFFF0B456.toInt(), warnSoft = 0xFF32270F.toInt(), onWarnSoft = 0xFFF5D597.toInt(),
             danger = 0xFFFF8A7E.toInt(), dangerSoft = 0xFF381A17.toInt(), onDangerSoft = 0xFFFFB3A8.toInt(),
             scrim = 0x99000000.toInt(), handle = 0xFF3A3C40.toInt(), pressed = 0xFF26272B.toInt(), dark = true,
             onOkSoft = 0xFF8BE5B7.toInt(), onWarn = 0xFF2A1E00.toInt(), onDanger = 0xFF3A0A08.toInt(),
-            recessed = 0xFF131416.toInt(), surfaceElevated = 0xFF1F2024.toInt(), fieldBorder = 0xFF3C3E44.toInt(),
-            inverseSurface = text, onInverseSurface = surface, inverseAccent = invAccent,
+            recessed = 0xFF131416.toInt(), surfaceElevated = 0xFF1F2024.toInt(),
+            fieldBorder = if (highContrast) 0xFF6B6F78.toInt() else 0xFF3C3E44.toInt(),
+            inverseSurface = inverseBg, onInverseSurface = surface, inverseAccent = invAccent,
+            onOk = 0xFF0A2A1A.toInt(),
+            info = 0xFF6BB1FF.toInt(), infoSoft = 0xFF152940.toInt(), onInfoSoft = 0xFF9ACBFF.toInt(),
+            codeSurface = 0xFF111215.toInt(), codeText = 0xFFE2E6EC.toInt(),
+            codeBorder = if (highContrast) 0xFF4A4D55.toInt() else 0xFF2B2E35.toInt(),
         )
     } else {
-        val text = 0xFF16171A.toInt()
+        val inverseBg = 0xFF16171A.toInt()
         val surface = 0xFFFFFFFF.toInt()
-        val invAccent = ensureViewContrast(opp[0], text, target = surface, minRatio = 4.5)
+        val accentInk = if (highContrast) {
+            ensureViewContrastAgainstBoth(a[3], surface, a[2], target = 0xFF0B0D10.toInt(), minRatio = 7.0)
+        } else {
+            a[3]
+        }
+        val invAccent = ensureViewContrast(opp[3], inverseBg, target = 0xFFFFFFFF.toInt(), minRatio = minRatio)
         ClearViewColors(
-            accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = a[3],
-            ground = 0xFFF6F6F3.toInt(), surface = surface, muted = 0xFFEFEFEB.toInt(),
-            text = text, textSecondary = 0xFF5C5F66.toInt(), textTertiary = 0xFF676A71.toInt(), textDisabled = 0xFFB0B2B6.toInt(),
-            line = 0xFFE8E8E3.toInt(), seg = 0xFFEFEFEB.toInt(), segOn = 0xFFFFFFFF.toInt(), outline = 0xFF74777D.toInt(),
-            switchOff = 0xFFD4D5D1.toInt(), chipBorder = 0xFFDADAD5.toInt(),
+            accent = a[0], onAccent = a[1], accentSoft = a[2], accentInk = accentInk,
+            ground = if (highContrast) 0xFFEEEEEC.toInt() else 0xFFF6F6F3.toInt(),
+            surface = surface,
+            muted = if (highContrast) 0xFFE5E5E0.toInt() else 0xFFEFEFEB.toInt(),
+            text = if (highContrast) 0xFF0A0B0D.toInt() else 0xFF16171A.toInt(),
+            textSecondary = if (highContrast) 0xFF32353B.toInt() else 0xFF5C5F66.toInt(),
+            textTertiary = if (highContrast) 0xFF44474F.toInt() else 0xFF676A71.toInt(),
+            textDisabled = 0xFFB0B2B6.toInt(),
+            line = if (highContrast) 0xFFB8B9B2.toInt() else 0xFFE8E8E3.toInt(),
+            seg = 0xFFEFEFEB.toInt(), segOn = 0xFFFFFFFF.toInt(),
+            outline = if (highContrast) 0xFF4C4F55.toInt() else 0xFF74777D.toInt(),
+            switchOff = if (highContrast) 0xFFAEB0AA.toInt() else 0xFFD4D5D1.toInt(),
+            chipBorder = if (highContrast) 0xFF9A9C96.toInt() else 0xFFDADAD5.toInt(),
             ok = 0xFF1F7A4D.toInt(), okSoft = 0xFFE4F2EA.toInt(), warn = 0xFF9A5A00.toInt(), warnSoft = 0xFFFAF0DC.toInt(), onWarnSoft = 0xFF5A3B00.toInt(),
             danger = 0xFFC2362B.toInt(), dangerSoft = 0xFFFBE9E6.toInt(), onDangerSoft = 0xFF8A1F14.toInt(),
             scrim = 0x59101112, handle = 0xFFD4D5D1.toInt(), pressed = 0xFFE7E7E2.toInt(), dark = false,
             onOkSoft = 0xFF145937.toInt(), onWarn = 0xFFFFFFFF.toInt(), onDanger = 0xFFFFFFFF.toInt(),
-            recessed = 0xFFF1F1ED.toInt(), surfaceElevated = surface, fieldBorder = 0xFFC8C9C4.toInt(),
-            inverseSurface = text, onInverseSurface = surface, inverseAccent = invAccent,
+            recessed = 0xFFF1F1ED.toInt(), surfaceElevated = surface,
+            fieldBorder = if (highContrast) 0xFF7D7F7A.toInt() else 0xFFC8C9C4.toInt(),
+            inverseSurface = inverseBg, onInverseSurface = surface, inverseAccent = invAccent,
+            onOk = 0xFFFFFFFF.toInt(),
+            info = 0xFF1B64C2.toInt(), infoSoft = 0xFFE7F0FD.toInt(), onInfoSoft = 0xFF174A8B.toInt(),
+            codeSurface = 0xFFF3F4F0.toInt(), codeText = 0xFF1C2026.toInt(),
+            codeBorder = if (highContrast) 0xFFB8B9B2.toInt() else 0xFFDFDFD8.toInt(),
         )
     }
 }
@@ -235,11 +281,13 @@ fun clearViewColors(accent: ViewAccent, dark: Boolean): ClearViewColors {
  * 便捷工厂：按自定义十六进制强调色 [accentHex]（支持 `#RRGGBB`/`RRGGBB`，为空或非法时回退 [fallback]，默认 [ViewAccent.Teal]）
  * 与深浅色状态生成与 Compose `ClearColors` 100% 同源的 [ClearViewColors]。
  */
+@JvmOverloads
 fun clearViewColors(
     accentHex: String?,
     dark: Boolean,
     fallback: ViewAccent = ViewAccent.Teal,
-): ClearViewColors = clearViewColors(ViewAccent.fromHex(accentHex, fallback), dark)
+    highContrast: Boolean = false,
+): ClearViewColors = clearViewColors(ViewAccent.fromHex(accentHex, fallback), dark, highContrast)
 
 /** 圆角（dp，规范 v1）：块 8 · 图标底 12 · 输入 14 · 小卡 16 · 卡片 20 · 状态卡 24 · 弹层 28。 */
 object ViewRadius {
@@ -262,16 +310,21 @@ object ViewSpace {
     const val SHEET_BOTTOM = 24f
 }
 
-/** 字号（sp，规范 v1）。 */
+/** 字号（sp，规范 v2.3，与 Compose `ClearType` 全面对齐，严禁低于 11sp）。 */
 object ViewType {
+    const val DISPLAY = 46f
     const val PAGE_TITLE = 26f
     const val TITLE = 20f
     const val SECTION = 17f
+    const val ITEM_STRONG = 16f
     const val ITEM = 15f
     const val BODY = 14f
     const val LABEL = 13f
     const val CAPTION = 12f
     const val SMALL = 11f
+    const val MICRO = 11f
+    const val MONO = 13f
+    const val MONO_CAPTION = 12f
 }
 
 /** 场景色（规范 v1，和 Compose 端的 ClearHue 同一套值）：图标底色和图标色，分类行、入口图标用。 */

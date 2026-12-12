@@ -56,16 +56,46 @@ jobs:
             --console=plain
       - name: Assert Zero Release Lint Issues
         run: |
-          total=0
-          for xml in ui/compose/build/reports/lint-results-release.xml ui/view/build/reports/lint-results-release.xml catalog/build/reports/lint-results-release.xml; do
-            n=$(grep -cE '<issue([[:space:]]|$)' "$xml" || true)
-            echo "$xml -> $n issues"
-            total=$((total + n))
-          done
-          if [ "$total" -gt 0 ]; then
-            echo "Found $total Lint issues" >&2
-            exit 1
-          fi
+          python3 - <<'PY'
+          import pathlib, sys, xml.etree.ElementTree as ET
+          xml_paths = [
+              "ui/compose/build/reports/lint-results-release.xml",
+              "ui/view/build/reports/lint-results-release.xml",
+              "catalog/build/reports/lint-results-release.xml",
+          ]
+          total = 0
+          for p in xml_paths:
+              path = pathlib.Path(p)
+              if not path.is_file():
+                  print(f"::error::Missing lint report {p}", file=sys.stderr)
+                  sys.exit(1)
+              root = ET.parse(path).getroot()
+              issues = root.findall("issue")
+              print(f"{p} -> {len(issues)} issues")
+              total += len(issues)
+              for issue in issues:
+                  issue_id = issue.attrib.get("id", "unknown")
+                  severity = issue.attrib.get("severity", "Warning")
+                  msg = issue.attrib.get("message", "")
+                  loc = issue.find("location")
+                  loc_file = loc.attrib.get("file", "") if loc is not None else ""
+                  loc_line = loc.attrib.get("line", "") if loc is not None else ""
+                  print(f"  [{severity}] {issue_id} @ {loc_file}:{loc_line} - {msg}", file=sys.stderr)
+          if total > 0:
+              print(f"::error::Found {total} Release Lint issues", file=sys.stderr)
+              sys.exit(1)
+          print("✓ Zero Release Lint issues across all modules")
+          PY
+      - name: Upload Release Lint Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clearkit-release-lint-reports
+          path: |
+            ui/compose/build/reports/lint-results-release.*
+            ui/view/build/reports/lint-results-release.*
+            catalog/build/reports/lint-results-release.*
+          if-no-files-found: ignore
       - name: Upload Catalog Release APK
         uses: actions/upload-artifact@v4
         with:

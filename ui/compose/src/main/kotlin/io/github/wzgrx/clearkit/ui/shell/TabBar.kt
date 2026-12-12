@@ -130,7 +130,7 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                 .then(
                     if (!c.isDark) {
                         Modifier
-                            .background(Color(0xD6FAFAF8), pillShape)
+                            .background(c.glass.copy(alpha = 0.84f), pillShape)
                             .border(0.5.dp, c.line, pillShape)
                     } else {
                         Modifier

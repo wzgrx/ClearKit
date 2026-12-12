@@ -38,6 +38,23 @@ subprojects {
                                 name.set("ClearKit ${project.name}")
                                 description.set("ClearKit unified 120Hz Compose & zero-dependency host View UI library.")
                                 url.set("https://github.com/wzgrx/ClearKit")
+                                licenses {
+                                    license {
+                                        name.set("Apache-2.0")
+                                        url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                                    }
+                                }
+                                developers {
+                                    developer {
+                                        id.set("wzgrx")
+                                        name.set("wzgrx")
+                                    }
+                                }
+                                scm {
+                                    url.set("https://github.com/wzgrx/ClearKit")
+                                    connection.set("scm:git:https://github.com/wzgrx/ClearKit.git")
+                                    developerConnection.set("scm:git:ssh://git@github.com/wzgrx/ClearKit.git")
+                                }
                             }
                         }
                     }

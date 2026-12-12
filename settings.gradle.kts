@@ -22,7 +22,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "ClearKit"
 
-include(":clearkit-ui", ":clearkit-view", ":catalog")
+include(":clearkit-ui", ":clearkit-view", ":clearkit-bom", ":catalog")
 project(":clearkit-ui").projectDir = file("ui/compose")
 project(":clearkit-view").projectDir = file("ui/view")
+project(":clearkit-bom").projectDir = file("bom")
 project(":catalog").projectDir = file("catalog")

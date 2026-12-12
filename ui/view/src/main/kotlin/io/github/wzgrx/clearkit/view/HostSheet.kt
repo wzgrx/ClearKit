@@ -234,6 +234,7 @@ class HostSheet private constructor(
             maxHeightFraction: Float = HostSheetMetrics.MAX_HEIGHT_FRACTION,
             dismissGuard: (() -> Boolean)? = null,
             footer: (HostUi.(LinearLayout) -> Unit)? = null,
+            headerExtra: (HostUi.(LinearLayout) -> Unit)? = null,
             buildContent: HostUi.(LinearLayout) -> Unit,
         ): HostSheet? {
             if (activity.isFinishing || activity.isDestroyed) return null
@@ -278,7 +279,7 @@ class HostSheet private constructor(
 
             val sheet = MaxHeightSheetLayout(activity, ui.dp(HostSheetMetrics.MIN_SCROLL_HEIGHT_DP)).apply {
                 orientation = LinearLayout.VERTICAL
-                background = ui.topRounded(colors.ground, ViewRadius.SHEET)
+                background = ui.smoothTopRounded(colors.ground, ViewRadius.SHEET)
                 clipToOutline = true
                 isClickable = true
                 setPadding(0, ui.dp(8), 0, baseBottomPad + initialInsets.bottom)
@@ -319,6 +320,19 @@ class HostSheet private constructor(
                         }
                     }
                     addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    if (headerExtra != null) {
+                        val extraBox = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        ui.headerExtra(extraBox)
+                        addView(
+                            extraBox,
+                            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                marginStart = ui.dp(6)
+                            },
+                        )
+                    }
                     if (showCloseButton) {
                         val closeBtn = CloseIconView(activity, ui, colors)
                         closeButtonView = closeBtn
@@ -338,6 +352,13 @@ class HostSheet private constructor(
             sheet.headerView = header
             sheet.addView(header)
 
+            val headerDivider = View(activity).apply {
+                setBackgroundColor(colors.line)
+                alpha = 0f
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(0.5f).coerceAtLeast(1))
+            }
+            sheet.addView(headerDivider)
+
             val contentContainer = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 isClickable = true
@@ -348,6 +369,12 @@ class HostSheet private constructor(
             val scroll = MaxHeightScrollView(activity).apply {
                 isVerticalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
+                setOnScrollChangeListener { _, _, scrollY, _, _ ->
+                    val targetAlpha = if (scrollY > 4) 1f else 0f
+                    if (headerDivider.alpha != targetAlpha) {
+                        headerDivider.alpha = targetAlpha
+                    }
+                }
                 addView(
                     contentContainer,
                     FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
@@ -531,7 +558,8 @@ class HostSheet private constructor(
         }
 
         /**
-         * 宿主进程高危动作 / 二次确认底部抽屉（44dp 等宽双按钮固定页脚、支持 `danger` 红色高亮确认态）。
+         * 宿主进程高危动作 / 二次确认底部抽屉（44dp 等宽双按钮固定页脚、与 Compose `ClearConfirmSheet` 统一风格，
+         * 默认 `danger` 使用柔和危险态 `dangerSoft/onDangerSoft`，破坏性弹窗可显式传 `solidDanger = true`）。
          */
         fun confirm(
             activity: Activity,
@@ -543,6 +571,7 @@ class HostSheet private constructor(
             danger: Boolean = false,
             blurBackdrop: Boolean = false,
             onCancel: (() -> Unit)? = null,
+            solidDanger: Boolean = false,
             onConfirm: () -> Unit,
         ): HostSheet? {
             var confirmed = false
@@ -565,9 +594,10 @@ class HostSheet private constructor(
                         gravity = Gravity.CENTER_VERTICAL
                     }
                     val cancelBtn = pillButton(cancelLabel, primary = false, outline = true) {
+                        HostHaptics.perform(bar, HostHaptic.TICK)
                         sheetRef?.dismiss()
                     }
-                    val confirmBtn = if (danger) {
+                    val confirmBtn = if (danger && solidDanger) {
                         text(confirmLabel, ViewType.BODY, colors.onDanger, bold = true, maxLines = 1).apply {
                             gravity = Gravity.CENTER
                             background = pill(colors.danger)
@@ -576,13 +606,15 @@ class HostSheet private constructor(
                             isClickable = true
                             isFocusable = true
                             setOnClickListener {
+                                HostHaptics.perform(this, HostHaptic.REJECT)
                                 confirmed = true
                                 sheetRef?.dismiss()
                                 onConfirm()
                             }
                         }
                     } else {
-                        pillButton(confirmLabel, primary = true) {
+                        pillButton(confirmLabel, primary = !danger, danger = danger) {
+                            HostHaptics.perform(bar, if (danger) HostHaptic.REJECT else HostHaptic.CONFIRM)
                             confirmed = true
                             sheetRef?.dismiss()
                             onConfirm()
@@ -611,6 +643,123 @@ class HostSheet private constructor(
                     },
                 )
             }
+            return sheetRef
+        }
+
+        /**
+         * 宿主端表单/参数编辑抽屉（规范 v2.3.0，与 Compose `ClearEditSheet` 1:1 对齐）：
+         * 顶部可选「恢复默认」胶囊 + 关闭键，底部固定「取消 / 保存」双按钮；
+         * 当 [isDirty] 返回 true 时，点击取消、关闭、返回键或遮罩自动弹出内联未保存放弃确认条，防止误丢草稿。
+         */
+        fun edit(
+            activity: Activity,
+            title: String,
+            colors: ClearViewColors,
+            subtitle: String? = null,
+            confirmLabel: String = "保存",
+            cancelLabel: String = "取消",
+            resetLabel: String? = null,
+            onReset: (() -> Unit)? = null,
+            isDirty: () -> Boolean = { false },
+            onDiscard: (() -> Unit)? = null,
+            onDismiss: (() -> Unit)? = null,
+            onConfirm: () -> Boolean,
+            buildContent: HostUi.(LinearLayout) -> Unit,
+        ): HostSheet? {
+            var sheetRef: HostSheet? = null
+            var confirmingDiscard = false
+            var normalFooter: LinearLayout? = null
+            var discardFooter: LinearLayout? = null
+
+            fun setDiscardBanner(visible: Boolean) {
+                confirmingDiscard = visible
+                normalFooter?.visibility = if (visible) View.GONE else View.VISIBLE
+                discardFooter?.visibility = if (visible) View.VISIBLE else View.GONE
+            }
+
+            sheetRef = show(
+                activity = activity,
+                title = title,
+                colors = colors,
+                subtitle = subtitle,
+                onDismiss = onDismiss,
+                showCloseButton = true,
+                cancelable = true,
+                dismissGuard = {
+                    if (isDirty() && !confirmingDiscard) {
+                        HostHaptics.perform(normalFooter, HostHaptic.REJECT)
+                        setDiscardBanner(true)
+                        false
+                    } else {
+                        true
+                    }
+                },
+                headerExtra = if (resetLabel != null && onReset != null) {
+                    { extra ->
+                        val resetPill = text(resetLabel, ViewType.CAPTION, colors.accentInk, bold = true, maxLines = 1).apply {
+                            gravity = Gravity.CENTER
+                            background = pill(colors.accentSoft)
+                            minimumHeight = dp(36)
+                            setPadding(dp(12), dp(6), dp(12), dp(6))
+                            isClickable = true
+                            isFocusable = true
+                            setOnClickListener {
+                                HostHaptics.perform(this, HostHaptic.TICK)
+                                onReset()
+                            }
+                        }
+                        extra.addView(resetPill)
+                    }
+                } else null,
+                footer = { bar ->
+                    val normal = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val cancelBtn = pillButton(cancelLabel, primary = false, outline = true) {
+                        sheetRef?.requestDismiss()
+                    }
+                    val saveBtn = pillButton(confirmLabel, primary = true) {
+                        if (onConfirm()) {
+                            HostHaptics.perform(bar, HostHaptic.CONFIRM)
+                            sheetRef?.dismiss()
+                        }
+                    }
+                    normal.addView(cancelBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.42f).apply { marginEnd = dp(10) })
+                    normal.addView(saveBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.58f))
+                    normalFooter = normal
+
+                    val discard = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        visibility = View.GONE
+                        val warnMsg = text("有未保存的修改，确定放弃并关闭吗？", ViewType.LABEL, colors.onWarnSoft, bold = true).apply {
+                            background = smoothRounded(colors.warnSoft, ViewRadius.FIELD)
+                            setPadding(dp(12), dp(8), dp(12), dp(8))
+                        }
+                        addView(warnMsg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+                        val btnRow = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        val keepBtn = pillButton("继续编辑", primary = false, outline = true) {
+                            setDiscardBanner(false)
+                        }
+                        val dropBtn = pillButton("放弃修改", primary = false, danger = true) {
+                            confirmingDiscard = false
+                            onDiscard?.invoke()
+                            sheetRef?.dismiss()
+                        }
+                        btnRow.addView(keepBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
+                        btnRow.addView(dropBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        addView(btnRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    }
+                    discardFooter = discard
+
+                    bar.addView(normal, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    bar.addView(discard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                },
+                buildContent = buildContent,
+            )
             return sheetRef
         }
     }

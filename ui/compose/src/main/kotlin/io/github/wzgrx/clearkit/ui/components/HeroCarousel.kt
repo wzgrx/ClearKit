@@ -1,10 +1,12 @@
 package io.github.wzgrx.clearkit.ui.components
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,11 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
@@ -49,10 +56,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
+import io.github.wzgrx.clearkit.ui.motion.ClearMotion
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.Space
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** [HeroCarousel] 的单页声明。 */
 @Immutable
@@ -153,16 +162,21 @@ fun HeroCarousel(
                     .fillMaxSize()
                     .clip(shape)
                     .background(cardBrush)
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(glowColor, Color.Transparent),
-                                center = Offset(size.width * 0.90f, size.height * 0.10f),
-                                radius = size.width * 0.56f,
-                            ),
-                            radius = size.width * 0.56f,
-                            center = Offset(size.width * 0.90f, size.height * 0.10f),
+                    .drawWithCache {
+                        val glowCenter = Offset(size.width * 0.90f, size.height * 0.10f)
+                        val glowRadius = (size.width * 0.56f).coerceAtLeast(1f)
+                        val radialBrush = Brush.radialGradient(
+                            colors = listOf(glowColor, Color.Transparent),
+                            center = glowCenter,
+                            radius = glowRadius,
                         )
+                        onDrawBehind {
+                            drawCircle(
+                                brush = radialBrush,
+                                radius = glowRadius,
+                                center = glowCenter,
+                            )
+                        }
                     }
                     .border(1.dp, rimColor, shape)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -205,7 +219,14 @@ fun HeroCarousel(
         }
 
         if (pages.size > 1) {
-            val active = pager.currentPage.coerceIn(0, pages.lastIndex)
+            val active by remember(pager, pages.size) {
+                derivedStateOf { pager.currentPage.coerceIn(0, pages.lastIndex) }
+            }
+            val indicatorPos by animateFloatAsState(
+                targetValue = active.toFloat(),
+                animationSpec = tween(durationMillis = if (reduceMotion) 0 else ClearMotion.INDICATOR),
+                label = "clearHeroIndicatorPos",
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -239,44 +260,52 @@ fun HeroCarousel(
                         Text(
                             text = if (autoPaused) "已暂停" else "轮播中",
                             color = if (autoPaused) c.textTertiary else c.accentInk,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                val dotCount = pages.size
+                val selectedW = 20.dp
+                val idleW = 6.dp
+                val dotGap = 6.dp
+                val stripWidth = selectedW + idleW * (dotCount - 1) + dotGap * (dotCount - 1) + 8.dp
+                val activeDotColor = c.accent
+                val idleDotColor = c.textTertiary.copy(alpha = 0.28f)
+                Canvas(
+                    modifier = Modifier
+                        .width(stripWidth)
+                        .height(22.dp)
+                        .semantics { contentDescription = "轮播指示器，当前第 ${active + 1} / $dotCount 页" }
+                        .pointerInput(dotCount) {
+                            detectTapGestures { offset ->
+                                val idx = ((offset.x / size.width.coerceAtLeast(1)) * dotCount)
+                                    .toInt()
+                                    .coerceIn(0, dotCount - 1)
+                                if (idx != active) haptics.perform(ClearHaptic.TICK)
+                                jumpTo(idx)
+                            }
+                        },
                 ) {
-                    pages.forEachIndexed { idx, p ->
-                        val selected = active == idx
-                        val pillWidth by animateDpAsState(
-                            targetValue = if (selected) 20.dp else 6.dp,
-                            animationSpec = tween(durationMillis = if (reduceMotion) 0 else 220),
-                            label = "clearHeroDotWidth",
+                    val pillH = 5.dp.toPx()
+                    val y = (size.height - pillH) / 2f
+                    val selPx = selectedW.toPx()
+                    val idlePx = idleW.toPx()
+                    val gapPx = dotGap.toPx()
+                    val cr = CornerRadius(pillH / 2f, pillH / 2f)
+                    var x = 4.dp.toPx()
+                    for (i in 0 until dotCount) {
+                        val factor = (1f - abs(indicatorPos - i)).coerceIn(0f, 1f)
+                        val w = idlePx + (selPx - idlePx) * factor
+                        drawRoundRect(
+                            color = lerp(idleDotColor, activeDotColor, factor),
+                            topLeft = Offset(x, y),
+                            size = Size(w, pillH),
+                            cornerRadius = cr,
                         )
-                        Box(
-                            modifier = Modifier
-                                .height(18.dp)
-                                .semantics { contentDescription = "切换到 ${idx + 1}/${pages.size} ${p.title}" }
-                                .clip(CircleShape)
-                                .clickable(role = Role.Tab) {
-                                    if (!selected) haptics.perform(ClearHaptic.TICK)
-                                    jumpTo(idx)
-                                }
-                                .padding(horizontal = 2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(pillWidth)
-                                    .height(5.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) c.accent else c.textTertiary.copy(alpha = 0.28f)),
-                            )
-                        }
+                        x += w + gapPx
                     }
                 }
             }
@@ -348,7 +377,7 @@ fun HeroBentoTile(
         Text(
             text = detail,
             color = c.onHeroSecondary.copy(alpha = 0.90f),
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -404,7 +433,7 @@ fun HeroStatStrip(
         Text(
             text = detail,
             color = c.onHeroSecondary,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -423,7 +452,7 @@ fun HeroBadge(label: String, modifier: Modifier = Modifier) {
         Text(
             text = label,
             color = Clear.colors.onHero,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -445,7 +474,7 @@ fun HeroActionPill(label: String, onClick: () -> Unit, modifier: Modifier = Modi
         Text(
             text = "$label ›",
             color = Clear.colors.onHero,
-            fontSize = 10.5.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

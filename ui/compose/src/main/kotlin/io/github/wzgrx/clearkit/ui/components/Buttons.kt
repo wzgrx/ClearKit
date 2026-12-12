@@ -1,5 +1,6 @@
 package io.github.wzgrx.clearkit.ui.components
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +33,7 @@ import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 
+@Immutable
 sealed interface PillStyle {
     /** 实心强调色：一页里最主要的动作。 */
     data object Primary : PillStyle
@@ -107,6 +110,7 @@ fun BottomActions(secondary: String? = null, onSecondary: () -> Unit = {}, prima
 }
 
 /** 图标按钮（44 触摸区）。[filled] 时是浅灰圆底（一级页页头右边的按钮）。 */
+@SuppressLint("ModifierParameter")
 @Composable
 fun IconButton(
     icon: ImageVector,

@@ -48,12 +48,12 @@ object PreviewMode {
     }
 }
 
-/** 页头下面的“示意图 / 列表”切换。 */
+/** 页头下面的“示意图 / 列表”切换（Segmented 已内置 LocalHorizontalGutter，禁止叠加双边距）。 */
 @Composable
 fun PreviewModeSwitch() {
     Segmented(
         listOf("示意图", "列表"), if (PreviewMode.list) 1 else 0,
-        Modifier.padding(horizontal = PageGutter).padding(bottom = 6.dp).fillMaxWidth(), height = 32.dp,
+        Modifier.padding(bottom = 6.dp).fillMaxWidth(), height = 32.dp,
     ) { PreviewMode.set(it == 1) }
 }
 
@@ -79,28 +79,27 @@ fun PagePreviewCard(route: String, divider: Boolean = false) {
     val (on, _) = PagePreviews.count(page, values)
     var editing by remember { mutableStateOf<io.github.clearkit.starter.model.settings.Setting<*>?>(null) }
 
-    CardRow(divider) {
-        LivePreviewCanvas(
-            title = page.title,
-            note = page.note,
-            modifiedCount = on,
-            inCardFlow = false,
-            controller = controller,
-        ) {
-            page.blocks.forEach { b ->
-                RenderBlock(
-                    b = b,
-                    values = values,
-                    onTap = { block ->
-                        if (PagePreviews.tappable(block)) {
-                            PagePreviews.step(block, values).takeIf { it.isNotEmpty() }?.let { app.settings.setAll(*it.toTypedArray()) }
-                        } else {
-                            editing = block.bind?.setting
-                        }
-                    },
-                    onHold = { block -> editing = block.bind?.setting },
-                )
-            }
+    LivePreviewCanvas(
+        title = page.title,
+        note = page.note,
+        modifiedCount = on,
+        divider = divider,
+        inCardFlow = true,
+        controller = controller,
+    ) {
+        page.blocks.forEach { b ->
+            RenderBlock(
+                b = b,
+                values = values,
+                onTap = { block ->
+                    if (PagePreviews.tappable(block)) {
+                        PagePreviews.step(block, values).takeIf { it.isNotEmpty() }?.let { app.settings.setAll(*it.toTypedArray()) }
+                    } else {
+                        editing = block.bind?.setting
+                    }
+                },
+                onHold = { block -> editing = block.bind?.setting },
+            )
         }
     }
     editing?.let { st ->

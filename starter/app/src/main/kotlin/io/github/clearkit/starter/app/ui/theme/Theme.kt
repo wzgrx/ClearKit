@@ -56,63 +56,43 @@ data class BcColors(
     val isDark: Boolean,
 )
 
-val LightColors = BcColors(
-    accent = Color(0xFF0B6E69),
-    onAccent = Color.White,
-    accentSoft = Color(0xFFDCF1EE),
-    accentInk = Color(0xFF08524E),
-    ground = Color(0xFFF3F5F4),
-    surface = Color.White,
-    muted = Color(0xFFEEF1F0),
-    text = Color(0xFF15201E),
-    textSecondary = Color(0xFF55625E),
-    textDisabled = Color(0xFF8A9693),
-    line = Color(0xFFE4EAE7),
-    ok = Color(0xFF0B6E69),
-    warn = Color(0xFF7A5200),
-    danger = Color(0xFFB3261E),
-    seg = Color(0xFFE6EBE9),
-    segOn = Color.White,
-    outline = Color(0xFF6F7C78),
-    chipBorder = Color(0xFFD5DDDA),
-    warnSoft = Color(0xFFFBEFD6),
-    onWarnSoft = Color(0xFF5C3D00),
-    dangerSoft = Color(0xFFFBE4E1),
-    onDangerSoft = Color(0xFF8A1C12),
-    hero = Color(0xFF0B6E69),
-    onHero = Color.White,
-    onHeroSecondary = Color(0xFFD6F2EE),
-    isDark = false,
+/** 模板默认强调色种子（由 tools/new_module.py --accent 自动替换，底色与中性色完全委托 ClearKit v2.3 暖纸/近黑体系）。 */
+val DEFAULT_ACCENT_COLOR = Color(0xFF0B6E69)
+
+private fun fromClearColors(c: io.github.wzgrx.clearkit.ui.theme.ClearColors): BcColors = BcColors(
+    accent = c.accent,
+    onAccent = c.onAccent,
+    accentSoft = c.accentSoft,
+    accentInk = c.accentInk,
+    ground = c.ground,
+    surface = c.surface,
+    muted = c.muted,
+    text = c.text,
+    textSecondary = c.textSecondary,
+    textDisabled = c.textDisabled,
+    line = c.line,
+    ok = c.ok,
+    warn = c.warn,
+    danger = c.danger,
+    seg = c.seg,
+    segOn = c.segOn,
+    outline = c.outline,
+    chipBorder = c.chipBorder,
+    warnSoft = c.warnSoft,
+    onWarnSoft = c.onWarnSoft,
+    dangerSoft = c.dangerSoft,
+    onDangerSoft = c.onDangerSoft,
+    hero = c.hero,
+    onHero = c.onHero,
+    onHeroSecondary = c.onHeroSecondary,
+    isDark = c.isDark,
 )
 
-val DarkColors = BcColors(
-    accent = Color(0xFF4FD1C5),
-    onAccent = Color(0xFF00302C),
-    accentSoft = Color(0xFF1E3F3C),
-    accentInk = Color(0xFF7FE3DA),
-    ground = Color(0xFF0F1413),
-    surface = Color(0xFF182020),
-    muted = Color(0xFF222B2A),
-    text = Color(0xFFE9F0EE),
-    textSecondary = Color(0xFF9AA8A4),
-    textDisabled = Color(0xFF66736F),
-    line = Color(0xFF263130),
-    ok = Color(0xFF4FD1C5),
-    warn = Color(0xFFF2C46B),
-    danger = Color(0xFFFFB4AB),
-    seg = Color(0xFF1B2423),
-    segOn = Color(0xFF33413F),
-    outline = Color(0xFF8C9A96),
-    chipBorder = Color(0xFF33403E),
-    warnSoft = Color(0xFF2E2512),
-    onWarnSoft = Color(0xFFF2D79B),
-    dangerSoft = Color(0xFF3A1714),
-    onDangerSoft = Color(0xFFFFB4AB),
-    hero = Color(0xFF133B38),
-    onHero = Color(0xFFE9F0EE),
-    onHeroSecondary = Color(0xFFB5CFCB),
-    isDark = true,
-)
+private val DefaultClearAccent = io.github.wzgrx.clearkit.ui.theme.ClearAccent.from(DEFAULT_ACCENT_COLOR)
+
+val LightColors = fromClearColors(io.github.wzgrx.clearkit.ui.theme.clearColors(DefaultClearAccent, dark = false))
+
+val DarkColors = fromClearColors(io.github.wzgrx.clearkit.ui.theme.clearColors(DefaultClearAccent, dark = true))
 
 /** 场景色：只用在场景图标底，帮人一眼找到地方；强调色仍然只有一个。 */
 enum class Hue(val lightBg: Long, val lightFg: Long, val darkBg: Long, val darkFg: Long) {

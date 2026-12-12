@@ -19,12 +19,14 @@ def _load_module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
 svg2vector = _load_module("svg2vector", KIT / "tools" / "svg2vector.py")
 new_module = _load_module("new_module", KIT / "tools" / "new_module.py")
+check_api = _load_module("check_api", KIT / "tools" / "check_api.py")
 
 
 class Svg2VectorTest(unittest.TestCase):
@@ -193,7 +195,8 @@ class NewModuleAndStarterHygieneTest(unittest.TestCase):
             self.assertTrue((out / "app" / "src" / "main" / "kotlin" / "io" / "github" / "demo" / "democlear").is_dir())
             for exe in [out / "gradlew", out / "scripts" / "verify.sh", out / "scripts" / "guard.sh", out / ".githooks" / "pre-commit"]:
                 self.assertTrue(exe.is_file(), f"缺少文件：{exe}")
-                self.assertTrue(bool(exe.stat().st_mode & stat.S_IXUSR), f"缺少可执行权限：{exe}")
+                if os.name != "nt":
+                    self.assertTrue(bool(exe.stat().st_mode & stat.S_IXUSR), f"缺少可执行权限：{exe}")
 
     def test_new_module_rejects_invalid_package(self):
         with tempfile.TemporaryDirectory() as td:
@@ -245,6 +248,111 @@ class NewModuleAndStarterHygieneTest(unittest.TestCase):
             self.assertIn("0xFFD6336C", theme_kt)
             self.assertIn("#D6336C", host_kt)
             self.assertTrue((out / "docs/MULTI_TARGET_GUIDE.md").is_file())
+
+
+class CheckApiGuardTest(unittest.TestCase):
+    def test_multiline_default_params_preserved_without_truncation(self):
+        src_v1 = """
+        package demo.ui
+
+        @Composable
+        fun ClearSheet(
+            visible: Boolean,
+            onDismiss: () -> Unit,
+            title: String? = null,
+            subtitle: String? = null,
+            cardWrap: Boolean = true,
+            footer: (@Composable () -> Unit)? = null,
+            content: @Composable () -> Unit,
+        ) {
+            val local = 1
+        }
+        """
+        src_v2 = src_v1.replace("cardWrap: Boolean = true", "cardWrap: Boolean = false")
+        api_v1 = check_api.extract_source_api(src_v1)
+        api_v2 = check_api.extract_source_api(src_v2)
+        self.assertEqual(len(api_v1), 1)
+        sig = api_v1[0]
+        self.assertEqual(sig.count("("), sig.count(")"), f"括号未配平：{sig}")
+        self.assertIn("cardWrap: Boolean = true", sig)
+        self.assertIn("footer: (@Composable() -> Unit)? = null", sig)
+        self.assertIn("content: @Composable() -> Unit", sig)
+        self.assertNotEqual(api_v1, api_v2, "修改第 5 个默认参数后应被 API 守护立即检出")
+
+    def test_constructor_vals_do_not_leak_as_top_level_properties(self):
+        src = """
+        package demo.ui
+
+        data class SampleConfig(
+            val title: String = "ClearKit",
+            val count: Int = 3,
+            val enabled: Boolean = true,
+        )
+        """
+        api = check_api.extract_source_api(src)
+        self.assertEqual(len(api), 1, f"主构造参数不应泄漏为独立声明：{api}")
+        self.assertIn("data class SampleConfig(", api[0])
+        self.assertEqual(api[0].count("("), api[0].count(")"))
+
+    def test_members_and_companion_objects_are_tracked_and_private_excluded(self):
+        src_before = """
+        package demo.view
+
+        object HostUi {
+            fun switchRow(title: String, checked: Boolean = false): Int = 0
+            private fun secretHelper(): Unit = Unit
+        }
+
+        class HostSheet private constructor() {
+            companion object {
+                fun show(title: String, cancelable: Boolean = true) {}
+                fun edit(title: String, onSave: () -> Unit) {}
+            }
+        }
+
+        object ClearIcons {
+            val Home: String get() = "home"
+        }
+
+        internal class InternalOnly {
+            fun ignored() {}
+        }
+        """
+        src_after = src_before.replace("fun show(title: String, cancelable: Boolean = true) {}", "")
+        api_before = check_api.extract_source_api(src_before)
+        api_after = check_api.extract_source_api(src_after)
+        self.assertTrue(any("HostUi.fun switchRow(" in e for e in api_before), api_before)
+        self.assertTrue(any("HostSheet.Companion.fun show(" in e for e in api_before), api_before)
+        self.assertTrue(any("HostSheet.Companion.fun edit(" in e for e in api_before), api_before)
+        self.assertTrue(any("ClearIcons.val Home: String" in e for e in api_before), api_before)
+        self.assertFalse(any("secretHelper" in e or "InternalOnly" in e or "ignored" in e for e in api_before), api_before)
+        self.assertNotEqual(api_before, api_after, "删除 HostSheet.show 后必须触发 API diff")
+
+    def test_api_snapshots_cover_members_and_have_balanced_parens(self):
+        ui_api = (KIT / "ui" / "api" / "clearkit-ui.api").read_text(encoding="utf-8")
+        view_api = (KIT / "ui" / "api" / "clearkit-view.api").read_text(encoding="utf-8")
+        for name, text in [("clearkit-ui.api", ui_api), ("clearkit-view.api", view_api)]:
+            for line in text.splitlines():
+                if not line or line.startswith("#"):
+                    continue
+                self.assertEqual(line.count("("), line.count(")"), f"{name} 存在括号未配平签名：{line}")
+        for expected in [
+            "ClearIcons.val Home",
+            "fun ClearCardGroup(",
+            "fun ClearCodeBlock(",
+            "fun <T> ClearChipGroup(",
+            "fun PreviewControlBar(",
+        ]:
+            self.assertIn(expected, ui_api, f"clearkit-ui.api 缺少关键签名：{expected}")
+        for expected in [
+            "HostUi.fun switchRow(",
+            "HostSheet.Companion.fun show(",
+            "HostSheet.Companion.fun edit(",
+            "HostWindow.fun configureCleanDialogWindow(",
+            "HostFloatingPanel.Companion.fun show(",
+            "class SmoothRoundRectDrawable(",
+        ]:
+            self.assertIn(expected, view_api, f"clearkit-view.api 缺少关键签名：{expected}")
 
 
 class RepoGovernanceToolsTest(unittest.TestCase):

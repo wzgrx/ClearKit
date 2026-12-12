@@ -155,17 +155,15 @@ data class Page(val route: String, val title: String, val blocks: List<Block>, v
 - [ ] 覆盖、绑定合法、一页一图、交互的单测接进门禁
 - [ ] 真机四联截图检查；测试时改的开关已改回
 
-## 参考实现（BiliClear，`~/projects/biliclear-v4`）
+## 参考实现（ClearKit `SchematicKit` 与家族示范）
 
-- 模型：`core/model/.../model/preview/PagePreviews.kt`
-- App 渲染：`app/.../ui/components/PagePreview.kt`
-  - 示意图卡、`PreviewMode`、`LocalDiagramKeys`
-  - 页面骨架里的视图切换在 `app/.../ui/AppShell.kt` 的 `PageScaffold`
-  - 编辑弹层 `SettingEditor` 在 `app/.../ui/pages/ScenePages.kt`
-- 宿主渲染：`hook/ui/.../SettingsSheet.kt` 的 `previewView`，收起逻辑用 `PagePreviews.operable`
-- 专门预览：
-  - `SamplePreview.kt`（样例信息流）
-  - `StylePreviews.kt`（前后对比、缩放、颜色矩阵）
-  - `TimelinePreviews.kt`（时间轴、流程、阶梯、证据卡）
-- 测试：`core/model/src/test/.../preview/PagePreviewsTest.kt`、`PreviewCoverageTest.kt`
-- 设计说明（仓库内）：`docs/design/live-preview-method.md`
+- ClearKit 内置复用层（`:clearkit-ui` `preview/`）：
+  - `LivePreview.kt`：`LivePreviewCanvas`、`LivePreviewController`、`PreviewHotspotChip`、`PreviewMediaStage`、`PreviewSectionBox`、`PreviewDiffToggle`
+  - `SchematicKit.kt`（v2.3.0 新增）：`rememberPreviewPulseState`、`Modifier.clearPreviewHotspot`（G² 裁切内脉冲高亮）、`PreviewControlBar`、`PreviewSceneTabs`、`PreviewStageFrame`、`PreviewPagerStage`、`PreviewCompactCard`
+- 家族模块业务参考（BiliClear）：
+  - 模型：`core/model/.../model/preview/PagePreviews.kt`
+  - App 渲染：`app/.../ui/components/PagePreview.kt`（示意图卡、`PreviewMode`、`LocalDiagramKeys`）
+  - 宿主渲染：`hook/ui/.../SettingsSheet.kt` 的 `previewView`，收起逻辑用 `PagePreviews.operable`
+  - 专门预览：`SamplePreview.kt`、`StylePreviews.kt`、`TimelinePreviews.kt`
+  - 测试：`core/model/src/test/.../preview/PagePreviewsTest.kt`、`PreviewCoverageTest.kt`
+  - 设计说明（模块仓库内）：`docs/design/live-preview-method.md`
