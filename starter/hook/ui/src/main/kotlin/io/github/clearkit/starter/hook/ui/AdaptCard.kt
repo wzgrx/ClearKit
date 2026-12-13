@@ -104,8 +104,9 @@ object AdaptCard {
     fun progress(done: Int, total: Int) {
         val s = state ?: return
         if (s.mode != Mode.ADAPTING) return
-        state = s.copy(done = done, total = total)
-        card?.render(state!!, animate = true)
+        val next = s.copy(done = done, total = total)
+        state = next
+        card?.render(next, animate = true)
     }
 
     /**
@@ -367,7 +368,12 @@ object AdaptCard {
                     }
                     MotionEvent.ACTION_UP -> if (dragging) {
                         val parentH = ((v.parent as? View)?.height ?: v.rootView.height).coerceAtLeast(1)
-                        runCatching { v.context.getSharedPreferences(PILL_PREFS, Context.MODE_PRIVATE).edit().putFloat(PILL_Y, lp.topMargin.toFloat() / parentH).apply() }
+                        try {
+                            v.context.getSharedPreferences(PILL_PREFS, Context.MODE_PRIVATE).edit()
+                                .putFloat(PILL_Y, lp.topMargin.toFloat() / parentH).apply()
+                        } catch (_: Exception) {
+                            // 宿主偏好存储不可用时，只保留本次拖动的位置。
+                        }
                     } else v.performClick()
                 }
                 true

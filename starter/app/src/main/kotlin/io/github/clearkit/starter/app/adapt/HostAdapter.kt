@@ -37,6 +37,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.concurrent.TimeUnit
 
 /**
@@ -127,13 +131,31 @@ class HostAdapter(private val context: Context) {
 
     /** 先写临时文件再改名：扫描中途被杀也不会留下半截 JSON。 */
     private fun File.writeAtomically(text: String) {
-        val tmp = File(parentFile, "$name.${android.os.Process.myPid()}.${android.os.Process.myTid()}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(this)) { tmp.delete(); error("写不进 $name") }
+        val target = this.toPath()
+        val tmp = Files.createTempFile(target.toAbsolutePath().parent, this.name, ".tmp")
+        try {
+            tmp.toFile().writeText(text)
+            try {
+                Files.move(tmp, target, ATOMIC_MOVE, REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp, target, REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
     }
 
     private fun lastScanFile(pkg: String) = File(dir, "last-scan-$pkg.json")
     private fun digestFile(pkg: String) = File(dir, "dex-digest-$pkg.json")
+
+    /** 缓存和远程清理失败时，保留本次扫描结果。 */
+    private inline fun tryMaintenance(message: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            Log.w(TAG, message, e)
+        }
+    }
 
     private class Host(val packageName: String, val versionCode: Long, val versionName: String, val apk: File, val identity: String, val splits: List<File>) {
         /** 带代码（classes*.dex）的拆分包：和 base.apk 一起扫（现在的【宿主】只有 ABI / 屏幕密度拆分包）。 */
@@ -161,7 +183,7 @@ class HostAdapter(private val context: Context) {
         if (cached?.identity == host.identity) return cached.digest
         if (!compute) return null
         val d = DexDigest.of(host.apk)
-        runCatching { file.writeAtomically(json.encodeToString(DigestCache.serializer(), DigestCache(host.identity, d))) }
+        tryMaintenance("保存摘要缓存失败") { file.writeAtomically(json.encodeToString(DigestCache.serializer(), DigestCache(host.identity, d))) }
         return d
     }
 
@@ -209,14 +231,17 @@ class HostAdapter(private val context: Context) {
         val current = local != null && local.catalog == SymbolCatalog.fingerprint && local.apk == h.identity
         when {
             current && name !in present -> publish(h.versionCode, localTable(h.versionCode).readText())
-            !current && name in present && (local == null || local.apk != h.identity) -> runCatching { s.deleteRemoteFile(name) }
+            !current && name in present && (local == null || local.apk != h.identity) ->
+                tryMaintenance("清理旧符号表失败") { s.deleteRemoteFile(name) }
         }
     }
 
     /** 不属于任何装着的客户端当前版本的远程表（升级前的版本）清掉。 */
     private fun cleanRemote(s: io.github.libxposed.service.XposedService) {
         val keep = pendingSync.values.map { SymbolTable.remoteFileName(it.first.versionCode) }.toSet()
-        runCatching { s.listRemoteFiles().filter { it.startsWith("symbols-") && it !in keep }.forEach { s.deleteRemoteFile(it) } }
+        tryMaintenance("清理远程符号表失败") {
+            s.listRemoteFiles().filter { it.startsWith("symbols-") && it !in keep }.forEach { s.deleteRemoteFile(it) }
+        }
     }
 
     private val pendingSync = java.util.concurrent.ConcurrentHashMap<String, Pair<Host, SymbolTable?>>()
@@ -257,7 +282,7 @@ class HostAdapter(private val context: Context) {
         Thread({
             runCatching {
                 run(Mode.CHECK, trigger, packageName) { p, done, total -> update(p) { it.copy(progress = done, total = total, message = "正在解析 $done / $total") } }
-            }.onFailure { e ->
+            }.getOrElse { e ->
                 Log.w(TAG, "adapt failed ($trigger)", e)
                 record(packageName, ScanRecord(System.currentTimeMillis(), _statuses.value[packageName]?.versionCode ?: 0, trigger, false, error = e.message ?: e.javaClass.simpleName))
                 update(packageName) { it.copy(phase = Phase.FAILED, message = "失败：${e.message ?: e.javaClass.simpleName}") }
@@ -294,7 +319,7 @@ class HostAdapter(private val context: Context) {
         val targets = versionCode?.let { listOf(it) } ?: dir.listFiles().orEmpty().mapNotNull { it.name.removeSuffix(".json").toLongOrNull() }
         targets.forEach { vc ->
             localTable(vc).delete()
-            runCatching { ModuleService.service?.deleteRemoteFile(SymbolTable.remoteFileName(vc)) }
+            tryMaintenance("清除远程符号表失败") { ModuleService.service?.deleteRemoteFile(SymbolTable.remoteFileName(vc)) }
         }
         if (versionCode == null) packages.forEach { digestFile(it).delete() }
         refresh()
@@ -375,12 +400,13 @@ class HostAdapter(private val context: Context) {
             Mode.FORCE, Mode.SELF_CHECK -> trigger
         }
         val build = HostBuild.of(pkg, h.versionCode)
-        val bundled = readBundled(h.versionCode)
-        if (mode == Mode.SELF_CHECK && (build == null || bundled == null)) error("这个版本没有内置符号表，不能自检")
+        val bundled = if (mode == Mode.SELF_CHECK) {
+            build?.let { readBundled(h.versionCode) } ?: error("这个版本缺少自检所需的内置符号表")
+        } else null
         update(pkg) { it.copy(phase = Phase.RUNNING, progress = 0, total = 0, message = "$reason：正在解析…", check = null) }
         val started = System.currentTimeMillis()
         System.loadLibrary("dexkit")
-        val digest = digest(h, compute = true)!!
+        val digest = digest(h, compute = true) ?: error("读取安装包摘要失败")
         if (h.codeSplits.isNotEmpty()) Log.i(TAG, "scanning ${h.codeSplits.size} code split(s) too: ${h.codeSplits.joinToString { it.name }}")
         val table = RecyclableScan.run("clearstarter-$pkg", listOf(h.apk) + h.codeSplits, digest, { msg, e -> Log.w(TAG, msg, e) }) { source ->
             val resolver = if (mode == Mode.SELF_CHECK && build != null) {
@@ -401,8 +427,8 @@ class HostAdapter(private val context: Context) {
         Log.i(TAG, "resolved $pkg ${h.versionCode} ($reason): ${table.entries.size} found, ${table.missing.size} missing in ${seconds}s")
         table.missing.forEach { (id, why) -> Log.i(TAG, "missing $id: $why") }
         val total = table.entries.size + table.missing.size
-        if (mode == Mode.SELF_CHECK) {
-            val result = AdaptPolicy.compare(bundled!!, table, seconds)
+        if (bundled != null) {
+            val result = AdaptPolicy.compare(bundled, table, seconds)
             result.different.forEach { Log.w(TAG, "check different $it: bundled=${bundled.entries[it]} local=${table.entries[it]}") }
             record(pkg, ScanRecord(System.currentTimeMillis(), h.versionCode, reason, true, table.entries.size, total, seconds))
             refresh(pkg)
@@ -431,7 +457,7 @@ class HostAdapter(private val context: Context) {
     private fun knownLocations(id: String): List<io.github.wzgrx.dexadapt.Resolved> = knownTables.mapNotNull { it.entries[id] }
 
     private fun record(pkg: String, r: ScanRecord) {
-        runCatching { lastScanFile(pkg).writeAtomically(json.encodeToString(ScanRecord.serializer(), r)) }
+        tryMaintenance("保存扫描记录失败") { lastScanFile(pkg).writeAtomically(json.encodeToString(ScanRecord.serializer(), r)) }
     }
 
     class Worker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

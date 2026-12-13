@@ -392,7 +392,7 @@ private fun PageHost(
     val slide = remember(corner, slideDensity, slideShapes) {
         with(slideDensity) { slideShapes.rounded(corner.toDp()) }
     }
-    val cardExpandShape = remember { MutableRectShape() }
+    val cardShapes = remember { CardExpandShapes() }
     Box(
         Modifier.fillMaxSize().layout { measurable, constraints ->
             // 保留组合和页面状态，完全离屏的深层页不参与新一轮屏幕测量。
@@ -411,21 +411,20 @@ private fun PageHost(
                         val h = p.height.toFloat()
                         if (d <= 0f) {
                             val moving = d < -0.0005f
-                            if (origin != null && moving) {
-                                // 从卡片展开：q 从 0（卡片）到 1（整屏）
-                                val q = (1f + d).coerceIn(0f, 1f)
-                                val o = origin.translate(-at.value)
-                                val s = lerp(o.width / w, 1f, q)
+                            // 从卡片展开：q 从 0（卡片）到 1（整屏）
+                            val q = (1f + d).coerceIn(0f, 1f)
+                            val s = if (origin != null && moving) cardExpandScale(origin, w, h, q) else 0f
+                            if (origin != null && s > 0f) {
+                                val offset = at.value
                                 transformOrigin = TransformOrigin(0f, 0f)
                                 scaleX = s
                                 scaleY = s
-                                translationX = lerp(o.left, 0f, q)
-                                translationY = lerp(o.top, 0f, q)
+                                translationX = lerp(origin.left - offset.x, 0f, q)
+                                translationY = lerp(origin.top - offset.y, 0f, q)
                                 // 缩放后的坐标里，裁成卡片高度到整屏高度之间的圆角矩形
-                                val clipH = lerp(o.height / s, h, q)
+                                val clipH = lerp(origin.height / s, h, q)
                                 val r = lerp(16f * density, corner, q) / s
-                                cardExpandShape.update(clipH, r)
-                                shape = cardExpandShape
+                                shape = cardShapes.next(clipH, r)
                                 clip = true
                                 // 小的时候和卡片长得不一样（顶上是页头）：展开开头、缩回结尾那 1/4 跟着大小淡入淡出，融进卡片
                                 alpha = if (hidden) 0f else (q / 0.25f).coerceIn(0f, 1f)
@@ -465,7 +464,23 @@ private fun PageHost(
 
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
-/** 可复用的卡片展开裁剪形状（避免 120Hz 转场每帧新建 Shape 对象）。 */
+/** 页面或来源卡片尚无有效尺寸时返回 0，走普通平移，避免缩放和裁剪时除零。 */
+internal fun cardExpandScale(o: Rect, w: Float, h: Float, q: Float): Float =
+    if (w > 0f && h > 0f && o.width > 0f && o.height > 0f) lerp(o.width / w, 1f, q) else 0f
+
+/** 每页交替使用两个裁剪形状，让图层识别引用变化并刷新轮廓，避免每帧创建 Shape。 */
+internal class CardExpandShapes {
+    private val shapes = Array(2) { MutableRectShape() }
+    private var slot = 0
+
+    fun next(height: Float, radius: Float): Shape {
+        val shape = shapes[slot]
+        slot = 1 - slot
+        shape.update(height, radius)
+        return shape
+    }
+}
+
 private class MutableRectShape : Shape {
     private var height: Float = 0f
     private var radius: Float = 0f

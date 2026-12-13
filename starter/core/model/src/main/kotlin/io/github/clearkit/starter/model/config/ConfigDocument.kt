@@ -32,7 +32,7 @@ import kotlinx.serialization.json.longOrNull
 object ConfigDocument {
     const val FORMAT = "clearstarter-config"
     const val VERSION = 1
-    /** 读入的文件上限（字节数按字符算）：正常配置几十 KB，名单很长也到不了这个量。 */
+    /** 读入的配置字符数上限，导入时按解码后的长度判断。 */
     const val MAX_SIZE = 4 * 1024 * 1024
 
     data class Meta(
@@ -212,7 +212,11 @@ object ConfigDocument {
         /** 和现在一样、不用改的项数。 */
         val same: Int,
     ) {
-        val writes: Map<Setting<*>, Any> get() = changes.filter { it.kind != Kind.RESET }.associate { it.setting to it.after!! }
+        val writes: Map<Setting<*>, Any> get() = buildMap {
+            for (change in changes) {
+                if (change.kind != Kind.RESET) put(change.setting, change.after ?: continue)
+            }
+        }
         val resets: List<Setting<*>> get() = changes.filter { it.kind == Kind.RESET }.map { it.setting }
     }
 

@@ -156,6 +156,7 @@ class HostFloatingPanel private constructor(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var dismissed = false
+    private var dismissFinished = false
     private var cleanupFn: (() -> Unit)? = null
     private var headerView: LinearLayout? = null
     private var titleView: TextView? = null
@@ -181,6 +182,7 @@ class HostFloatingPanel private constructor(
     }
 
     fun setOpacityPct(rawPct: Int, dragging: Boolean = false) {
+        if (dismissed) return
         currentOpacityPct = HostFloatingPanelMath.enforceReadabilityOpacityPct(rawPct, colors.dark, config.passThroughOutside)
         val alpha = currentOpacityPct / 100f
         val targetLayer = if (dragging || currentOpacityPct < 99) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
@@ -204,23 +206,40 @@ class HostFloatingPanel private constructor(
 
     fun dismiss() {
         if (dismissed) return
-        dismissed = true
-        main.removeCallbacks(idleFadeTask)
-        cleanupFn?.invoke()
-        cleanupFn = null
+        beginDismiss()
+        if (!panelRoot.isAttachedToWindow) {
+            finishDismiss(removeOverlay = true)
+            return
+        }
         panelRoot.animate()
             .alpha(0f)
             .scaleX(0.95f)
             .scaleY(0.95f)
             .setDuration(150L)
-            .withEndAction {
-                (overlayRoot.parent as? ViewGroup)?.removeView(overlayRoot)
-                onDismissCallback?.invoke()
-            }
+            .withEndAction { finishDismiss(removeOverlay = true) }
             .start()
     }
 
+    private fun beginDismiss() {
+        dismissed = true
+        main.removeCallbacks(idleFadeTask)
+        cleanupFn?.invoke()
+        cleanupFn = null
+    }
+
+    private fun finishDismiss(removeOverlay: Boolean) {
+        // 主动摘除会同步触发离窗监听，关闭回调只派发一次。
+        if (dismissFinished) return
+        dismissFinished = true
+        if (!dismissed) beginDismiss()
+        panelRoot.animate().cancel()
+        panelRoot.setLayerType(View.LAYER_TYPE_NONE, null)
+        if (removeOverlay) (overlayRoot.parent as? ViewGroup)?.removeView(overlayRoot)
+        onDismissCallback?.invoke()
+    }
+
     private fun wakeAndScheduleIdleFade() {
+        if (dismissed) return
         main.removeCallbacks(idleFadeTask)
         panelRoot.animate().cancel()
         panelRoot.alpha = currentOpacityPct / 100f
@@ -571,9 +590,7 @@ class HostFloatingPanel private constructor(
             overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {}
                 override fun onViewDetachedFromWindow(v: View) {
-                    instance.main.removeCallbacks(instance.idleFadeTask)
-                    instance.cleanupFn?.invoke()
-                    instance.cleanupFn = null
+                    instance.finishDismiss(removeOverlay = false)
                 }
             })
 

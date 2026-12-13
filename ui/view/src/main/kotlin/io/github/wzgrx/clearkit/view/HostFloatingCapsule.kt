@@ -55,6 +55,7 @@ class HostFloatingCapsule(
     private var collapsed: Boolean = false
     private var attached: Boolean = false
     private var userDragging: Boolean = false
+    private var tracker: VelocityTracker? = null
 
     private var springX: HostViewSpring? = null
     private var springY: HostViewSpring? = null
@@ -106,7 +107,6 @@ class HostFloatingCapsule(
         var startY = 0f
         var dragging = false
         var longPressed = false
-        var tracker: VelocityTracker? = null
 
         val longPressRunnable = Runnable {
             if (!dragging && attached) {
@@ -133,7 +133,7 @@ class HostFloatingCapsule(
                     dragging = false
                     userDragging = false
                     longPressed = false
-                    tracker?.recycle()
+                    recycleTracker()
                     tracker = VelocityTracker.obtain().also { it.addMovement(ev) }
                     v.animate().alpha(1f).scaleX(0.95f).scaleY(0.95f).setDuration(90L).start()
                     if (onLongPress != null) main.postDelayed(longPressRunnable, longPressTimeout)
@@ -166,12 +166,10 @@ class HostFloatingCapsule(
                     main.removeCallbacks(longPressRunnable)
                     userDragging = false
                     v.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
-                    val vt = tracker
-                    tracker = null
-                    vt?.computeCurrentVelocity(1000)
-                    val vx = vt?.xVelocity ?: 0f
-                    val vy = vt?.yVelocity ?: 0f
-                    vt?.recycle()
+                    tracker?.computeCurrentVelocity(1000)
+                    val vx = tracker?.xVelocity ?: 0f
+                    val vy = tracker?.yVelocity ?: 0f
+                    recycleTracker()
 
                     if (ev.actionMasked == MotionEvent.ACTION_UP && !dragging && !longPressed) {
                         v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -180,7 +178,7 @@ class HostFloatingCapsule(
                             scheduleIdleCollapse()
                         } else {
                             onTap(currentAnchorBox(), onRightEdge)
-                            scheduleIdleCollapse()
+                            if (attached) scheduleIdleCollapse()
                         }
                     } else {
                         snapToNearestEdge(vx, vy)
@@ -222,14 +220,7 @@ class HostFloatingCapsule(
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                main.removeCallbacks(idleCollapseTask)
-                activeLongPressTask?.let(main::removeCallbacks)
-                springX?.cancel()
-                springY?.cancel()
-                detachListenersCleanup?.invoke()
-                detachListenersCleanup = null
-                userDragging = false
-                attached = false
+                if (containerRef?.get() === v) releaseInteraction()
             }
         })
 
@@ -284,7 +275,14 @@ class HostFloatingCapsule(
         )
     }
 
-    fun detach() {
+    private fun recycleTracker() {
+        tracker?.recycle()
+        tracker = null
+    }
+
+    private fun releaseInteraction() {
+        attached = false
+        recycleTracker()
         main.removeCallbacks(idleCollapseTask)
         activeLongPressTask?.let(main::removeCallbacks)
         activeLongPressTask = null
@@ -295,6 +293,10 @@ class HostFloatingCapsule(
         springX = null
         springY = null
         userDragging = false
+    }
+
+    fun detach() {
+        releaseInteraction()
         val root = containerRef?.get()
         if (root != null) {
             (root.parent as? ViewGroup)?.removeView(root)
@@ -302,7 +304,6 @@ class HostFloatingCapsule(
         containerRef = null
         pillViewRef = null
         decorRef = null
-        attached = false
     }
 
     private fun updateSystemGestureExclusion(root: View) {

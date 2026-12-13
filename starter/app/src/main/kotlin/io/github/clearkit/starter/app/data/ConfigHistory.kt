@@ -5,6 +5,10 @@ import androidx.core.content.edit
 import io.github.clearkit.starter.model.config.ConfigDocument
 import io.github.clearkit.starter.model.settings.Setting
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * 配置版本历史（设计 030）：每个版本是一份 [ConfigDocument]，存在 App 私有目录 `files/config-history/`。
@@ -33,14 +37,24 @@ class ConfigHistory(private val context: Context) {
     /** 存一份已经生成好的文档（例如远程下载的、导入的文件）。 */
     fun saveDocument(doc: ConfigDocument.Document): Entry = write(ConfigDocument.encode(doc), System.currentTimeMillis())
 
+    @Synchronized
     private fun write(text: String, now: Long): Entry {
         var f = File(dir, "$now.json")
         var n = 1
         while (f.exists()) f = File(dir, "$now-${n++}.json")
-        val tmp = File(dir, f.name + ".tmp")
-        tmp.writeText(text)
-        if (tmp.readText() != text) { tmp.delete(); error("保存后读回的内容不一致") }
-        if (!tmp.renameTo(f)) { tmp.delete(); error("保存失败（改名）") }
+        val target = f.toPath()
+        val tmp = Files.createTempFile(target.toAbsolutePath().parent, f.name, ".tmp")
+        try {
+            tmp.toFile().writeText(text)
+            check(tmp.toFile().readText() == text) { "保存后读回的内容不一致" }
+            try {
+                Files.move(tmp, target, ATOMIC_MOVE, REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp, target, REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
         prune()
         return entry(f) ?: error("保存后读不出来")
     }

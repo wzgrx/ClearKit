@@ -17,8 +17,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /**
@@ -76,9 +74,11 @@ class ChangeJournal(context: Context) {
 
     private fun load(): List<Change> = runCatching {
         val text = prefs.getString("list", null) ?: return emptyList()
-        Json.parseToJsonElement(text).jsonArray.map { e ->
-            val o = e.jsonObject
-            Change(o["k"]!!.jsonPrimitive.content, value(o["b"]), value(o["a"]), o["t"]!!.jsonPrimitive.longOrNull ?: 0)
+        Json.parseToJsonElement(text).jsonArray.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val key = (o["k"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val at = (o["t"] as? JsonPrimitive)?.longOrNull ?: 0L
+            Change(key, value(o["b"]), value(o["a"]), at)
         }
     }.getOrDefault(emptyList())
 
@@ -99,11 +99,13 @@ class ChangeJournal(context: Context) {
 
     private fun value(e: JsonElement?): Any? {
         val o = (e as? JsonObject) ?: return null
-        o["b"]?.let { return it.jsonPrimitive.booleanOrNull }
-        o["i"]?.let { return it.jsonPrimitive.intOrNull }
-        o["f"]?.let { return it.jsonPrimitive.floatOrNull }
-        o["s"]?.let { return it.jsonPrimitive.contentOrNull }
-        o["set"]?.let { return it.jsonArray.map { x -> x.jsonPrimitive.content }.toSet() }
+        (o["b"] as? JsonPrimitive)?.let { return it.booleanOrNull }
+        (o["i"] as? JsonPrimitive)?.let { return it.intOrNull }
+        (o["f"] as? JsonPrimitive)?.let { return it.floatOrNull }
+        (o["s"] as? JsonPrimitive)?.let { return it.contentOrNull }
+        (o["set"] as? JsonArray)?.let { items ->
+            return items.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+        }
         return null
     }
 

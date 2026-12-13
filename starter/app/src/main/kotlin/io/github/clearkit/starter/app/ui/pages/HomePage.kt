@@ -128,6 +128,7 @@ private fun StatusHero() {
     val stats by collect(app.stats.stats)
     val values by collect(app.settings.values)
     val installed = hosts.values.filter { it.installed }
+    val pendingRestart = reports.values.firstOrNull { it.report?.restart?.isNotEmpty() == true }
     val safe = (values[Settings.Module.safeMode.key] as? Boolean) == true || reports.values.any { it.safeMode }
     val failed = reports.values.flatMap { r -> r.features.filter { it.state == FeatureStatus.State.FAILED || it.state == FeatureStatus.State.CRASH_DISABLED } }
     CloseCard()
@@ -143,14 +144,13 @@ private fun StatusHero() {
             Tone.WARN, "需要适配", installed.filter { !it.ready }.joinToString("、") { "${it.channel?.label ?: it.packageName} ${it.versionName}" } + " 还没适配好",
             "打开一次【宿主】会自动适配；也可以在这里手动开始。", "去适配",
         ) { nav.open("adapt") }
-        reports.values.any { it.report?.restart?.isNotEmpty() == true } -> {
-            val r = reports.values.first { it.report?.restart?.isNotEmpty() == true }
-            val names = r.report!!.restart
+        pendingRestart != null -> {
+            val names = pendingRestart.report?.restart.orEmpty()
             val context = androidx.compose.ui.platform.LocalContext.current
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             ProblemCard(
                 Tone.WARN, "待重开", "重开【宿主】后 ${names.size} 项生效", names.take(4).joinToString("、") + if (names.size > 4) " 等" else "", "立即重开",
-            ) { scope.launch { io.github.clearkit.starter.app.data.HostControl.restart(context, r.hostPackage) } }
+            ) { scope.launch { io.github.clearkit.starter.app.data.HostControl.restart(context, pendingRestart.hostPackage) } }
         }
         reports.values.any { it.report?.unavailable?.isNotEmpty() == true } -> {
             val issues = reports.values.flatMap { it.report?.unavailable.orEmpty() }

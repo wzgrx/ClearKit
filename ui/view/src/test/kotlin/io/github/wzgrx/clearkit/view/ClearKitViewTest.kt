@@ -255,6 +255,22 @@ class ClearKitViewTest {
     }
 
     @Test
+    fun hostSheetBlurIsReleasedOnlyAfterLastSheetOnEachView() {
+        val refs = HostSheetBlurRefs<Any>()
+        val first = Any()
+        val second = Any()
+        assertTrue(refs.acquire(first))
+        assertFalse(refs.acquire(first))
+        assertTrue(refs.acquire(second))
+        assertFalse(refs.release(first))
+        assertTrue(refs.release(second))
+        assertFalse(refs.release(second))
+        assertTrue(refs.release(first))
+        assertTrue(refs.acquire(first))
+        assertTrue(refs.release(first))
+    }
+
+    @Test
     fun hostSheetMetricsEnforceFractionAndSafeTopLimits() {
         // 标准竖屏：86% 上限小于安全顶余量，取 86%
         assertEquals(
@@ -412,6 +428,58 @@ class ClearKitViewTest {
         val (rx, ry) = HostFloatingPanelMath.denormalizePosition(nx, ny, 400, 500, 0, 100, 1080, 2100, 20)
         assertTrue(kotlin.math.abs(rx - 220) <= 2)
         assertTrue(kotlin.math.abs(ry - 400) <= 2)
+    }
+
+    @Test
+    fun hostToastQueueReplaysEveryEntryAndOnlyReplacementClearsTheTail() {
+        val q = HostToastQueue<Int>()
+        for (id in 1..5) q.offer("提示$id", null, null, id, enqueue = true)
+        for (id in 2..5) {
+            q.dispatchNext { next ->
+                val result = q.offer(next.message, next.detail, next.action, next.payload, enqueue = false, preserveQueue = true)
+                assertEquals(HostToastQueue.Outcome.SHOW_NOW, result)
+                true
+            }
+            assertEquals(id, q.current?.payload)
+            assertEquals(5 - id, q.pendingCount)
+        }
+        q.offer("等候", null, null, 6, enqueue = true)
+        q.offer("替换", null, null, 7, enqueue = false)
+        assertEquals(7, q.current?.payload)
+        assertNull(q.onDismissed())
+    }
+
+    @Test
+    fun hostToastQueueAppendsDuringExitInsteadOfRefreshingTheClosingRow() {
+        val q = HostToastQueue<Int>()
+        assertEquals(HostToastQueue.Outcome.SHOW_NOW, q.offer("第一条", null, null, 1, enqueue = true))
+        assertEquals(HostToastQueue.Outcome.ENQUEUED, q.offer("第二条", null, null, 2, enqueue = true))
+        assertEquals(
+            HostToastQueue.Outcome.ENQUEUED,
+            q.offer("第一条", null, null, 3, enqueue = true, currentClosing = true),
+        )
+        assertEquals(2, q.onDismissed()?.payload)
+        assertEquals(3, q.onDismissed()?.payload)
+        assertNull(q.onDismissed())
+    }
+
+    @Test
+    fun hostToastQueueSkipsConsecutiveExpiredEntriesAndDrainsExpiredTail() {
+        val q = HostToastQueue<Int>()
+        for (id in 1..6) q.offer("提示$id", null, null, id, enqueue = true)
+        val visited = mutableListOf<Int>()
+        fun advance() = q.dispatchNext { next ->
+            visited += next.payload
+            next.payload == 4
+        }
+        advance()
+        assertEquals(listOf(2, 3, 4), visited)
+        assertEquals(4, q.current?.payload)
+        assertEquals(2, q.pendingCount)
+        advance()
+        assertEquals(listOf(2, 3, 4, 5, 6), visited)
+        assertNull(q.current)
+        assertEquals(0, q.pendingCount)
     }
 
     @Test

@@ -20,7 +20,29 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import java.util.WeakHashMap
 import kotlin.math.abs
+
+/** 主线程按背景视图计数，只有第一层开启虚化，最后一层关闭虚化。 */
+internal class HostSheetBlurRefs<T : Any> {
+    private val counts = WeakHashMap<T, Int>()
+
+    fun acquire(target: T): Boolean {
+        val count = counts[target] ?: 0
+        counts[target] = count + 1
+        return count == 0
+    }
+
+    fun release(target: T): Boolean {
+        val count = counts[target] ?: return false
+        if (count > 1) {
+            counts[target] = count - 1
+            return false
+        }
+        counts.remove(target)
+        return true
+    }
+}
 
 /**
  * 宿主进程零依赖底部可拖拽抽屉（规范 v2.2）：
@@ -33,12 +55,12 @@ class HostSheet private constructor(
     private val overlayRoot: FrameLayout,
     private val sheetContainer: LinearLayout,
     private val scrimView: View,
-    private val blurredTarget: View?,
     private val dismissGuard: (() -> Boolean)?,
     private val onDismissCallback: (() -> Unit)?,
 ) {
     private var dismissed = false
     private var cleanedUp = false
+    private var blurredTarget: View? = null
     private var detachCleanup: (() -> Unit)? = null
     private val springY = HostViewSpring(stiffness = 460f, dampingRatio = 0.90f) { y ->
         sheetContainer.translationY = y
@@ -86,8 +108,10 @@ class HostSheet private constructor(
     }
 
     private fun clearBlur() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            blurredTarget?.setRenderEffect(null)
+        val target = blurredTarget ?: return
+        blurredTarget = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRefs.release(target)) {
+            target.setRenderEffect(null)
         }
     }
 
@@ -221,6 +245,8 @@ class HostSheet private constructor(
     }
 
     companion object {
+        private val blurRefs = HostSheetBlurRefs<View>()
+
         @SuppressLint("ClickableViewAccessibility")
         fun show(
             activity: Activity,
@@ -240,14 +266,6 @@ class HostSheet private constructor(
             if (activity.isFinishing || activity.isDestroyed) return null
             val decor = activity.window?.decorView as? ViewGroup ?: return null
             val ui = HostUi(activity, colors)
-
-            val blurTarget: View? = if (blurBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                decor.getChildAt(0)?.also { target ->
-                    target.setRenderEffect(RenderEffect.createBlurEffect(18f, 18f, Shader.TileMode.CLAMP))
-                }
-            } else {
-                null
-            }
 
             var instanceRef: HostSheet? = null
             val overlay = SheetOverlayLayout(activity) {
@@ -454,7 +472,7 @@ class HostSheet private constructor(
             }
             applyViewportMetrics()
 
-            val instance = HostSheet(overlay, sheet, scrim, blurTarget, dismissGuard, onDismiss)
+            val instance = HostSheet(overlay, sheet, scrim, dismissGuard, onDismiss)
             instanceRef = instance
 
             val unobserveInsets = HostInsets.observeInsets(overlay, includeIme = true) { next ->
@@ -532,7 +550,7 @@ class HostSheet private constructor(
                             ev.actionMasked == MotionEvent.ACTION_UP &&
                             HostSheetDragMath.shouldDismiss(sheet.translationY, vy, h)
                         if (shouldClose && instance.requestDismiss()) {
-                            // dismiss animation started
+                            // 已开始关闭动画。
                         } else {
                             instance.springY.animate(sheet.translationY, 0f, vy)
                         }
@@ -542,7 +560,14 @@ class HostSheet private constructor(
                 }
             }
 
+            val blurTarget = if (blurBackdrop) decor.getChildAt(0) else null
             decor.addView(overlay)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurTarget != null && !instance.cleanedUp) {
+                instance.blurredTarget = blurTarget
+                if (blurRefs.acquire(blurTarget)) {
+                    blurTarget.setRenderEffect(RenderEffect.createBlurEffect(18f, 18f, Shader.TileMode.CLAMP))
+                }
+            }
             overlay.requestFocus()
             sheet.post {
                 val h = sheet.height.takeIf { it > 0 }?.toFloat() ?: 600f

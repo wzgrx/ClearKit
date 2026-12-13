@@ -4,8 +4,13 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.kyant.shapes.RoundedCornerStyle
@@ -38,10 +43,12 @@ import io.github.wzgrx.clearkit.ui.motion.Rubber
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscroll
 import io.github.wzgrx.clearkit.ui.motion.resolveHapticConstant
 import io.github.wzgrx.clearkit.ui.preview.LivePreviewController
+import io.github.wzgrx.clearkit.ui.shell.CardExpandShapes
 import io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass
 import io.github.wzgrx.clearkit.ui.shell.Navigator
 import io.github.wzgrx.clearkit.ui.shell.PageMotion
 import io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget
+import io.github.wzgrx.clearkit.ui.shell.cardExpandScale
 import io.github.wzgrx.clearkit.ui.shell.clearWindowSizeClass
 import io.github.wzgrx.clearkit.ui.theme.ClearAccent
 import io.github.wzgrx.clearkit.ui.theme.ClearColors
@@ -60,6 +67,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -168,6 +176,36 @@ class ClearKitComposeTest {
             assertTrue("($response,$damping) 终点应趋近 1.0，实得 $end", end > 0.90f)
         }
         assertTrue("默认参数终点应 > 0.99", PageMotion.physicEasing(0.8f, 0.95f).transform(1f) > 0.99f)
+    }
+
+    @Test
+    fun pageStackAlternatesClipShapesAndUpdatesReusedOutlines() {
+        fun outline(shape: Shape) =
+            (shape.createOutline(Size(320f, 640f), LayoutDirection.Ltr, Density(1f)) as Outline.Rounded).roundRect
+
+        val shapes = CardExpandShapes()
+        val first = shapes.next(100f, 16f)
+        val second = shapes.next(240f, 12f)
+        assertNotSame(first, second)
+        assertEquals(100f, outline(first).bottom, 0f)
+        assertEquals(240f, outline(second).bottom, 0f)
+        val third = shapes.next(480f, 8f)
+        assertSame(first, third)
+        assertEquals(480f, outline(third).bottom, 0f)
+        assertEquals(8f, outline(third).topLeftCornerRadius.x, 0f)
+        assertEquals(12f, outline(second).topLeftCornerRadius.x, 0f)
+        assertSame(second, shapes.next(640f, 0f))
+    }
+
+    @Test
+    fun pageStackSkipsCardExpansionForEmptyBoundsBeforeDivision() {
+        val card = Rect(10f, 20f, 170f, 120f)
+        for (q in listOf(0f, 0.5f, 1f)) {
+            assertEquals(0f, cardExpandScale(card, 0f, 640f, q), 0f)
+            assertEquals(0f, cardExpandScale(card, 320f, 0f, q), 0f)
+            assertEquals(0f, cardExpandScale(Rect.Zero, 320f, 640f, q), 0f)
+            assertEquals(0.5f + 0.5f * q, cardExpandScale(card, 320f, 640f, q), 0f)
+        }
     }
 
     @Test

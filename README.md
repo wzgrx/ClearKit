@@ -1,12 +1,12 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![Release](https://img.shields.io/badge/release-v2.3.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.3.0)
+[![Release](https://img.shields.io/badge/release-v2.4.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.4.0)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
-[![Compose](https://img.shields.io/badge/Compose%20BOM-2026.11.01-4285F4)](#共用-ui-库clearkit-ui--clearkit-view)
+[![Compose](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4)](#共用-ui-库clearkit-ui--clearkit-view)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本：**[v2.3.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.3.0)**（2026-12-12）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
+> 当前版本 **[v2.4.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.4.0)**（2026-12-13）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
 
 **ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**：
 - **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色（含高对比度模式与等宽日志字阶 `ClearType.mono`）、声明式卡片组 `ClearCardGroup` / `clearCardItems`、诊断与日志套件（`ClearCodeBlock` / `ClearLogRow` / `ClearStackTraceCard` / `SeverityBadge` / `StatusDot`）、边界态与步进器（`EmptyStateCard` / `ErrorStateCard` / `SummaryBannerCard` / `ClearStepper` / `ProgressRow`）、可搜索选择器与换行胶囊组（`ClearSearchField` / `ClearSearchablePicker` / `ClearChipGroup`）、HyperOS 物理转场 `PageStack`、液态玻璃底栏与滚动渐进页头 `headerGlass`、大屏自适应玻璃侧轨 `GlassNavRail` / `AdaptiveTwoPane`、`LazyPageFrame` 虚拟化页骨架、`HeroCarousel` 多卡轮播及 `LivePreviewCanvas` / `SchematicKit` 实物预览引擎。
@@ -108,7 +108,7 @@ scripts/verify.sh        # 单测 + lint + release 包，首次生成即应通�
 - `--preset multi`：额外生成多目标聚合模块架构指引 `docs/MULTI_TARGET_GUIDE.md`。
 - 生成的项目默认已接入 ClearKit 的 `LivePreviewCanvas` 实物预览引擎与完整防越界护栏（`scripts/guard.sh`）。
 
-> 需与 [DexAdapt](docs/10-environment.md) 并排放于 `../dexadapt`。
+> 将 [DexAdapt](docs/10-environment.md) 放在生成项目旁的 `../dexadapt`。模板优先使用 `CLEARKIT_DIR` 指定的 ClearKit 源码目录，再依次查找 `../ClearKit` 和 `../clear-kit`。
 
 ---
 
@@ -135,11 +135,11 @@ python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable -
 
 ## 工具链与环境
 
-当前验证工具链（详见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md) 与 [docs/10-environment.md](docs/10-environment.md)）：
-- **Gradle** `9.9.2` · **AGP** `9.5.3` · **Kotlin** `2.4.21` · **KSP** `2.3.14`
+当前工具链配置（环境说明见 [docs/10-environment.md](docs/10-environment.md)，历史基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)）
+- **Gradle** `9.9.4` · **AGP** `9.5.3` · **Kotlin** `2.5.0` · **KSP** `2.3.15`
 - **Android SDK** `compileSdk 37.2` / `buildTools 37.0.0` / `minSdk 28`
-- **Compose BOM** `2026.11.01` · **Lifecycle** `2.11.1` · **Backdrop** `2.0.1` · **Kyant Shapes** `1.2.1`
-- **DexAdapt** `0.13.1`（`starter/gradle/dexadapt.commit`）· **libxposed API** `102.0.0`
+- **Compose BOM** `2026.12.00` · **Lifecycle** `2.11.1` · **Backdrop** `2.0.1` · **Kyant Shapes** `1.2.1`
+- **DexAdapt** `0.16.0`（`starter/gradle/dexadapt.commit`）· **DexKit** `2.3.1` · **libxposed API** `102.0.0`
 
 ---
 

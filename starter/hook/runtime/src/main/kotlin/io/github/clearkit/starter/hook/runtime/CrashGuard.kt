@@ -3,11 +3,14 @@ package io.github.clearkit.starter.hook.runtime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
- * Remembers which feature's code was on the stack when the host crashed, so that feature is
- * skipped on the next launch. Lives in the host's own files dir; the app clears it by bumping
- * the `module.crashResetToken` setting.
+ * 在宿主私有目录中记录崩溃时调用栈对应的功能，下次启动时跳过该功能。
+ * App 递增 `module.crashResetToken` 后清空记录。
  */
 class CrashGuard(
     private val file: File,
@@ -24,7 +27,7 @@ class CrashGuard(
     var state: State = read()
         private set
 
-    /** Applies a reset requested from the app; returns true when records were dropped. */
+    /** 按 App 请求清空记录，实际执行了清空时返回 true。 */
     fun syncResetToken(token: Int): Boolean {
         if (token == state.resetToken) return false
         state = State(resetToken = token)
@@ -37,7 +40,11 @@ class CrashGuard(
     fun install() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { recordCrash(error) }
+            try {
+                recordCrash(error)
+            } catch (_: Throwable) {
+                // 记录失败时仍需把原始崩溃交给宿主处理。
+            }
             previous?.uncaughtException(thread, error)
         }
     }
@@ -90,12 +97,23 @@ class CrashGuard(
         .getOrDefault(State())
 
     private fun write() {
-        runCatching {
+        try {
             file.parentFile?.mkdirs()
-            val tmp = File(file.path + ".tmp")
-            tmp.writeText(json.encodeToString(State.serializer(), state))
-            tmp.renameTo(file)
-        }.onFailure { ModuleLog.w("crash guard not saved", it) }
+            val target = file.toPath()
+            val tmp = Files.createTempFile(target.toAbsolutePath().parent, file.name, ".tmp")
+            try {
+                tmp.toFile().writeText(json.encodeToString(State.serializer(), state))
+                try {
+                    Files.move(tmp, target, ATOMIC_MOVE, REPLACE_EXISTING)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(tmp, target, REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(tmp)
+            }
+        } catch (e: Exception) {
+            ModuleLog.w("保存崩溃记录失败", e)
+        }
     }
 
     private companion object {

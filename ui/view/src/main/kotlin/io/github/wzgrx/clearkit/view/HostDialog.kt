@@ -54,7 +54,11 @@ class HostDialog private constructor(
     fun dismiss() {
         cleanup()
         if (dialog.isShowing) {
-            runCatching { dialog.dismiss() }
+            try {
+                dialog.dismiss()
+            } catch (_: Exception) {
+                // 宿主窗口可能已随页面销毁。
+            }
         }
     }
 

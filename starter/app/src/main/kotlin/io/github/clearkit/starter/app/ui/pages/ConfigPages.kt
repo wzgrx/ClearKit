@@ -1,5 +1,7 @@
 package io.github.clearkit.starter.app.ui.pages
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +56,26 @@ private fun time(ms: Long): String = if (ms <= 0) "时间未知" else SimpleDate
 
 private fun groupOf(key: String): String = io.github.clearkit.starter.model.settings.SettingPages.groupLabel(key)
 
+private fun ContentResolver.writeConfig(uri: Uri, text: String) {
+    val output = openOutputStream(uri, "wt") ?: error("打开文件写入失败")
+    output.use { it.write(text.toByteArray()) }
+}
+
+private fun ContentResolver.readConfig(uri: Uri, maxChars: Int = ConfigDocument.MAX_SIZE): String {
+    val input = openInputStream(uri) ?: error("打开文件读取失败")
+    return input.bufferedReader().use { reader ->
+        // 与 ConfigDocument.parse 一样按字符计数，多读一个字符即可识别超限或读回不一致。
+        val buffer = CharArray(DEFAULT_BUFFER_SIZE)
+        buildString {
+            while (length <= maxChars) {
+                val count = reader.read(buffer, 0, minOf(buffer.size, maxChars - length + 1))
+                if (count < 0) break
+                appendRange(buffer, 0, count)
+            }
+        }
+    }
+}
+
 /**
  * 配置与备份：保存版本、导出导入文件、版本历史。
  * 凭据（访问密钥、语义过滤密钥）和一次性令牌不进任何备份；恢复都先出逐项对比，确认后才写入。
@@ -74,8 +96,8 @@ fun ConfigPage() {
             message = withContext(Dispatchers.IO) {
                 runCatching {
                     val text = ConfigDocument.export(values, ConfigDocument.Meta(System.currentTimeMillis(), "导出文件", app.configHistory.appVersion()))
-                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
-                    val back = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                    context.contentResolver.writeConfig(uri, text)
+                    val back = context.contentResolver.readConfig(uri, maxChars = text.length)
                     if (back == text) "已导出 ${ConfigDocument.collect(values).size} 项设置并读回核对（不含凭据）" to Tone.OK else "导出后读回的内容不一致，请重试" to Tone.WARN
                 }.getOrElse { "导出失败：${it.message}" to Tone.DANGER }
             }
@@ -85,17 +107,19 @@ fun ConfigPage() {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val r = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().take(ConfigDocument.MAX_SIZE + 1).toByteArray().decodeToString() } }
+                runCatching { context.contentResolver.readConfig(uri) }
             }
-            r.onSuccess { text ->
-                when (val p = ConfigDocument.parse(text)) {
-                    is ConfigDocument.Parsed.Ok -> {
-                        ConfigDraft.document = p.document; ConfigDraft.mergeOnly = false; ConfigDraft.backupSource = "导入前自动保存"
-                        nav.open("config/restore")
-                    }
-                    is ConfigDocument.Parsed.Bad -> message = p.reason to Tone.DANGER
+            val text = r.getOrElse {
+                message = "读不了文件：${it.message}" to Tone.DANGER
+                return@launch
+            }
+            when (val p = ConfigDocument.parse(text)) {
+                is ConfigDocument.Parsed.Ok -> {
+                    ConfigDraft.document = p.document; ConfigDraft.mergeOnly = false; ConfigDraft.backupSource = "导入前自动保存"
+                    nav.open("config/restore")
                 }
-            }.onFailure { message = "读不了文件：${it.message}" to Tone.DANGER }
+                is ConfigDocument.Parsed.Bad -> message = p.reason to Tone.DANGER
+            }
         }
     }
 
@@ -243,7 +267,7 @@ fun ConfigHistoryItemPage(route: String) {
             message = withContext(Dispatchers.IO) {
                 runCatching {
                     val text = app.configHistory.text(id) ?: error("版本已不存在")
-                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                    context.contentResolver.writeConfig(uri, text)
                     "已导出这个版本" to Tone.OK
                 }.getOrElse { "导出失败：${it.message}" to Tone.DANGER }
             }

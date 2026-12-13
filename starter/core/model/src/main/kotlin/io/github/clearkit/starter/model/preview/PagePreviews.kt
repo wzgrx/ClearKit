@@ -212,9 +212,9 @@ object PagePreviews {
      * 多选的每个选项都画了。数值、文字、名单要在列表里改具体值，不算。
      */
     fun operable(page: Page): Set<String> {
-        val blocks = page.allBlocks.filter { it.bind != null && tappable(it) }
-        return blocks.mapNotNull { b ->
-            val s = b.bind!!.setting
+        return page.allBlocks.mapNotNull { b ->
+            val s = b.bind?.setting ?: return@mapNotNull null
+            if (!tappable(b)) return@mapNotNull null
             val ok = when (s) {
                 is BoolSetting -> true
                 is ChoiceSetting -> b.effect == Effect.VALUE || s.options.filter { it.id != s.default }.all { o -> page.binds.any { it.setting == s && it.option == o.id } }

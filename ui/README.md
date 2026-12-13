@@ -28,7 +28,7 @@ implementation("io.github.wzgrx.clearkit:clearkit-view")
 在 ClearKit 根目录执行 `./gradlew publishToMavenLocal`，业务模块即可通过 BOM 统一对齐版本引入（含 sources jar）：
 
 ```kotlin
-implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.3.0"))
+implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.4.0"))
 implementation("io.github.wzgrx.clearkit:clearkit-ui")
 implementation("io.github.wzgrx.clearkit:clearkit-view")
 ```

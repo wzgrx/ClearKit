@@ -46,9 +46,13 @@ internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
         action: String?,
         payload: T,
         enqueue: Boolean,
+        preserveQueue: Boolean = false,
+        currentClosing: Boolean = false,
     ): Outcome {
+        // 续播时 onDismissed 已选中当前条目，既不重复入队，也不清空后续条目。
+        if (preserveQueue) return Outcome.SHOW_NOW
         val active = current
-        if (active != null && active.message == message && active.detail == detail && active.action == action) {
+        if (!currentClosing && active != null && active.message == message && active.detail == detail && active.action == action) {
             current = Entry(message, detail, action, payload)
             return Outcome.REFRESH_CURRENT
         }
@@ -69,6 +73,13 @@ internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
     fun onDismissed(): Entry<T>? {
         current = if (queue.isEmpty()) null else queue.removeFirst()
         return current
+    }
+
+    fun dispatchNext(tryShow: (Entry<T>) -> Boolean) {
+        while (true) {
+            val next = onDismissed() ?: return
+            if (tryShow(next)) return
+        }
     }
 
     fun removeByMessage(message: String): Boolean {
@@ -93,15 +104,10 @@ object HostToast {
     private val main = Handler(Looper.getMainLooper())
     private var activeSnack: WeakReference<SnackHolder>? = null
     private var activeProgress: WeakReference<ProgressHolder>? = null
-    private val pendingQueue = ArrayDeque<QueuedToast>()
-    private const val MAX_QUEUE_SIZE = 6
 
     private data class QueuedToast(
         val activityRef: WeakReference<Activity>,
         val colors: ClearViewColors,
-        val message: String,
-        val detail: String?,
-        val action: String?,
         val durationMs: Long,
         val top: Boolean,
         val tone: HostToastTone,
@@ -118,8 +124,8 @@ object HostToast {
 
     fun dismissIfMessage(message: String) {
         runOnMain {
-            pendingQueue.removeAll { it.message == message }
-            activeSnack?.get()?.takeIf { it.message == message }?.close()
+            val current = activeSnack?.get() ?: return@runOnMain
+            if (current.pendingQueue.removeByMessage(message)) current.close()
         }
     }
 
@@ -153,35 +159,40 @@ object HostToast {
         tone: HostToastTone,
         queue: Boolean,
         onAction: (() -> Unit)?,
-    ) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        val decor = activity.window?.decorView as? ViewGroup ?: return
+        preserveQueue: Boolean = false,
+    ): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
+        val decor = activity.window?.decorView as? ViewGroup ?: return false
 
         val current = activeSnack?.get()
-        if (current != null && !current.closing && current.row.parent === decor &&
-            current.message == message && current.detail == detail && current.action == action
-        ) {
-            val refreshedMs = HostToastTiming.timeout(
-                requestedMs = durationMs,
-                hasAction = action != null,
-                accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
-            )
-            current.schedule(refreshedMs)
-            return
+        // 队列随提示条持有，宿主离窗后全局弱引用不会留住动作回调。
+        val pendingQueue = if (current != null && (preserveQueue || current.row.parent === decor)) {
+            current.pendingQueue
+        } else {
+            HostToastQueue<QueuedToast>()
         }
-
-        if (queue && current != null && !current.closing && current.row.parent === decor) {
-            if (pendingQueue.lastOrNull()?.let { it.message == message && it.detail == detail && it.action == action } != true) {
-                while (pendingQueue.size >= MAX_QUEUE_SIZE) pendingQueue.removeFirst()
-                pendingQueue.addLast(
-                    QueuedToast(WeakReference(activity), colors, message, detail, action, durationMs, top, tone, onAction),
+        val payload = if (preserveQueue) {
+            pendingQueue.current?.payload ?: return false
+        } else {
+            QueuedToast(WeakReference(activity), colors, durationMs, top, tone, onAction)
+        }
+        val outcome = pendingQueue.offer(
+            message, detail, action, payload, enqueue = queue,
+            preserveQueue = preserveQueue, currentClosing = current?.closing == true,
+        )
+        when (outcome) {
+            HostToastQueue.Outcome.REFRESH_CURRENT -> {
+                val refreshedMs = HostToastTiming.timeout(
+                    requestedMs = durationMs,
+                    hasAction = action != null,
+                    accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
                 )
+                current?.schedule(refreshedMs)
+                return true
             }
-            return
+            HostToastQueue.Outcome.ENQUEUED -> return true
+            HostToastQueue.Outcome.SHOW_NOW -> current?.close(dispatchNext = false)
         }
-
-        if (!queue) pendingQueue.clear()
-        current?.close(dispatchNext = false)
 
         val ui = HostUi(activity, colors)
         val style = resolveToastStyle(colors, tone)
@@ -212,11 +223,15 @@ object HostToast {
             hasAction = action != null,
             accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
         )
-        val holder = SnackHolder(row, message, detail, action, timeoutMs) {
-            val next = pendingQueue.removeFirstOrNull()
-            val act = next?.activityRef?.get()
-            if (next != null && act != null && !act.isFinishing && !act.isDestroyed) {
-                showOnMain(act, next.colors, next.message, next.detail, next.action, next.durationMs, next.top, next.tone, false, next.onAction)
+        val holder = SnackHolder(row, pendingQueue, timeoutMs) {
+            // 退出动画期间可能已有新提示接管，旧回调只处理自己的队列。
+            if (activeSnack?.get()?.row === row) pendingQueue.dispatchNext { next ->
+                val item = next.payload
+                val act = item.activityRef.get() ?: return@dispatchNext false
+                showOnMain(
+                    act, item.colors, next.message, next.detail, next.action, item.durationMs, item.top, item.tone,
+                    queue = false, onAction = item.onAction, preserveQueue = true,
+                )
             }
         }
 
@@ -284,6 +299,7 @@ object HostToast {
         row.animate().alpha(1f).translationY(0f).setDuration(180L).start()
         holder.schedule(timeoutMs)
         activeSnack = WeakReference(holder)
+        return true
     }
 
     /** 顶部环形进度胶囊（主线程安全）：再次调用原地更新文案、进度与主题色调，调用 [hideProgress] 收起。 */
@@ -471,9 +487,7 @@ object HostToast {
 
     private class SnackHolder(
         val row: View,
-        val message: String,
-        val detail: String?,
-        val action: String?,
+        val pendingQueue: HostToastQueue<QueuedToast>,
         private val initialTimeoutMs: Long,
         private val onClosed: () -> Unit,
     ) {

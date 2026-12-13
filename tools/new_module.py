@@ -336,13 +336,17 @@ def main() -> None:
     if a.preset == "multi":
         print("已生成多目标聚合指引：docs/MULTI_TARGET_GUIDE.md")
     dexadapt = out.parent / "dexadapt"
-    clearkit = out.parent / "clear-kit"
+    candidates = [out.parent / "ClearKit", out.parent / "clear-kit"]
+    override = os.environ.get("CLEARKIT_DIR", "")
+    if override.strip():
+        candidates.insert(0, out / override)
+    has_clearkit = any((p / "ui/compose").is_dir() and (p / "ui/view").is_dir() for p in candidates)
     print()
     print("下一步：")
     if not dexadapt.is_dir():
         print(f"  0. 没找到 {dexadapt}：DexAdapt 要和项目并排放（见 ClearKit docs/10-environment.md「DexAdapt」）")
-    if not clearkit.is_dir():
-        print(f"  0b. 如需引用共用 UI 库，请将 ClearKit 并排放在 {clearkit}（见 ClearKit ui/README.md）")
+    if not has_clearkit:
+        print("  0b. 未找到共用 UI 库，请设置 CLEARKIT_DIR 或将仓库放在 ../ClearKit 或 ../clear-kit（见 ClearKit ui/README.md）")
     print(f"  1. cd {out} && git init && git config core.hooksPath .githooks && git add -A && git commit -m '从 ClearKit 模板生成'")
     print("  2. scripts/verify.sh --fast   # 应该全部通过")
     if not a.launch_activity:

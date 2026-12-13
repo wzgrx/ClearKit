@@ -68,6 +68,7 @@ import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.ClearMotion
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.absoluteValue
 
@@ -351,7 +352,13 @@ fun PreviewSceneTabs(
     val gutter = LocalHorizontalGutter.current
     LaunchedEffect(selectedIndex, scenes.size) {
         if (selectedIndex in scenes.indices) {
-            runCatching { listState.animateScrollToItem(selectedIndex) }
+            try {
+                listState.animateScrollToItem(selectedIndex)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // 场景列表更新时目标可能已移除，保留当前滚动位置。
+            }
         }
     }
     LazyRow(

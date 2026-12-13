@@ -32,7 +32,7 @@ fun main(args: Array<String>) {
         println("SKIP ${b.label}: 没有安装包（应在 ${apkDir?.let { apkFor(b, it).path } ?: "\$HOST_APK_DIR/${b.channel.name.lowercase()}-${b.versionCode}/base.apk"}）")
     }
     for (build in builds) {
-        val apk = apkFor(build, apkDir!!)
+        val apk = apkFor(build, apkDir ?: continue)
         val started = System.currentTimeMillis()
         val index = DexIndex.load(apk)
         val resolver = Resolver(index, build)

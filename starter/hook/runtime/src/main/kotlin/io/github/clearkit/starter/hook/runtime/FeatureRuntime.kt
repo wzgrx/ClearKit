@@ -19,6 +19,10 @@ import kotlinx.serialization.builtins.serializer
 import io.github.libxposed.api.XposedInterface
 import java.io.File
 import java.lang.reflect.Executable
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** 在【宿主】主进程里运行全部功能，每个进程一个实例。 */
@@ -45,7 +49,7 @@ class FeatureRuntime(
         if (!settings.remote) runCatching {
             if (settingsCache.isFile) settings.replace(Bridge.json.decodeFromString(SettingsSnapshot.serializer(), settingsCache.readText()).toMap())
             ModuleLog.i("no remote settings (patched app?): ${if (settings.readable) "using cached settings" else "waiting for the app"}")
-        }.onFailure { ModuleLog.w("settings cache unreadable", it) }
+        }.getOrElse { ModuleLog.w("读取设置缓存失败", it) }
     }
     // 选表交给 DexAdapt 的 AdaptPolicy：这一版模块对着这个安装包生成的本机表 → 内置表 → 对着这个安装包、但模块更新前生成的
     // 本机表（查询旧了、位置还对，同时请 App 重扫）→ 都没有。安装包对不上的本机表（同版本号换了灰度包 / 正式包）不用。
@@ -73,14 +77,14 @@ class FeatureRuntime(
     private fun fresh(t: io.github.wzgrx.dexadapt.SymbolTable): Boolean =
         io.github.wzgrx.dexadapt.runtime.AdaptPolicy.choose(t, null, SymbolCatalog.fingerprint, hostApkIdentity).source == io.github.wzgrx.dexadapt.runtime.AdaptPolicy.Source.LOCAL
 
+    private val contractFile = File(dataDir, "files/module/contracts.json")
+
     /**
      * 观察模式（DexAdapt 的 ContractMonitor）：本机适配出的表没在电脑上验证过，带契约的 Hook 点先只记录调用，
      * 满足契约后才放开；内置表直接用（null）。判定按表存在【宿主】自己的目录里，同一张表下次启动不用再观察。
      */
     @Volatile
     private var contracts: ContractMonitor? = choice?.takeIf { it.observe }?.table?.let(::monitorFor)
-
-    private val contractFile = File(dataDir, "files/module/contracts.json")
 
     private fun monitorFor(table: io.github.wzgrx.dexadapt.SymbolTable): ContractMonitor? {
         if (SymbolCatalog.catalog.contracts.isEmpty()) return null
@@ -93,9 +97,18 @@ class FeatureRuntime(
             // 只留当前这张表的判定（换表后旧的没用了）
             override fun save(tableKey: String, verdicts: Map<String, String>) {
                 contractFile.parentFile?.mkdirs()
-                val tmp = File(contractFile.path + ".tmp")
-                tmp.writeText(Bridge.json.encodeToString(VERDICTS, mapOf(tableKey to verdicts)))
-                tmp.renameTo(contractFile)
+                val target = contractFile.toPath()
+                val tmp = Files.createTempFile(target.toAbsolutePath().parent, contractFile.name, ".tmp")
+                try {
+                    tmp.toFile().writeText(Bridge.json.encodeToString(VERDICTS, mapOf(tableKey to verdicts)))
+                    try {
+                        Files.move(tmp, target, ATOMIC_MOVE, REPLACE_EXISTING)
+                    } catch (_: AtomicMoveNotSupportedException) {
+                        Files.move(tmp, target, REPLACE_EXISTING)
+                    }
+                } finally {
+                    Files.deleteIfExists(tmp)
+                }
             }
         }
         return ContractMonitor(SymbolCatalog.catalog.contracts, ContractMonitor.key(table), symbols::classOf, store) { ModuleLog.i(it) }
@@ -174,14 +187,30 @@ class FeatureRuntime(
         var index = 0
         fun step() {
             val end = minOf(index + 8, all.size)
-            while (index < end) { runCatching { symbols.available(all[index]) }; index++ }
+            while (index < end) {
+                try {
+                    symbols.available(all[index])
+                } catch (_: Throwable) {
+                    // 单个符号解析失败时继续检查后面的符号。
+                }
+                index++
+            }
             if (index < all.size) { main.postDelayed(::step, 30); return }
-            runCatching { flag.parentFile?.mkdirs(); flag.writeText("1") }
+            flag.writeFlag()
             val report = adaptReport()
             ModuleLog.i("verified ${report.found} / ${report.total} symbols; ${report.unavailable.size} features unavailable")
             if (report.tier != io.github.clearkit.starter.model.adapt.AdaptReport.Tier.OK) AdaptationEvents.listener?.onResult(report, settings[Settings.Module.adaptCard])
         }
         main.postDelayed(::step, 2500)
+    }
+
+    private fun File.writeFlag(value: String = "1") {
+        try {
+            parentFile?.mkdirs()
+            writeText(value)
+        } catch (e: Exception) {
+            ModuleLog.w("保存适配标记失败", e)
+        }
     }
 
     private fun verifiedFlag(app: Application, versionCode: Long) =
@@ -200,7 +229,7 @@ class FeatureRuntime(
             if (t == null || !fresh(t) || t == symbols.table) continue
             main.post {
                 val report = applyHotTable(t)
-                runCatching { verifiedFlag(app, versionCode).let { it.parentFile?.mkdirs(); it.writeText("1") } }
+                verifiedFlag(app, versionCode).writeFlag()
                 scheduleReport()
                 val listener = AdaptationEvents.listener
                 if (listener != null) listener.onResult(report, card)
@@ -231,7 +260,7 @@ class FeatureRuntime(
         val flag = File(dataDir, "files/module/adapt_early_$versionCode")
         val tries = runCatching { flag.readText().trim().toInt() }.getOrDefault(0)
         if (tries >= 2) return
-        runCatching { flag.parentFile?.mkdirs(); flag.writeText("${tries + 1}") }
+        flag.writeFlag("${tries + 1}")
         val context = packageContext() ?: return
         val started = android.os.SystemClock.elapsedRealtime()
         // 【宿主】或模块刚升级、被强行停止过时，系统收回了“【宿主】能看见模块 App”的授权，这时还没有页面可以握手：
@@ -253,7 +282,11 @@ class FeatureRuntime(
                 symbols.replace(t)
                 contracts = monitorFor(t)
                 ModuleLog.i("early adaptation: table for $versionCode ready after ${android.os.SystemClock.elapsedRealtime() - started} ms (${t.entries.size} found, ${t.missing.size} missing)")
-                runCatching { flag.delete() }
+                try {
+                    Files.deleteIfExists(flag.toPath())
+                } catch (e: Exception) {
+                    ModuleLog.w("清理适配标记失败", e)
+                }
                 return
             }
         }
@@ -357,7 +390,7 @@ class FeatureRuntime(
         val vc = hostVersionCode ?: return false
         val flag = File(app.filesDir, "module/announced_" + "${moduleVersion}_$vc".replace(Regex("[^A-Za-z0-9._-]"), "_"))
         if (flag.exists()) return false
-        runCatching { flag.parentFile?.mkdirs(); flag.writeText("1") }
+        flag.writeFlag()
         return true
     }
 
@@ -369,7 +402,11 @@ class FeatureRuntime(
     }.getOrNull()
 
     private fun toast(app: Application, text: String) {
-        runCatching { android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show() }
+        try {
+            android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            // 页面已退出时略过提示。
+        }
     }
 
     private fun onSettingsChanged() {
@@ -389,7 +426,7 @@ class FeatureRuntime(
             if (application == null && app != null) {
                 application = app
                 HostActivities.install(app)
-                appCallbacks.forEach { cb -> runCatching { cb(app) }.onFailure { ModuleLog.e("application callback failed", it) } }
+                appCallbacks.forEach { cb -> runCatching { cb(app) }.getOrElse { ModuleLog.e("应用回调失败", it) } }
                 appCallbacks.clear()
                 scheduleReport()
             }
@@ -407,12 +444,16 @@ class FeatureRuntime(
         lastPull = now
         BridgeClient.post(app, Bridge.METHOD_SETTINGS) { reply ->
             val json = reply?.getString(Bridge.KEY_JSON) ?: return@post
-            runCatching { Bridge.json.decodeFromString(SettingsSnapshot.serializer(), json).toMap() }
-                .onSuccess { values ->
-                    main.post { settings.replace(values) }
-                    if (!settings.remote) runCatching { settingsCache.parentFile?.mkdirs(); settingsCache.writeText(json) }
+            val values = runCatching { Bridge.json.decodeFromString(SettingsSnapshot.serializer(), json).toMap() }
+                .getOrElse {
+                    ModuleLog.w("读取设置快照失败", it)
+                    return@post
                 }
-                .onFailure { ModuleLog.w("settings snapshot unreadable", it) }
+            main.post { settings.replace(values) }
+            if (!settings.remote) runCatching {
+                settingsCache.parentFile?.mkdirs()
+                settingsCache.writeText(json)
+            }.getOrElse { ModuleLog.w("保存设置缓存失败", it) }
         }
     }
 

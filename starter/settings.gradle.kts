@@ -26,7 +26,10 @@ dependencyResolutionManagement {
         }
         google()
         mavenCentral()
-        maven { url = uri("https://api.xposed.info/") }
+        maven {
+            url = uri("https://api.xposed.info/")
+            content { includeGroup("de.robv.android.xposed") }
+        }
     }
 }
 
@@ -35,16 +38,22 @@ rootProject.name = "clearstarter"
 // 通用适配库 DexAdapt（查询、解析器、dexlib / DexKit 数据源）：和本仓库并排放在 ../dexadapt，用复合构建直接引用源码。
 includeBuild("../dexadapt") {
     dependencySubstitution {
-        for (m in listOf("core", "dexlib", "dexkit", "dexkit-desktop", "runtime")) {
+        for (m in listOf("core", "dexlib", "dexkit", "dexkit-desktop", "runtime", "android-runtime")) {
             substitute(module("io.github.wzgrx.dexadapt:dexadapt-$m")).using(project(":$m"))
         }
     }
 }
 
-// 净界家族共用界面库（../clear-kit 并排放，直接源码引入）
+// 优先使用环境变量指定的源码目录，再查找两种常用的并排目录名。
+val clearKitDir = listOfNotNull(
+    System.getenv("CLEARKIT_DIR")?.takeIf { it.isNotBlank() },
+    "../ClearKit",
+    "../clear-kit",
+).map { file(it) }.firstOrNull { it.resolve("ui/compose").isDirectory && it.resolve("ui/view").isDirectory }
+    ?: error("未找到 ClearKit 源码，请设置 CLEARKIT_DIR 或将仓库放在 ../ClearKit 或 ../clear-kit")
 include(":clearkit-ui", ":clearkit-view")
-project(":clearkit-ui").projectDir = file("../clear-kit/ui/compose")
-project(":clearkit-view").projectDir = file("../clear-kit/ui/view")
+project(":clearkit-ui").projectDir = clearKitDir.resolve("ui/compose")
+project(":clearkit-view").projectDir = clearKitDir.resolve("ui/view")
 
 include(":core:model")
 include(":core:symbols")
