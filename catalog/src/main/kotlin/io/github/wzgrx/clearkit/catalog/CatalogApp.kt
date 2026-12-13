@@ -1,11 +1,13 @@
 package io.github.wzgrx.clearkit.catalog
 
 import android.app.Activity
+import android.view.Gravity
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import io.github.wzgrx.clearkit.ui.components.BannerActionPill
 import io.github.wzgrx.clearkit.ui.components.BlockHeading
 import io.github.wzgrx.clearkit.ui.components.Card
@@ -32,16 +36,22 @@ import io.github.wzgrx.clearkit.ui.components.CategoryRow
 import io.github.wzgrx.clearkit.ui.components.CheckboxRow
 import io.github.wzgrx.clearkit.ui.components.ChipOption
 import io.github.wzgrx.clearkit.ui.components.ClearCardGroup
-import io.github.wzgrx.clearkit.ui.components.ClearChip
 import io.github.wzgrx.clearkit.ui.components.ClearChipGroup
 import io.github.wzgrx.clearkit.ui.components.ClearCodeBlock
 import io.github.wzgrx.clearkit.ui.components.ClearCompactField
 import io.github.wzgrx.clearkit.ui.components.ClearConfirmSheet
 import io.github.wzgrx.clearkit.ui.components.ClearEditSheet
+import io.github.wzgrx.clearkit.ui.components.ClearHideTiles
+import io.github.wzgrx.clearkit.ui.components.ClearIncidentCard
+import io.github.wzgrx.clearkit.ui.components.ClearIncidentKind
+import io.github.wzgrx.clearkit.ui.components.ClearLazySheet
 import io.github.wzgrx.clearkit.ui.components.ClearLogRow
+import io.github.wzgrx.clearkit.ui.components.ClearLogViewer
 import io.github.wzgrx.clearkit.ui.components.ClearPullToRefresh
+import io.github.wzgrx.clearkit.ui.components.ClearRestartBar
 import io.github.wzgrx.clearkit.ui.components.ClearSearchField
 import io.github.wzgrx.clearkit.ui.components.ClearSearchablePicker
+import io.github.wzgrx.clearkit.ui.components.ClearSecureTextField
 import io.github.wzgrx.clearkit.ui.components.ClearSheet
 import io.github.wzgrx.clearkit.ui.components.ClearStackTraceCard
 import io.github.wzgrx.clearkit.ui.components.ClearStepper
@@ -55,6 +65,7 @@ import io.github.wzgrx.clearkit.ui.components.HeroBentoTile
 import io.github.wzgrx.clearkit.ui.components.HeroCarousel
 import io.github.wzgrx.clearkit.ui.components.HeroCarouselPage
 import io.github.wzgrx.clearkit.ui.components.HeroStatStrip
+import io.github.wzgrx.clearkit.ui.components.HideTileOption
 import io.github.wzgrx.clearkit.ui.components.IconButton
 import io.github.wzgrx.clearkit.ui.components.InputDialog
 import io.github.wzgrx.clearkit.ui.components.LocalClearToast
@@ -89,10 +100,17 @@ import io.github.wzgrx.clearkit.ui.components.TileGrid
 import io.github.wzgrx.clearkit.ui.components.ToggleTile
 import io.github.wzgrx.clearkit.ui.components.Tone
 import io.github.wzgrx.clearkit.ui.components.ValueRow
+import io.github.wzgrx.clearkit.ui.components.clearCardItems
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme
 import io.github.wzgrx.clearkit.ui.preview.LivePreviewCanvas
+import io.github.wzgrx.clearkit.ui.preview.PhonePreviewFrame
+import io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode
+import io.github.wzgrx.clearkit.ui.preview.PreviewCompareModeBar
 import io.github.wzgrx.clearkit.ui.preview.PreviewControlBar
 import io.github.wzgrx.clearkit.ui.preview.PreviewEffect
+import io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceGrid
+import io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem
 import io.github.wzgrx.clearkit.ui.preview.PreviewHotspot
 import io.github.wzgrx.clearkit.ui.preview.PreviewHotspotChip
 import io.github.wzgrx.clearkit.ui.preview.PreviewMediaStage
@@ -103,6 +121,7 @@ import io.github.wzgrx.clearkit.ui.preview.rememberLivePreviewController
 import io.github.wzgrx.clearkit.ui.preview.rememberPreviewPulseState
 import io.github.wzgrx.clearkit.ui.shell.AdaptiveTwoPane
 import io.github.wzgrx.clearkit.ui.shell.ClearShell
+import io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass
 import io.github.wzgrx.clearkit.ui.shell.LazyCardGroup
 import io.github.wzgrx.clearkit.ui.shell.LazyPageFrame
 import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
@@ -115,21 +134,41 @@ import io.github.wzgrx.clearkit.ui.theme.ClearAccent
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
 import io.github.wzgrx.clearkit.ui.theme.ClearTheme
 import io.github.wzgrx.clearkit.ui.theme.clearColors
+import io.github.wzgrx.clearkit.view.ClearViewColors
+import io.github.wzgrx.clearkit.view.HostAdaptCard
+import io.github.wzgrx.clearkit.view.HostAdaptCardMode
+import io.github.wzgrx.clearkit.view.HostAdaptCardState
 import io.github.wzgrx.clearkit.view.HostCapsuleConfig
 import io.github.wzgrx.clearkit.view.HostCapsuleSize
 import io.github.wzgrx.clearkit.view.HostDialog
 import io.github.wzgrx.clearkit.view.HostFloatingCapsule
 import io.github.wzgrx.clearkit.view.HostFloatingPanel
 import io.github.wzgrx.clearkit.view.HostFloatingPanelConfig
+import io.github.wzgrx.clearkit.view.HostIcon
+import io.github.wzgrx.clearkit.view.HostNavController
+import io.github.wzgrx.clearkit.view.HostNavPage
+import io.github.wzgrx.clearkit.view.HostNavPanel
+import io.github.wzgrx.clearkit.view.HostPickerOption
 import io.github.wzgrx.clearkit.view.HostSheet
 import io.github.wzgrx.clearkit.view.HostToast
 import io.github.wzgrx.clearkit.view.HostToastTone
+import io.github.wzgrx.clearkit.view.HostToolColumnMode
+import io.github.wzgrx.clearkit.view.HostToolItem
+import io.github.wzgrx.clearkit.view.HostToolPanel
+import io.github.wzgrx.clearkit.view.HostToolPanelConfig
+import io.github.wzgrx.clearkit.view.HostTouchBox
+import io.github.wzgrx.clearkit.view.HostUi
+import io.github.wzgrx.clearkit.view.ProgressToken
 import io.github.wzgrx.clearkit.view.ViewAccent
 import io.github.wzgrx.clearkit.view.ViewHue
 import io.github.wzgrx.clearkit.view.clearViewColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToInt
+
+private const val APP_VERSION = BuildConfig.VERSION_NAME
+private const val APP_VERSION_TAG = "v$APP_VERSION"
 
 enum class CatalogAccentPreset(val label: String, val compose: ClearAccent, val view: ViewAccent) {
     TEAL("青绿 Teal", ClearAccent.Teal, ViewAccent.Teal),
@@ -145,12 +184,14 @@ fun CatalogApp(
     initialAccent: CatalogAccentPreset = CatalogAccentPreset.TEAL,
     initialAdaptive: Boolean = true,
     onBindCapsule: (HostFloatingCapsule?) -> Unit = {},
+    initialHighContrast: Boolean = false,
 ) {
     var dark by remember(initialDark) { mutableStateOf(initialDark) }
-    var highContrast by remember { mutableStateOf(false) }
+    var highContrast by remember(initialHighContrast) { mutableStateOf(initialHighContrast) }
     var preset by remember(initialAccent) { mutableStateOf(initialAccent) }
     var compact by remember { mutableStateOf(true) }
     var reduceMotion by remember { mutableStateOf(false) }
+    var expressiveMotion by remember { mutableStateOf(false) }
     var glass by remember { mutableStateOf(true) }
     var haptics by remember { mutableStateOf(true) }
     var adaptive by remember(initialAdaptive) { mutableStateOf(initialAdaptive) }
@@ -170,6 +211,7 @@ fun CatalogApp(
         reduceMotion = reduceMotion,
         glass = glass,
         haptics = haptics,
+        motion = if (expressiveMotion) ClearMotionScheme.Expressive else ClearMotionScheme.Standard,
     ) {
         ClearShell(
             tabs = tabs,
@@ -188,6 +230,8 @@ fun CatalogApp(
                         onCompactChange = { compact = it },
                         reduceMotion = reduceMotion,
                         onReduceMotionChange = { reduceMotion = it },
+                        expressiveMotion = expressiveMotion,
+                        onExpressiveMotionChange = { expressiveMotion = it },
                         glass = glass,
                         onGlassChange = { glass = it },
                         haptics = haptics,
@@ -197,7 +241,13 @@ fun CatalogApp(
                     )
                     "components" -> ComponentsCatalogTab()
                     "preview" -> PreviewCatalogTab()
-                    else -> HostViewCatalogTab(activity = activity, preset = preset, dark = dark, highContrast = highContrast, onBindCapsule = onBindCapsule)
+                    else -> HostViewCatalogTab(
+                        activity = activity,
+                        preset = preset,
+                        dark = dark,
+                        highContrast = highContrast,
+                        onBindCapsule = onBindCapsule,
+                    )
                 }
             },
             page = { route ->
@@ -226,6 +276,8 @@ private fun HomeCatalogTab(
     onCompactChange: (Boolean) -> Unit,
     reduceMotion: Boolean,
     onReduceMotionChange: (Boolean) -> Unit,
+    expressiveMotion: Boolean,
+    onExpressiveMotionChange: (Boolean) -> Unit,
     glass: Boolean,
     onGlassChange: (Boolean) -> Unit,
     haptics: Boolean,
@@ -241,7 +293,7 @@ private fun HomeCatalogTab(
 
     LazyPageFrame(
         title = "ClearKit 陈列馆",
-        subtitle = "2.3 · G² 连续圆角 · 120Hz 虚拟化 · ${sizeClass.name}",
+        subtitle = "$APP_VERSION_TAG · G² 连续圆角 · 120Hz 虚拟化 · ${sizeClass.name}",
         back = false,
         actions = {
             IconButton(
@@ -258,15 +310,15 @@ private fun HomeCatalogTab(
                 autoRotateMillis = 0L,
                 pages = listOf(
                     HeroCarouselPage(
-                        title = "ClearKit 2.3 概览",
-                        badge = "v2.3.0",
+                        title = "ClearKit $APP_VERSION 概览",
+                        badge = APP_VERSION_TAG,
                         action = "图标墙",
                         onAction = { nav.open("detail/icons") },
                     ) { jumpTo ->
                         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            HeroBentoTile("渲染目标", "120", "Hz", "零中段反弹", Modifier.weight(1f).fillMaxHeight()) { jumpTo(1) }
+                            HeroBentoTile("渲染目标", "120", "Hz", "双轨弹簧物理", Modifier.weight(1f).fillMaxHeight()) { jumpTo(1) }
                             HeroBentoTile("双端引擎", "2", "套", "Compose + View", Modifier.weight(1f).fillMaxHeight()) {
-                                toast?.show("App 端与宿主端同源配色", tone = Tone.OK)
+                                toast?.show("App 端与宿主端 1:1 像素对齐", tone = Tone.OK)
                             }
                         }
                     },
@@ -299,6 +351,7 @@ private fun HomeCatalogTab(
                 item { SwitchRow("深色主题", "WCAG AA ≥ 4.5:1 自动对比度", checked = dark, onChange = onDarkChange) }
                 item { SwitchRow("高对比度无障碍模式", "强化文字对比与控件边界清晰度", checked = highContrast, onChange = onHighContrastChange) }
                 item { SwitchRow("高密度布局", "默认 52dp 行高，关闭为 60dp 宽松模式", checked = compact, onChange = onCompactChange) }
+                item { SwitchRow("灵动表现物理轨（Expressive）", "ClearMotionScheme.Expressive 空间弹性过冲", checked = expressiveMotion, onChange = onExpressiveMotionChange) }
                 item { SwitchRow("液态玻璃材质", "Android 12+ 实时背景模糊与透镜折射", checked = glass, onChange = onGlassChange) }
                 item { SwitchRow("线性马达触觉", "开关、分段、滑块与底栏拖格分级触感", checked = haptics, onChange = onHapticsChange) }
                 item { SwitchRow("大屏自适应壳层", "平板/折叠屏切换左侧玻璃导航轨", checked = adaptive, onChange = onAdaptiveChange) }
@@ -357,17 +410,34 @@ private fun ComponentsCatalogTab() {
     var filterIdx by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedChips by remember { mutableStateOf(setOf("regex", "ad")) }
+    var hiddenTiles by remember { mutableStateOf(setOf("ad_banner", "hot_search")) }
+    val secretState = rememberTextFieldState("ck_live_demo_token_250")
+    var restartCount by remember { mutableIntStateOf(3) }
+    var restartWaiting by remember { mutableStateOf(false) }
+    var restartCollapsed by remember { mutableStateOf(false) }
     var selectedVendor by remember { mutableStateOf<String?>("gemini") }
     var showConfirm by remember { mutableStateOf(false) }
     var showConfirmSheet by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
-    var editDraft by remember { mutableStateOf("v2.3.0") }
+    var editDraft by remember { mutableStateOf(APP_VERSION_TAG) }
     var showPicker by remember { mutableStateOf(false) }
+    var showLazySheet by remember { mutableStateOf(false) }
+    var lazyQuery by remember { mutableStateOf("") }
     var showInput by remember { mutableStateOf(false) }
     var showSheet by remember { mutableStateOf(false) }
     var sheetPick by remember { mutableIntStateOf(0) }
     var showActionBar by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
+
+    val sampleLogs = remember {
+        listOf(
+            "12:04:18.012 I/DexAdapt: 并行扫描 6 个 Split APK",
+            "12:04:18.089 I/DexAdapt: 命中 491/491 核心符号（0 歧义）",
+            "12:04:18.145 W/HostGuard: 检测到宿主 AutoSize 密度偏移，已自动隔离",
+            "12:04:18.210 I/TouchGate: 悬浮胶囊宽限盒 800ms 注册完成",
+            "12:04:18.248 I/ClearKit: 宿主初始化完成，elapsed=236ms",
+        )
+    }
 
     Box(Modifier.fillMaxSize()) {
         ClearPullToRefresh(
@@ -383,20 +453,20 @@ private fun ComponentsCatalogTab() {
         ) {
             LazyPageFrame(
                 title = "组件库",
-                subtitle = "v2.3 全套声明式容器、诊断日志与表单控件",
+                subtitle = "$APP_VERSION_TAG 全套声明式容器、诊断日志与表单控件",
                 back = false,
             ) {
                 item(key = "banner") {
                     SummaryBannerCard(
-                        eyebrow = "ClearKit v2.3.0",
+                        eyebrow = "ClearKit $APP_VERSION_TAG",
                         title = "双端零破坏升级",
                         metric = "100%",
                         metricUnit = "WCAG AA",
-                        subtitle = "涵盖 ClearCardGroup、诊断日志套件、步骤条、自适应流式芯片与 SchematicKit",
+                        subtitle = "涵盖双轨动效、密文输入框、隐藏芯片组、待重启条、虚拟化长列表与事故诊断卡",
                         badge = "已就绪",
                     ) {
                         BannerActionPill("可搜选择器", onClick = { showPicker = true }, icon = ClearIcons.Search, emphasized = true)
-                        BannerActionPill("编辑抽屉", onClick = { showEditSheet = true }, icon = ClearIcons.Edit)
+                        BannerActionPill("虚拟化抽屉", onClick = { showLazySheet = true }, icon = ClearIcons.ListLines)
                     }
                 }
                 item(key = "search_and_chips") {
@@ -424,6 +494,57 @@ private fun ComponentsCatalogTab() {
                         )
                     }
                 }
+                item(key = "v25_inputs_and_hide") {
+                    ClearCardGroup(title = "$APP_VERSION_TAG 新增表单与点选隐藏套件") {
+                        item {
+                            Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                ClearSecureTextField(
+                                    state = secretState,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    label = { Text("API 密钥（ClearSecureTextField）") },
+                                    placeholder = { Text("输入密文凭证…") },
+                                    supportingText = { Text("内置 44dp 眼形明密文切换与防截屏兼容") },
+                                )
+                            }
+                        }
+                        item {
+                            ClearHideTiles(
+                                title = "首页元素点选隐藏（ClearHideTiles）",
+                                summary = "删除线 + ✕ 表示隐藏，支持锁定不可改项",
+                                options = listOf(
+                                    HideTileOption("ad_banner", "开屏横幅"),
+                                    HideTileOption("hot_search", "热搜推荐"),
+                                    HideTileOption("live_badge", "直播红点"),
+                                    HideTileOption("home_tab", "首页（锁定）", locked = true),
+                                ),
+                                hiddenIds = hiddenTiles,
+                                onToggle = { id ->
+                                    hiddenTiles = if (id in hiddenTiles) hiddenTiles - id else hiddenTiles + id
+                                },
+                                onRestoreAll = { hiddenTiles = emptySet() },
+                            )
+                        }
+                    }
+                }
+                item(key = "v25_restart_bar") {
+                    ClearRestartBar(
+                        count = restartCount,
+                        waiting = restartWaiting,
+                        collapsed = restartCollapsed,
+                        hostName = "示例宿主",
+                        onCollapsedChange = { restartCollapsed = it },
+                        onRestart = {
+                            scope.launch {
+                                restartWaiting = true
+                                delay(600L)
+                                restartWaiting = false
+                                restartCount = 0
+                                toast?.show("已向宿主派发重启指令", tone = Tone.OK)
+                            }
+                        },
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
                 item(key = "metrics") {
                     CardSurface(applyGutter = true, modifier = Modifier.padding(bottom = 12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -444,7 +565,7 @@ private fun ComponentsCatalogTab() {
                     FilterPills(
                         items = listOf("全部", "交互控件", "诊断日志", "边界状态"),
                         selected = filterIdx,
-                        counts = listOf("18", "6", "6", "6"),
+                        counts = listOf("24", "8", "8", "8"),
                     ) { filterIdx = it }
                     Spacer(Modifier.height(6.dp))
                 }
@@ -470,7 +591,7 @@ private fun ComponentsCatalogTab() {
                                 title = "浮点阈值（0f..1f 步进回归）",
                                 value = floatRangeVal,
                                 onValueChange = { floatRangeVal = it },
-                                valueFormatter = { "%.2f".format(it) },
+                                valueFormatter = { "%.2f".format(Locale.ROOT, it) },
                                 valueRange = 0f..1f,
                                 stepSize = 0.05f,
                                 stepButtons = true,
@@ -503,9 +624,17 @@ private fun ComponentsCatalogTab() {
                         Spacer(Modifier.height(10.dp))
                         ClearCodeBlock(
                             code = "val colors = clearColors(ClearAccent.Teal, dark = false)\nClearCardGroup(title = \"诊断\") { item { SwitchRow(...) } }",
-                            title = "ClearKit v2.3",
+                            title = "ClearKit $APP_VERSION_TAG",
                             language = "Kotlin",
                             showLineNumbers = true,
+                            highlightQuery = searchQuery.takeIf { it.isNotBlank() },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        ClearLogViewer(
+                            lines = sampleLogs,
+                            title = "虚拟化运行日志（ClearLogViewer）",
+                            highlightQuery = searchQuery.ifBlank { "DexAdapt" },
+                            maxHeight = 160.dp,
                         )
                         Spacer(Modifier.height(8.dp))
                         ClearLogRow(
@@ -515,6 +644,23 @@ private fun ComponentsCatalogTab() {
                             tag = "DexAdapt",
                             detail = "elapsed=248ms, splits=6, collisions=0",
                         )
+                    }
+                    ClearIncidentCard(
+                        title = "示例主线程慢回调归因",
+                        summary = "ClearIncidentCard 聚合归因模块、阻塞耗时、面包屑与可折叠完整堆栈。",
+                        kind = ClearIncidentKind.ANR,
+                        attributedModule = "FeedAdPurifier",
+                        timestamp = "12:04:19",
+                        blockingDuration = "420ms",
+                        activeHooks = listOf("FeedAdapter.onBind", "AdBannerView.attach"),
+                        breadcrumbs = listOf(
+                            "12:04:18.500 进入主 Feed 列表",
+                            "12:04:18.620 命中 3 条广告卡片特征",
+                            "12:04:19.040 触发同步正则回溯超时告警",
+                        ),
+                        stackTrace = "java.util.concurrent.TimeoutException: FeedAdPurifier regex guard\n\tat io.github.wzgrx.clearkit.Demo.match(Demo.kt:88)",
+                    ) {
+                        PillButton("恢复计数", onClick = { restartCount = 3 }, style = PillStyle.Tonal, height = 36.dp)
                     }
                     ClearStackTraceCard(
                         summary = "IllegalStateException: Sample recoverable diagnostic trace",
@@ -538,7 +684,7 @@ private fun ComponentsCatalogTab() {
                     ExpandableCard(
                         title = "可折叠高级规则组",
                         subtitle = "G² 圆角卡片 + 平滑展开与箭头旋转",
-                        badge = "v2.3",
+                        badge = APP_VERSION_TAG,
                         icon = ClearIcons.Tune,
                         hue = ClearHue.BLUE,
                         expanded = expanded,
@@ -559,7 +705,8 @@ private fun ComponentsCatalogTab() {
                     }
                 }
                 item(key = "dialogs_sheets") {
-                    ClearCardGroup(title = "统一弹窗、编辑抽屉与可搜选择器") {
+                    ClearCardGroup(title = "统一弹窗、虚拟化长列表与可搜选择器") {
+                        item { NavRow("打开虚拟化抽屉（ClearLazySheet）", value = "30 项", icon = ClearIcons.ListLines, onClick = { showLazySheet = true }) }
                         item { NavRow("打开可搜选择器（ClearSearchablePicker）", value = selectedVendor ?: "未选", icon = ClearIcons.Search, onClick = { showPicker = true }) }
                         item { NavRow("打开表单编辑抽屉（ClearEditSheet）", value = editDraft, icon = ClearIcons.Edit, onClick = { showEditSheet = true }) }
                         item { NavRow("打开底部确认抽屉（ClearConfirmSheet）", value = "柔和危险态", icon = ClearIcons.Alert, onClick = { showConfirmSheet = true }) }
@@ -581,7 +728,7 @@ private fun ComponentsCatalogTab() {
                         item { SkeletonRow() }
                         item { SkeletonRow() }
                     }
-                    Notice("支持下拉刷新、队列化 Toast、分裂按钮与大屏自适应布局。", tone = Tone.INFO)
+                    Notice("支持下拉刷新、队列化 Toast、分裂按钮、虚拟化抽屉与大屏自适应布局。", tone = Tone.INFO)
                 }
             }
         }
@@ -637,15 +784,15 @@ private fun ComponentsCatalogTab() {
                 toast?.show("已保存：$editDraft", tone = Tone.OK)
             },
             resetText = "恢复默认",
-            onReset = { editDraft = "v2.3.0" },
-            dirty = editDraft != "v2.3.0",
-            onDiscard = { editDraft = "v2.3.0" },
+            onReset = { editDraft = APP_VERSION_TAG },
+            dirty = editDraft != APP_VERSION_TAG,
+            onDiscard = { editDraft = APP_VERSION_TAG },
         ) {
             ClearCompactField(
                 value = editDraft,
                 onValueChange = { editDraft = it },
                 label = "目标版本标识",
-                placeholder = "例如 v2.3.0",
+                placeholder = "例如 $APP_VERSION_TAG",
             )
         }
     }
@@ -664,6 +811,31 @@ private fun ComponentsCatalogTab() {
             },
             onDismiss = { showPicker = false },
         )
+    }
+    if (showLazySheet) {
+        val allRules = remember { (1..30).map { idx -> "规则项 #$idx · 信息流净化策略" } }
+        val filtered = remember(lazyQuery) {
+            if (lazyQuery.isBlank()) allRules else allRules.filter { it.contains(lazyQuery, ignoreCase = true) }
+        }
+        ClearLazySheet(
+            title = "120Hz 虚拟化抽屉（ClearLazySheet）",
+            subtitle = "吸顶搜索栏 + LazyColumn 虚拟化列表",
+            onDismiss = { showLazySheet = false },
+            topSticky = {
+                ClearSearchField(
+                    value = lazyQuery,
+                    onValueChange = { lazyQuery = it },
+                    placeholder = "筛选 30 条示例规则…",
+                )
+            },
+            footer = {
+                PillButton("完成", onClick = { showLazySheet = false }, modifier = Modifier.fillMaxWidth())
+            },
+        ) {
+            clearCardItems(filtered, key = { it }) { item ->
+                ValueRow(title = item, value = "已启用", divider = false)
+            }
+        }
     }
     if (showInput) {
         InputDialog(
@@ -694,6 +866,7 @@ private fun ComponentsCatalogTab() {
 @Composable
 private fun PreviewCatalogTab() {
     val controller = rememberLivePreviewController()
+    var compareMode by remember { mutableStateOf(PreviewCompareMode.DRAFT) }
     var hideSplash by remember { mutableStateOf(true) }
     var hideBanner by remember { mutableStateOf(true) }
     var hideRecommendGroup by remember { mutableStateOf(false) }
@@ -764,7 +937,7 @@ private fun PreviewCatalogTab() {
     val pulseAlpha = rememberPreviewPulseState(controller)
     LazyPageFrame(
         title = "实物预览引擎",
-        subtitle = "SchematicKit + LivePreviewCanvas 双轨协同",
+        subtitle = "SchematicKit + LivePreviewCanvas v2 三态对比与拟真机框",
         back = false,
     ) {
         item(key = "schematic_bar") {
@@ -777,11 +950,39 @@ private fun PreviewCatalogTab() {
             )
         }
         item(key = "adaptive_preview") {
-            val isWide = LocalWindowSizeClass.current == io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass.EXPANDED
+            val isWide = LocalWindowSizeClass.current == ClearWindowSizeClass.EXPANDED
             AdaptiveTwoPane(
                 primary = {
                     Column(Modifier.fillMaxWidth()) {
                         previewBlock()
+                        Spacer(Modifier.height(12.dp))
+                        CardSurface(applyGutter = true) {
+                            Text("三态对比 + PhonePreviewFrame 拟真机框", style = Clear.type.itemStrong, color = Clear.colors.text)
+                            Spacer(Modifier.height(8.dp))
+                            PreviewCompareModeBar(selected = compareMode, onSelect = { compareMode = it })
+                            Spacer(Modifier.height(10.dp))
+                            PhonePreviewFrame(
+                                hostTitle = "示例宿主",
+                                hostSubtitle = "当前模式：${compareMode.label}",
+                            ) {
+                                Text(
+                                    text = when (compareMode) {
+                                        PreviewCompareMode.ORIGINAL -> "原始信息流（含开屏与推广横条）"
+                                        PreviewCompareMode.SAVED -> "已保存规则：隐藏开屏 + 去水印"
+                                        PreviewCompareMode.DRAFT -> "草稿预览：实时修改 $modified 处"
+                                    },
+                                    style = Clear.type.caption,
+                                    color = Clear.colors.textSecondary,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        PreviewEvidenceGrid(
+                            items = listOf(
+                                PreviewEvidenceItem("开屏广告拦截", "已命中", "近 24h 跳过 14 次", healthy = true, badge = "Hook"),
+                                PreviewEvidenceItem("宿主版本校验", "已适配", "DexAdapt 491/491", healthy = true, badge = APP_VERSION_TAG),
+                            ),
+                        )
                         Spacer(Modifier.height(12.dp))
                         PreviewStageFrame(
                             title = "SchematicKit G² 热区示例",
@@ -834,18 +1035,61 @@ private fun HostViewCatalogTab(
     val hostColors = remember(preset, dark, highContrast) { clearViewColors(preset.view, dark = dark, highContrast = highContrast) }
     var capsuleOn by remember { mutableStateOf(false) }
     var blurSheet by remember { mutableStateOf(true) }
+    var latestProgressToken by remember { mutableStateOf<ProgressToken?>(null) }
+    var adaptCardRef by remember { mutableStateOf<HostAdaptCard?>(null) }
 
     LazyPageFrame(
         title = "宿主 View 套件",
-        subtitle = ":clearkit-view v2.3 零 Compose / 零资源依赖",
+        subtitle = ":clearkit-view $APP_VERSION_TAG 零 Compose / 零资源依赖",
         back = false,
     ) {
+        item(key = "host_icons_strip") {
+            CardSurface(applyGutter = true, modifier = Modifier.padding(bottom = 12.dp)) {
+                Text("纯 Canvas 矢量图标（HostIcons · 零字体豆腐块）", style = Clear.type.itemStrong, color = Clear.colors.text)
+                Spacer(Modifier.height(8.dp))
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth(),
+                    factory = { ctx ->
+                        HorizontalScrollView(ctx).apply {
+                            isHorizontalScrollBarEnabled = false
+                        }
+                    },
+                    update = { hsv ->
+                        hsv.removeAllViews()
+                        val ui = HostUi(hsv.context, hostColors)
+                        val row = LinearLayout(ui.viewContext).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        HostIcon.entries.forEachIndexed { idx, ic ->
+                            val badge = LinearLayout(ui.viewContext).apply {
+                                orientation = LinearLayout.VERTICAL
+                                gravity = Gravity.CENTER
+                                background = ui.smoothRounded(hostColors.recessed, 10f)
+                                setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8))
+                                addView(ui.icon(ic, tintColor = hostColors.accentInk, sizeDp = 18))
+                            }
+                            row.addView(
+                                badge,
+                                LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                                ).apply {
+                                    if (idx > 0) marginStart = ui.dp(6)
+                                },
+                            )
+                        }
+                        hsv.addView(row)
+                    },
+                )
+            }
+        }
         item(key = "host_controls") {
             ClearCardGroup(title = "在当前窗口实时体验宿主纯 View 组件") {
                 item {
                     SwitchRow(
                         title = "挂载免权限悬浮胶囊（HostFloatingCapsule）",
-                        summary = "直接挂在 decorView，支持自由拖拽贴边弹簧与自动收折边缘把手",
+                        summary = "支持底部拖藏暂隐、撤销 Toast、IME 避让与 2×2 圆点图标",
                         checked = capsuleOn,
                         onChange = { next ->
                             capsuleOn = next
@@ -853,11 +1097,15 @@ private fun HostViewCatalogTab(
                             if (next && act != null) {
                                 val cap = HostFloatingCapsule(
                                     colors = hostColors,
-                                    config = HostCapsuleConfig(badgeText = "净", size = HostCapsuleSize.MEDIUM),
-                                    onTap = { _, _ ->
-                                        HostToast.show(act, hostColors, "已点击宿主悬浮胶囊", detail = "点右侧可呼出宿主抽屉", action = "抽屉") {
-                                            openSampleHostSheet(act, hostColors, blurSheet)
-                                        }
+                                    config = HostCapsuleConfig(
+                                        badgeText = "净",
+                                        size = HostCapsuleSize.MEDIUM,
+                                        showGridDotsIcon = true,
+                                        enableDragToHide = true,
+                                        activeIndicator = true,
+                                    ),
+                                    onTap = { anchor, onRight ->
+                                        openSampleToolPanel(act, anchor, onRight, hostColors)
                                     },
                                     onLongPress = {
                                         HostToast.show(act, hostColors, "已触发悬浮胶囊长按快捷动作")
@@ -880,11 +1128,89 @@ private fun HostViewCatalogTab(
                     }
                 }
                 item {
-                    NavRow("打开无灰泥弹窗（HostDialog）", value = "无二次压暗", icon = ClearIcons.Shield) {
+                    NavRow("打开拼音可搜选择器（HostSheet.picker）", value = "ICU 拼音", icon = ClearIcons.Search) {
                         val act = activity
                         if (act != null) {
-                            HostDialog.confirm(act, title = "宿主干净浅色弹窗", message = "自动剥离系统 FLAG_DIM_BEHIND，浅色纯白卡与 HostSheet 亮度一致。", colors = hostColors) {
-                                HostToast.show(act, hostColors, "已确认 HostDialog", tone = HostToastTone.OK)
+                            HostSheet.picker(
+                                activity = act,
+                                title = "宿主端拼音搜索选择",
+                                options = listOf(
+                                    HostPickerOption("ad", "信息流广告拦截", "支持拼音首字母 xxl", keywords = "feed ad"),
+                                    HostPickerOption("splash", "开屏极速跳过", "支持拼音首字母 kp", keywords = "splash"),
+                                    HostPickerOption("watermark", "无水印原图保存", "支持拼音首字母 wsy", keywords = "download"),
+                                ),
+                                selectedValue = "ad",
+                                colors = hostColors,
+                            ) { selected ->
+                                HostToast.show(act, hostColors, "已选中：$selected", tone = HostToastTone.OK)
+                            }
+                        } else {
+                            toast?.show("需在真机 Activity 中体验宿主 View 浮层")
+                        }
+                    }
+                }
+                item {
+                    NavRow("打开锚定工具面板（HostToolPanel）", value = "自动列数", icon = ClearIcons.Grid) {
+                        val act = activity
+                        if (act != null) {
+                            openSampleToolPanel(act, HostTouchBox(700f, 520f, 820f, 640f), true, hostColors)
+                        } else {
+                            toast?.show("需在真机 Activity 中体验宿主 View 浮层")
+                        }
+                    }
+                }
+                item {
+                    NavRow("打开多页导航宿主面板（HostNavPanel）", value = "路由栈", icon = ClearIcons.Menu) {
+                        val act = activity
+                        if (act != null) openSampleNavPanel(act, hostColors)
+                        else toast?.show("需在真机 Activity 中体验宿主 View 浮层")
+                    }
+                }
+                item {
+                    NavRow("展示跨页适配顶卡（HostAdaptCard）", value = "可上滑收折", icon = ClearIcons.Refresh) {
+                        val act = activity
+                        if (act != null) {
+                            val card = adaptCardRef ?: HostAdaptCard(hostColors).also { adaptCardRef = it }
+                            card.show(
+                                activity = act,
+                                state = HostAdaptCardState(
+                                    mode = HostAdaptCardMode.ADAPTING,
+                                    title = "宿主版本本机适配中",
+                                    subtitle = "支持上滑收折为边沿小胶囊，切页自动跟随",
+                                    statusBadge = "适配中",
+                                    tone = HostToastTone.INFO,
+                                    progress = 0.68f,
+                                    counterLeft = "已验证 17/25",
+                                    counterRight = "68%",
+                                    primaryActionLabel = "收折胶囊",
+                                    onPrimaryAction = { card.collapseToEdgePill(act, "适配 68%") },
+                                    secondaryActionLabel = "关闭",
+                                    onSecondaryAction = { card.dismiss() },
+                                    collapsedPillLabel = "适配 68%",
+                                ),
+                            )
+                        } else {
+                            toast?.show("需在真机 Activity 中体验宿主 View 浮层")
+                        }
+                    }
+                }
+                item {
+                    NavRow("打开数值输入校验弹窗（HostDialog.numberInput）", value = "区间校验", icon = ClearIcons.Shield) {
+                        val act = activity
+                        if (act != null) {
+                            HostDialog.numberInput(
+                                activity = act,
+                                title = "悬浮球不透明度",
+                                colors = hostColors,
+                                initial = 88,
+                                min = 30,
+                                max = 100,
+                                unit = "%",
+                                subtitle = "内置无灰泥窗口、恢复默认与范围错误提示",
+                                resetLabel = "恢复默认",
+                                defaultValue = 90,
+                            ) { v ->
+                                HostToast.show(act, hostColors, "已设置不透明度：$v%", tone = HostToastTone.OK)
                             }
                         } else {
                             toast?.show("需在真机 Activity 中体验宿主 View 浮层")
@@ -909,20 +1235,27 @@ private fun HostViewCatalogTab(
                     }
                 }
                 item {
-                    NavRow("弹出宿主提示条（HostToast）", value = "主线程安全", icon = ClearIcons.Bell) {
+                    NavRow("弹出宿主提示条（HostToast）", value = "叠层感知", icon = ClearIcons.Bell) {
                         val act = activity
                         if (act != null) {
-                            HostToast.show(act, hostColors, "已拦截 1 条宿主开屏请求", detail = "零主题污染 · 按住暂停消失", action = "撤销") {}
+                            HostToast.show(act, hostColors, "已拦截 1 条宿主开屏请求", detail = "自动挂到最顶层叠窗 · 按住暂停", action = "撤销") {}
                         }
                     }
                 }
                 item {
-                    NavRow("展示宿主顶部进度胶囊", value = "72%", icon = ClearIcons.Refresh) {
+                    NavRow("展示宿主顶部进度胶囊（ProgressToken）", value = "72%", icon = ClearIcons.Refresh) {
                         val act = activity
                         if (act != null) {
-                            HostToast.progress(act, hostColors, "宿主本机适配 18/25（点按隐藏）", 0.72f) {
-                                HostToast.hideProgress()
+                            val token = HostToast.progress(
+                                activity = act,
+                                colors = hostColors,
+                                label = "宿主本机适配 18/25（点按隐藏）",
+                                fraction = 0.72f,
+                                token = latestProgressToken,
+                            ) {
+                                HostToast.hideProgress(latestProgressToken)
                             }
+                            latestProgressToken = token
                         }
                     }
                 }
@@ -933,7 +1266,7 @@ private fun HostViewCatalogTab(
                 Text("为什么独立维护 :clearkit-view？", style = Clear.type.itemStrong, color = Clear.colors.text)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "LSPosed 模块运行在宿主进程内时，无法安全初始化 Compose 运行时或读取模块 R 资源。ClearKit v2.3 将 G² 平滑圆角、干净无灰泥 HostDialog、可拖可缩放 HostFloatingPanel、分级触觉、主线程安全 HostToast 与完整 HostUi 控件全部沉淀为纯代码 View，一套设计同时覆盖 App 端与宿主端。",
+                    "LSPosed 模块运行在宿主进程内时，无法安全初始化 Compose 运行时或读取模块 R 资源。ClearKit $APP_VERSION_TAG 将宿主上下文防污染、动效与模糊降级、纯 Canvas 矢量图标、分层触摸闸门、多窗口叠层栈、锚定工具面板、多页导航面板与跨页适配顶卡全部沉淀为纯代码 View，一套设计同时覆盖 App 端与宿主端。",
                     style = Clear.type.body,
                     color = Clear.colors.textSecondary,
                 )
@@ -942,28 +1275,123 @@ private fun HostViewCatalogTab(
     }
 }
 
-private fun openSampleHostSheet(activity: Activity, colors: io.github.wzgrx.clearkit.view.ClearViewColors, blur: Boolean) {
+private fun openSampleToolPanel(
+    activity: Activity,
+    anchor: HostTouchBox,
+    anchorOnRight: Boolean,
+    colors: ClearViewColors,
+) {
+    HostToolPanel.show(
+        activity = activity,
+        anchor = anchor,
+        anchorOnRight = anchorOnRight,
+        colors = colors,
+        config = HostToolPanelConfig(
+            title = "宿主快捷工具箱",
+            subtitle = "自动列数重排 · 拖底角缩放",
+            columnMode = HostToolColumnMode.AUTO,
+        ),
+        items = listOf(
+            HostToolItem.QuickSwitch("ad", "去开屏广告", checked = true, badge = "生效") { on ->
+                HostToast.show(activity, colors, if (on) "已开启去开屏" else "已关闭去开屏")
+            },
+            HostToolItem.QuickSwitch("feed", "净化推荐流", checked = false) { on ->
+                HostToast.show(activity, colors, if (on) "已开启推荐流净化" else "已关闭推荐流净化")
+            },
+            HostToolItem.Action("copy", "复制当前诊断", icon = HostIcon.Copy) {
+                HostToast.show(activity, colors, "已复制诊断信息", tone = HostToastTone.OK)
+            },
+            HostToolItem.Action(
+                id = "locked_act",
+                title = "高级调试开关",
+                icon = HostIcon.Lock,
+                enabled = false,
+                disabledReason = "需先在主应用开启实验模式",
+            ) {},
+        ),
+        onFooterPrimary = { openSampleNavPanel(activity, colors) },
+    )
+}
+
+private fun openSampleNavPanel(activity: Activity, colors: ClearViewColors) {
+    val detailPage = object : HostNavPage {
+        override val route: String = "detail"
+        override val title: String = "过滤规则明细"
+        override val subtitle: String = "支持 API 34+ 预测性跟手返回与内建对话层"
+        override val searchable: Boolean = true
+        override val searchHint: String = "搜索过滤规则…"
+
+        override fun HostUi.render(container: LinearLayout, query: String, nav: HostNavController) {
+            val rules = listOf("开屏广告过滤", "推荐横幅净化", "摇一摇防误触", "隐私追踪拦截")
+                .filter { query.isBlank() || it.contains(query, ignoreCase = true) }
+            container.addView(
+                card(
+                    rules.map { rule ->
+                        switchRow(rule, checked = true) {}
+                    },
+                ),
+            )
+            nav.setFooter { footerBox ->
+                footerBox.addView(
+                    pillButton("内建确认弹窗", primary = true) {
+                        nav.showConfirmDialog(
+                            title = "重置本页规则？",
+                            message = "面板内建对话层不脱离宿主导航栈。",
+                            danger = true,
+                        ) {
+                            HostToast.show(activity, colors, "已重置本页规则", tone = HostToastTone.OK)
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    val rootPage = object : HostNavPage {
+        override val route: String = "root"
+        override val title: String = "宿主多页导航面板"
+        override val subtitle: String = "HostNavPanel · 视差转场 + 滚动位置记忆"
+
+        override fun HostUi.render(container: LinearLayout, query: String, nav: HostNavController) {
+            nav.setFooter(null)
+            container.addView(
+                card(
+                    listOf(
+                        actionRow("进入过滤规则明细", summary = "体验前进视差与返回滚动记忆", value = "4 条") {
+                            nav.push(detailPage)
+                        },
+                        toggleRow("夜间自动跟随宿主", summary = "演示 ToggleRow 可控句柄", checked = colors.dark) {}.view,
+                    ),
+                ),
+            )
+        }
+    }
+
+    HostNavPanel.show(activity = activity, rootPage = rootPage, colors = colors)
+}
+
+private fun openSampleHostSheet(activity: Activity, colors: ClearViewColors, blur: Boolean) {
     var sheetRef: HostSheet? = null
     sheetRef = HostSheet.show(
         activity = activity,
         title = "宿主内快速净化面板",
-        subtitle = "纯 View v2.3 · G² 圆角 + 滚动顶线",
+        subtitle = "纯 View $APP_VERSION_TAG · G² 圆角 + 滚动顶线",
         colors = colors,
         blurBackdrop = blur,
     ) { container ->
         container.addView(sectionHeader("快捷控制", actionLabel = "更多") { HostToast.show(activity, colors, "点按了分组动作") })
         container.addView(searchBar(hint = "筛选宿主功能…") {})
         container.addView(
-            card {
-                addView(switchRow("去除信息流广告卡片", "修改立即在宿主生效", checked = true, badge = "推荐", changed = true) {})
-                addView(divider())
-                addView(sliderRow("悬浮球不透明度", min = 30, max = 100, value = 88, format = { "$it%" }) {})
-                addView(divider())
-                addView(actionRow("关闭当前面板", value = "点击或下拉", valueTone = HostToastTone.OK) { sheetRef?.dismiss() })
-            },
+            card(
+                listOf(
+                    switchRow("去除信息流广告卡片", "修改立即在宿主生效", checked = true, badge = "推荐", changed = true) {},
+                    sliderRow("悬浮球不透明度", min = 30, max = 100, value = 88, format = { "$it%" }) {},
+                    actionRow("关闭当前面板", value = "点击或下拉", valueTone = HostToastTone.OK) { sheetRef?.dismiss() },
+                ),
+            ),
         )
         container.addView(hueBadge("ViewHue 场景标签", ViewHue.TEAL))
-        container.addView(codeBlock("status=OK, mode=G2, dim=clean", title = "诊断快照"))
+        container.addView(codeBlock("status=OK, mode=G2, dim=clean, ver=$APP_VERSION", title = "诊断快照"))
     }
 }
 

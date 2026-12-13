@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,13 +20,20 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +41,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,8 +50,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,12 +62,11 @@ import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 
 /**
- * 底部弹层外壳（规范 v2.2.0）：
- * - 最高限高 86% 屏高，顶部永不顶撞状态栏，始终完整展示 28dp G² 连续曲率圆角与顶部暗色遮罩；
- * - 标题区、内容区与底部固定操作栏严格对齐同一条 16dp (`PageGutter`) 左右纵轴；
- * - 内置右上角 44dp 触控区圆形关闭键（[showClose]）、滚动淡出顶部分割线、`imePadding()` 键盘避让及可选固定 [footer]；
- * - 无论 [cardWrap] 真假，内容区均自动提供 `LocalHorizontalGutter provides 0.dp`，彻底消除 `Notice`/`Card`/`Segmented`/`EmptyState` 的 32dp 双倍边距；
- *   [cardWrap] 为 true 时再额外包单层 G² 白卡并开启 [LocalInCard] 防止内部行二次套壳。
+ * 底部弹层外壳（规范 v2.2 / v2.5）：
+ * - 最高限高 86% 屏高，显式声明 `contentWindowInsets = { WindowInsets(0, 0, 0, 0) }` 杜绝 Android 15/16 双倍底距；
+ * - 新增 [confirmDismiss] 透传至 `ModalBottomSheetState.confirmValueChange`，修复下滑手势绕过未保存拦截；
+ * - 新增 [scrollable] 控制外层是否加 `verticalScroll`（为 false 时允许调用方自行承载滚动容器；长列表推荐使用 [ClearLazySheet]）；
+ * - 注入无障碍 `paneTitle = title`，TalkBack 弹出时自动播报弹层标题。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
@@ -70,24 +79,43 @@ fun ClearSheet(
     cardWrap: Boolean = true,
     headerExtra: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
+    confirmDismiss: (() -> Boolean)? = null,
+    scrollable: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val c = Clear.colors
     val s = Clear.shapes
     val haptics = Clear.haptics
+    val latestConfirmDismiss by rememberUpdatedState(confirmDismiss)
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            if (target == SheetValue.Hidden) {
+                latestConfirmDismiss?.invoke() ?: true
+            } else {
+                true
+            }
+        },
+    )
     val containerHeightDp = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp().value
     }.let { if (it > 0f) it else 800f }
     val maxSheetHeight = (containerHeightDp * 0.86f).coerceAtLeast(360f).dp
     val scrollState = rememberScrollState()
-    val scrolled by remember(scrollState) { derivedStateOf { scrollState.value > 4 } }
+    val scrolled by remember(scrollState, scrollable) { derivedStateOf { scrollable && scrollState.value > 4 } }
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = {
+            if (!sheetState.isVisible || latestConfirmDismiss?.invoke() != false) {
+                latestOnDismiss()
+            }
+        },
+        sheetState = sheetState,
         shape = s.sheet,
         containerColor = c.ground,
         contentColor = c.text,
         scrimColor = c.scrim,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
             Box(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
@@ -102,48 +130,21 @@ fun ClearSheet(
                 .fillMaxWidth()
                 .heightIn(max = maxSheetHeight)
                 .imePadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .semantics { paneTitle = title },
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = PageGutter)
-                    .padding(top = 4.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(title, style = Clear.type.section, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            SheetHeaderRow(
+                title = title,
+                subtitle = subtitle,
+                showClose = showClose,
+                headerExtra = headerExtra,
+                onClose = {
+                    haptics.perform(ClearHaptic.TICK)
+                    if (latestConfirmDismiss?.invoke() != false) {
+                        latestOnDismiss()
                     }
-                }
-                if (headerExtra != null) {
-                    headerExtra()
-                }
-                if (showClose) {
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.Button, onClickLabel = "关闭") {
-                                haptics.perform(ClearHaptic.TICK)
-                                onDismiss()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(c.muted),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(ClearIcons.Close, contentDescription = "关闭", tint = c.textSecondary, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
+                },
+            )
             if (scrolled) {
                 ClearDivider(startIndent = 0.dp, endIndent = 0.dp)
             }
@@ -151,7 +152,7 @@ fun ClearSheet(
                 Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .verticalScroll(scrollState)
+                    .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier)
                     .padding(horizontal = PageGutter)
                     .padding(top = if (scrolled) 8.dp else 2.dp, bottom = if (footer != null) 14.dp else 18.dp),
             ) {
@@ -191,8 +192,188 @@ fun ClearSheet(
 }
 
 /**
- * 表单/参数编辑弹层（规范 v2.2）：顶部标题 + 可选“恢复默认”胶囊 + 关闭键，中间表单自动避让键盘，
- * 底部固定“取消 / 保存”双胶囊按钮；开启 [dirty] 时，点击取消、关闭或遮罩退出会自动弹出内联未保存确认，防止误丢草稿。
+ * 120Hz 虚拟化长列表底部抽屉（v2.5.0）：
+ * 固定标题区 + 可选吸顶槽位 [topSticky]（如搜索栏，列表滚动时不滚走）+ 中间 `LazyColumn` 虚拟化列表 + 可选固定底部栏 [footer]。
+ * 完美承载百条/千条候选项、应用列表、规则集与日志详情，直接支持 `LazyListScope.clearCardItems`。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Suppress("DEPRECATION")
+@Composable
+fun ClearLazySheet(
+    title: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    showClose: Boolean = true,
+    headerExtra: (@Composable () -> Unit)? = null,
+    topSticky: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+    confirmDismiss: (() -> Boolean)? = null,
+    listState: LazyListState = rememberLazyListState(),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: LazyListScope.() -> Unit,
+) {
+    val c = Clear.colors
+    val s = Clear.shapes
+    val haptics = Clear.haptics
+    val latestConfirmDismiss by rememberUpdatedState(confirmDismiss)
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            if (target == SheetValue.Hidden) {
+                latestConfirmDismiss?.invoke() ?: true
+            } else {
+                true
+            }
+        },
+    )
+    val containerHeightDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp().value
+    }.let { if (it > 0f) it else 800f }
+    val maxSheetHeight = (containerHeightDp * 0.86f).coerceAtLeast(360f).dp
+    val scrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+
+    ModalBottomSheet(
+        onDismissRequest = {
+            if (!sheetState.isVisible || latestConfirmDismiss?.invoke() != false) {
+                latestOnDismiss()
+            }
+        },
+        sheetState = sheetState,
+        shape = s.sheet,
+        containerColor = c.ground,
+        contentColor = c.text,
+        scrimColor = c.scrim,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        dragHandle = {
+            Box(
+                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(c.switchOff))
+            }
+        },
+    ) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .imePadding()
+                .navigationBarsPadding()
+                .semantics { paneTitle = title },
+        ) {
+            SheetHeaderRow(
+                title = title,
+                subtitle = subtitle,
+                showClose = showClose,
+                headerExtra = headerExtra,
+                onClose = {
+                    haptics.perform(ClearHaptic.TICK)
+                    if (latestConfirmDismiss?.invoke() != false) {
+                        latestOnDismiss()
+                    }
+                },
+            )
+            if (topSticky != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PageGutter)
+                        .padding(bottom = 10.dp),
+                ) {
+                    CompositionLocalProvider(LocalHorizontalGutter provides 0.dp) {
+                        topSticky()
+                    }
+                }
+            }
+            if (scrolled) {
+                ClearDivider(startIndent = 0.dp, endIndent = 0.dp)
+            }
+            CompositionLocalProvider(LocalHorizontalGutter provides 0.dp) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        start = PageGutter,
+                        end = PageGutter,
+                        top = if (scrolled) 8.dp else 2.dp,
+                        bottom = if (footer != null) 14.dp else 18.dp,
+                    ),
+                    verticalArrangement = verticalArrangement,
+                    content = content,
+                )
+            }
+            if (footer != null) {
+                ClearDivider(startIndent = 0.dp, endIndent = 0.dp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(c.ground)
+                        .padding(horizontal = PageGutter, vertical = 12.dp),
+                ) {
+                    CompositionLocalProvider(LocalHorizontalGutter provides 0.dp) {
+                        footer()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetHeaderRow(
+    title: String,
+    subtitle: String?,
+    showClose: Boolean,
+    headerExtra: (@Composable () -> Unit)?,
+    onClose: () -> Unit,
+) {
+    val c = Clear.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PageGutter)
+            .padding(top = 4.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = Clear.type.section, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) {
+                Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (headerExtra != null) {
+            headerExtra()
+        }
+        if (showClose) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "关闭", onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(c.muted),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(ClearIcons.Close, contentDescription = "关闭", tint = c.textSecondary, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 表单/参数编辑弹层（规范 v2.2 / v2.5）：顶部标题 + 可选“恢复默认”胶囊 + 关闭键，中间表单自动避让键盘，
+ * 底部固定“取消 / 保存”双胶囊按钮；开启 [dirty] 时，无论下拉手势、返回键、遮罩点击还是点取消/关闭均统一拦截并原地弹出内联未保存确认。
  */
 @Composable
 fun ClearEditSheet(
@@ -213,21 +394,35 @@ fun ClearEditSheet(
     val c = Clear.colors
     val haptics = Clear.haptics
     var confirmingDiscard by remember { mutableStateOf(false) }
-    val requestDismiss = {
+    val completeDismiss: () -> Unit = {
+        val wasConfirming = confirmingDiscard
+        confirmingDiscard = false
+        if (wasConfirming) {
+            onDiscard?.invoke()
+        }
+        onDismiss()
+    }
+    val tryAllowDismiss: () -> Boolean = {
         if (dirty && !confirmingDiscard) {
             haptics.perform(ClearHaptic.REJECT)
             confirmingDiscard = true
+            false
         } else {
-            confirmingDiscard = false
-            onDismiss()
+            true
+        }
+    }
+    val requestDismiss = {
+        if (tryAllowDismiss()) {
+            completeDismiss()
         }
     }
     ClearSheet(
         title = title,
         subtitle = subtitle,
-        onDismiss = requestDismiss,
+        onDismiss = completeDismiss,
         showClose = true,
         cardWrap = cardWrap,
+        confirmDismiss = tryAllowDismiss,
         headerExtra = if (resetText != null && onReset != null) {
             {
                 Box(
@@ -237,6 +432,7 @@ fun ClearEditSheet(
                         .background(c.accentSoft)
                         .clickable(role = Role.Button) {
                             haptics.perform(ClearHaptic.TICK)
+                            confirmingDiscard = false
                             onReset()
                         }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -247,7 +443,7 @@ fun ClearEditSheet(
             }
         } else null,
         footer = {
-            if (confirmingDiscard) {
+            if (dirty && confirmingDiscard) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "有未保存的修改，确定放弃并关闭吗？",
@@ -322,8 +518,8 @@ fun ClearEditSheet(
 }
 
 /**
- * 底部确认弹层（规范 v2.2）：采用 G² 连续曲率 28dp 圆角与胶囊按钮，支持二选（取消 / 确认）或
- * 三选（主动作 / 次要危险动作 / 继续编辑）交互，内置 86% 限高滚动与单手拇指热区。
+ * 底部确认弹层（规范 v2.2 / v2.5）：采用 G² 连续曲率 28dp 圆角与胶囊按钮，显式声明零 `contentWindowInsets`
+ * 防 Android 15/16 双倍底距，并补齐无障碍 `paneTitle`。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
@@ -362,6 +558,7 @@ fun ClearConfirmSheet(
         containerColor = c.surface,
         contentColor = c.text,
         scrimColor = c.scrim,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
             Box(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
@@ -377,6 +574,7 @@ fun ClearConfirmSheet(
                 .heightIn(max = maxSheetHeight)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
+                .semantics { paneTitle = title }
                 .padding(horizontal = PageGutter)
                 .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -463,7 +661,7 @@ fun ClearConfirmSheet(
     }
 }
 
-/** 弹层里的一行：单选是圆点，多选是方框；一行至少 52 点高，可选底部分割线（[divider]）。 */
+/** 弹层里的一行：单选是圆点（标准 `selectable`），多选是方框（标准 `toggleable` `ToggleableState`）；至少 52dp 高。 */
 @Composable
 fun SheetOption(
     label: String,
@@ -475,14 +673,32 @@ fun SheetOption(
 ) {
     val c = Clear.colors
     val haptics = Clear.haptics
+    val interactionModifier = if (multi) {
+        Modifier.toggleable(
+            value = selected,
+            role = Role.Checkbox,
+            onValueChange = {
+                haptics.perform(if (!selected) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
+                onClick()
+            },
+        )
+    } else {
+        Modifier.selectable(
+            selected = selected,
+            role = Role.RadioButton,
+            onClick = {
+                haptics.perform(ClearHaptic.TICK)
+                onClick()
+            },
+        )
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().clickable(role = if (multi) Role.Checkbox else Role.RadioButton, onClick = {
-                haptics.perform(if (multi) (if (!selected) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF) else ClearHaptic.TICK)
-                onClick()
-            })
-                .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp)
-                .semantics { stateDescription = if (selected) "已选" else "未选" },
+            Modifier
+                .fillMaxWidth()
+                .then(interactionModifier)
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -502,7 +718,7 @@ fun SheetOption(
                 }
             }
         }
-        if (divider) {
+        if (divider && !LocalSuppressRowDivider.current) {
             ClearDivider()
         }
     }

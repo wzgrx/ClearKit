@@ -55,7 +55,8 @@ object HostSpringPhysics {
 
 /**
  * 宿主进程 120Hz `Choreographer` 弹簧驱动器（不依赖 `androidx.dynamicanimation`）：
- * 支持带手指初速度起跳，动画途中改目标自动延续当前速度，绝不生硬跳变。
+ * 支持带手指初速度起跳，动画途中改目标自动延续当前速度，绝不生硬跳变；
+ * 默认接入 [HostMotionPolicy.isReduceMotion]，在系统减敏模式下零帧瞬达终点。
  */
 class HostViewSpring(
     private val stiffness: Float = 420f,
@@ -63,6 +64,18 @@ class HostViewSpring(
     private val threshold: Float = 0.5f,
     private val onUpdate: (Float) -> Unit,
 ) : Choreographer.FrameCallback {
+    /** 是否遵守系统动效减敏策略（开启时减敏模式零帧瞬达终点）。 */
+    var respectReduceMotion: Boolean = true
+
+    constructor(
+        stiffness: Float = 420f,
+        dampingRatio: Float = 0.86f,
+        threshold: Float = 0.5f,
+        respectReduceMotion: Boolean,
+        onUpdate: (Float) -> Unit,
+    ) : this(stiffness, dampingRatio, threshold, onUpdate) {
+        this.respectReduceMotion = respectReduceMotion
+    }
     private var state = HostSpringPhysics.State(0f, 0f)
     private var target = 0f
     private var lastNanos = 0L
@@ -74,6 +87,22 @@ class HostViewSpring(
     val velocity: Float get() = if (running) state.velocity else 0f
 
     fun animate(from: Float, to: Float, velocity: Float = this.velocity, end: (() -> Unit)? = null) {
+        if (respectReduceMotion && HostMotionPolicy.isReduceMotion()) {
+            if (running) {
+                running = false
+                try {
+                    Choreographer.getInstance().removeFrameCallback(this)
+                } catch (_: Exception) {
+                    // 纯 JVM 环境下 Choreographer 不可用时忽略。
+                }
+            }
+            state = HostSpringPhysics.State(to, 0f)
+            target = to
+            onEnd = null
+            onUpdate(to)
+            end?.invoke()
+            return
+        }
         state = HostSpringPhysics.State(from, velocity)
         target = to
         onEnd = end

@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
@@ -75,10 +77,7 @@ data class HeroCarouselPage(
 
 private val HERO_TILE_RADIUS = 13.dp
 
-private fun heroLiveDotColor(hero: Color, onHero: Color): Color =
-    if (hero.luminance() > 0.45f) Color(0xFF0A5C36) else if (onHero.luminance() > 0.5f) Color(0xFF86EFAC) else onHero
-
-private fun heroHighlightStatColor(hero: Color, onHero: Color): Color =
+private fun heroHighlightStatColor(hero: Color): Color =
     if (hero.luminance() > 0.45f) Color(0xFF0B5D36) else Color(0xFFFDE68A)
 
 /**
@@ -139,7 +138,8 @@ fun HeroCarousel(
     }
     val glowColor = remember(c.onHero) { c.onHero.copy(alpha = 0.14f) }
     val rimColor = remember(c.onHero) { c.onHero.copy(alpha = 0.18f) }
-    val liveDot = heroLiveDotColor(c.hero, c.onHero)
+    val liveDot = c.heroLiveDotColor
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Column(
         modifier = modifier
@@ -279,9 +279,11 @@ fun HeroCarousel(
                         .width(stripWidth)
                         .height(22.dp)
                         .semantics { contentDescription = "轮播指示器，当前第 ${active + 1} / $dotCount 页" }
-                        .pointerInput(dotCount) {
+                        .pointerInput(dotCount, isRtl) {
                             detectTapGestures { offset ->
-                                val idx = ((offset.x / size.width.coerceAtLeast(1)) * dotCount)
+                                val rawFraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 0.9999f)
+                                val logicalFraction = if (isRtl) 1f - rawFraction else rawFraction
+                                val idx = (logicalFraction * dotCount)
                                     .toInt()
                                     .coerceIn(0, dotCount - 1)
                                 if (idx != active) haptics.perform(ClearHaptic.TICK)
@@ -296,8 +298,9 @@ fun HeroCarousel(
                     val gapPx = dotGap.toPx()
                     val cr = CornerRadius(pillH / 2f, pillH / 2f)
                     var x = 4.dp.toPx()
-                    for (i in 0 until dotCount) {
-                        val factor = (1f - abs(indicatorPos - i)).coerceIn(0f, 1f)
+                    for (visualSlot in 0 until dotCount) {
+                        val logicalIdx = if (isRtl) dotCount - 1 - visualSlot else visualSlot
+                        val factor = (1f - abs(indicatorPos - logicalIdx)).coerceIn(0f, 1f)
                         val w = idlePx + (selPx - idlePx) * factor
                         drawRoundRect(
                             color = lerp(idleDotColor, activeDotColor, factor),
@@ -422,7 +425,7 @@ fun HeroStatStrip(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = stat,
-                color = heroHighlightStatColor(c.hero, c.onHero),
+                color = heroHighlightStatColor(c.hero),
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

@@ -21,7 +21,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,12 +33,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +58,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -71,6 +84,15 @@ enum class SeverityLevel(val defaultLabel: String) {
     WARN("WARN"),
     ERROR("ERROR"),
     CRITICAL("CRITICAL"),
+}
+
+/** 宿主事故归因类别（v2.5.0）。 */
+@Immutable
+enum class ClearIncidentKind(val label: String, val severity: SeverityLevel) {
+    CRASH("崩溃", SeverityLevel.CRITICAL),
+    ANR("无响应", SeverityLevel.ERROR),
+    NATIVE("原生异常", SeverityLevel.CRITICAL),
+    SYSTEM("系统告警", SeverityLevel.WARN),
 }
 
 /** 根据严重级别与是否实底解析 WCAG AA 配色对 `(background, foreground)`（纯函数，可 JVM 单测）。 */
@@ -104,6 +126,37 @@ fun formatCodeLines(code: String): List<String> =
 /** 从完整堆栈文本中提取首行异常摘要（纯函数，可 JVM 单测）。 */
 fun extractStackHeadline(stackTrace: String): String =
     formatCodeLines(stackTrace).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+
+/** 构建带关键词高亮的 [AnnotatedString]（忽略大小写，纯函数可 JVM 单测）。 */
+fun buildHighlightedText(
+    text: String,
+    query: String?,
+    highlightBg: Color,
+    highlightFg: Color,
+): AnnotatedString {
+    val needle = query?.trim().orEmpty()
+    if (needle.isEmpty() || text.isEmpty()) return AnnotatedString(text)
+    val lowerText = text.lowercase()
+    val lowerNeedle = needle.lowercase()
+    return buildAnnotatedString {
+        append(text)
+        var start = 0
+        while (start < lowerText.length) {
+            val idx = lowerText.indexOf(lowerNeedle, start)
+            if (idx < 0) break
+            addStyle(
+                style = SpanStyle(
+                    background = highlightBg,
+                    color = highlightFg,
+                    fontWeight = FontWeight.Bold,
+                ),
+                start = idx,
+                end = idx + needle.length,
+            )
+            start = idx + needle.length.coerceAtLeast(1)
+        }
+    }
+}
 
 internal fun copyTextToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(ClipboardManager::class.java) ?: return
@@ -142,7 +195,9 @@ fun SeverityBadge(
 }
 
 /**
- * 状态指示点（规范 v2.3.0）：支持静态圆点或绘制期低开销呼吸脉冲光环（自动尊重 `Clear.reduceMotion` 与 `Clear.lowPower`）。
+ * 状态指示点（规范 v2.3 / v2.5）：
+ * 保留 `State<Float>` 引用并仅在 `drawBehind` 绘制阶段读取，实现 120Hz 零重组脉冲光环，
+ * 并严格遵守 `Clear.reduceMotion` 与 `Clear.lowPower`。
  */
 @Composable
 fun StatusDot(
@@ -161,7 +216,7 @@ fun StatusDot(
         Tone.INFO -> c.info
     }
     val animatePulse = pulsing && !Clear.reduceMotion && !Clear.lowPower
-    val pulsePhase = if (animatePulse) {
+    val pulsePhaseState: State<Float>? = if (animatePulse) {
         val transition = rememberInfiniteTransition(label = "clearStatusDotPulse")
         transition.animateFloat(
             initialValue = 0f,
@@ -171,9 +226,9 @@ fun StatusDot(
                 repeatMode = RepeatMode.Restart,
             ),
             label = "clearStatusDotPhase",
-        ).value
+        )
     } else {
-        0f
+        null
     }
     Box(
         modifier = modifier
@@ -187,9 +242,10 @@ fun StatusDot(
             )
             .drawBehind {
                 val r = size.toPx() / 2f
-                if (animatePulse) {
-                    val haloRadius = r * (1f + pulsePhase * 1.15f)
-                    val haloAlpha = (1f - pulsePhase) * 0.42f
+                val phase = pulsePhaseState?.value
+                if (animatePulse && phase != null) {
+                    val haloRadius = r * (1f + phase * 1.15f)
+                    val haloAlpha = (1f - phase) * 0.42f
                     drawCircle(color = dotColor.copy(alpha = haloAlpha), radius = haloRadius)
                 }
                 drawCircle(color = dotColor, radius = r)
@@ -198,9 +254,10 @@ fun StatusDot(
 }
 
 /**
- * 终端/代码/诊断输出块（规范 v2.3.0）：
+ * 终端/代码/诊断输出块（规范 v2.3 / v2.5）：
  * - 使用 `c.codeSurface` / `c.codeText` / `c.codeBorder` 与 `Clear.type.mono` (13sp 等宽)；
- * - 支持行号展示、自动换行 / 横向滚动切换、一键复制与复制成功短态回显。
+ * - 支持自由划词复制（`SelectionContainer`）、可选关键词高亮 [highlightQuery]、行号展示、自动换行/横向滚动与一键复制；
+ * - 百行以上大日志推荐使用虚拟化 [ClearLogViewer]。
  */
 @Composable
 fun ClearCodeBlock(
@@ -213,6 +270,7 @@ fun ClearCodeBlock(
     allowWrapToggle: Boolean = true,
     copyable: Boolean = true,
     maxLines: Int = Int.MAX_VALUE,
+    highlightQuery: String? = null,
     onCopy: ((String) -> Unit)? = null,
 ) {
     val c = Clear.colors
@@ -243,91 +301,24 @@ fun ClearCodeBlock(
             .border(DividerThickness, c.codeBorder, shape),
     ) {
         if (hasHeader) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (!title.isNullOrBlank()) {
-                        Text(
-                            text = title,
-                            style = Clear.type.caption,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                    if (!language.isNullOrBlank()) {
-                        Text(
-                            text = language,
-                            style = Clear.type.micro,
-                            fontWeight = FontWeight.Medium,
-                            color = c.textTertiary,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clip(Clear.shapes.r6)
-                                .background(c.muted)
-                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
-                    }
-                }
-                if (allowWrapToggle) {
-                    Text(
-                        text = if (wrapLines) "自动换行" else "横向滚动",
-                        style = Clear.type.micro,
-                        fontWeight = FontWeight.SemiBold,
-                        color = c.accentInk,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(Clear.shapes.r6)
-                            .background(c.accentSoft)
-                            .clickable(role = Role.Button) {
-                                haptics.perform(ClearHaptic.TICK)
-                                wrapLines = !wrapLines
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-                if (copyable) {
-                    Row(
-                        modifier = Modifier
-                            .clip(Clear.shapes.r6)
-                            .background(if (copied) c.okSoft else c.muted)
-                            .clickable(role = Role.Button, onClickLabel = "复制代码") {
-                                haptics.perform(ClearHaptic.CONFIRM)
-                                copyTextToClipboard(context, title ?: "ClearKit", code)
-                                copied = true
-                                onCopy?.invoke(code)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (copied) ClearIcons.Check else ClearIcons.Copy,
-                            contentDescription = null,
-                            tint = if (copied) c.onOkSoft else c.textSecondary,
-                            modifier = Modifier.size(13.dp),
-                        )
-                        Text(
-                            text = if (copied) "已复制" else "复制",
-                            style = Clear.type.micro,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (copied) c.onOkSoft else c.textSecondary,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            CodeBlockHeader(
+                title = title,
+                language = language,
+                wrapLines = wrapLines,
+                allowWrapToggle = allowWrapToggle,
+                copyable = copyable,
+                copied = copied,
+                onToggleWrap = {
+                    haptics.perform(ClearHaptic.TICK)
+                    wrapLines = !wrapLines
+                },
+                onCopyClick = {
+                    haptics.perform(ClearHaptic.CONFIRM)
+                    copyTextToClipboard(context, title ?: "ClearKit", code)
+                    copied = true
+                    onCopy?.invoke(code)
+                },
+            )
             ClearDivider(startIndent = 0.dp, endIndent = 0.dp, color = c.codeBorder)
         }
 
@@ -337,32 +328,489 @@ fun ClearCodeBlock(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp)
         }
 
-        if (!showLineNumbers) {
-            Text(
-                text = lines.joinToString("\n"),
-                style = Clear.type.mono,
-                color = c.codeText,
-                softWrap = wrapLines,
-                modifier = bodyModifier,
-            )
-        } else {
-            val padWidth = lines.size.coerceAtLeast(1).toString().length
-            Column(modifier = bodyModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                lines.forEachIndexed { idx, lineText ->
-                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = (idx + 1).toString().padStart(padWidth, ' '),
-                            style = Clear.type.monoCaption,
-                            color = c.textTertiary,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = lineText,
-                            style = Clear.type.mono,
-                            color = c.codeText,
-                            softWrap = wrapLines,
-                        )
+        SelectionContainer {
+            if (!showLineNumbers) {
+                val joined = remember(lines) { lines.joinToString("\n") }
+                if (!highlightQuery.isNullOrBlank()) {
+                    val annotated = remember(joined, highlightQuery, c.highlight, c.text) {
+                        buildHighlightedText(joined, highlightQuery, c.highlight, c.text)
                     }
+                    Text(
+                        text = annotated,
+                        style = Clear.type.mono,
+                        color = c.codeText,
+                        modifier = bodyModifier,
+                    )
+                } else {
+                    Text(
+                        text = joined,
+                        style = Clear.type.mono,
+                        color = c.codeText,
+                        softWrap = wrapLines,
+                        modifier = bodyModifier,
+                    )
+                }
+            } else {
+                val padWidth = lines.size.coerceAtLeast(1).toString().length
+                Column(modifier = bodyModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    lines.forEachIndexed { idx, lineText ->
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = (idx + 1).toString().padStart(padWidth, ' '),
+                                style = Clear.type.monoCaption,
+                                color = c.textTertiary,
+                                maxLines = 1,
+                            )
+                            if (!highlightQuery.isNullOrBlank()) {
+                                Text(
+                                    text = buildHighlightedText(lineText, highlightQuery, c.highlight, c.text),
+                                    style = Clear.type.mono,
+                                    color = c.codeText,
+                                )
+                            } else {
+                                Text(
+                                    text = lineText,
+                                    style = Clear.type.mono,
+                                    color = c.codeText,
+                                    softWrap = wrapLines,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 120Hz 虚拟化大日志/堆栈查看器（v2.5.0）：
+ * 基于 `LazyColumn` + `SelectionContainer` 流畅渲染数千行日志，支持行号、关键词高亮（[highlightQuery] 使用 `Clear.colors.highlight`）、
+ * 自动换行切换与一键复制完整内容。
+ */
+@Composable
+fun ClearLogViewer(
+    lines: List<String>,
+    modifier: Modifier = Modifier,
+    title: String? = "日志输出",
+    showLineNumbers: Boolean = true,
+    initialWrapLines: Boolean = true,
+    allowWrapToggle: Boolean = true,
+    copyable: Boolean = true,
+    highlightQuery: String? = null,
+    maxHeight: Dp = 360.dp,
+    emptyText: String = "暂无日志记录",
+    listState: LazyListState = rememberLazyListState(),
+    onCopy: ((String) -> Unit)? = null,
+) {
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    val context = LocalContext.current
+    val shape = Clear.shapes.field
+    var wrapLines by remember(initialWrapLines) { mutableStateOf(initialWrapLines) }
+    var copied by remember(lines.size) { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600L)
+            copied = false
+        }
+    }
+
+    val padWidth = remember(lines.size) { lines.size.coerceAtLeast(1).toString().length }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.codeSurface)
+            .border(DividerThickness, c.codeBorder, shape),
+    ) {
+        CodeBlockHeader(
+            title = title,
+            language = "${lines.size} 行",
+            wrapLines = wrapLines,
+            allowWrapToggle = allowWrapToggle,
+            copyable = copyable && lines.isNotEmpty(),
+            copied = copied,
+            onToggleWrap = {
+                haptics.perform(ClearHaptic.TICK)
+                wrapLines = !wrapLines
+            },
+            onCopyClick = {
+                haptics.perform(ClearHaptic.CONFIRM)
+                val full = lines.joinToString("\n")
+                copyTextToClipboard(context, title ?: "ClearKit Logs", full)
+                copied = true
+                onCopy?.invoke(full)
+            },
+        )
+        ClearDivider(startIndent = 0.dp, endIndent = 0.dp, color = c.codeBorder)
+        if (lines.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(emptyText, style = Clear.type.caption, color = c.textTertiary)
+            }
+        } else {
+            val hScroll = rememberScrollState()
+            SelectionContainer {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxHeight)
+                        .then(if (!wrapLines) Modifier.horizontalScroll(hScroll) else Modifier),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    itemsIndexed(lines, key = { idx, _ -> idx }) { idx, lineText ->
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (showLineNumbers) {
+                                Text(
+                                    text = (idx + 1).toString().padStart(padWidth, ' '),
+                                    style = Clear.type.monoCaption,
+                                    color = c.textTertiary,
+                                    maxLines = 1,
+                                )
+                            }
+                            if (!highlightQuery.isNullOrBlank()) {
+                                Text(
+                                    text = buildHighlightedText(lineText, highlightQuery, c.highlight, c.text),
+                                    style = Clear.type.mono,
+                                    color = c.codeText,
+                                    maxLines = if (wrapLines) Int.MAX_VALUE else 1,
+                                )
+                            } else {
+                                Text(
+                                    text = lineText,
+                                    style = Clear.type.mono,
+                                    color = c.codeText,
+                                    softWrap = wrapLines,
+                                    maxLines = if (wrapLines) Int.MAX_VALUE else 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CodeBlockHeader(
+    title: String?,
+    language: String?,
+    wrapLines: Boolean,
+    allowWrapToggle: Boolean,
+    copyable: Boolean,
+    copied: Boolean,
+    onToggleWrap: () -> Unit,
+    onCopyClick: () -> Unit,
+) {
+    val c = Clear.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (!title.isNullOrBlank()) {
+                Text(
+                    text = title,
+                    style = Clear.type.caption,
+                    fontWeight = FontWeight.SemiBold,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            if (!language.isNullOrBlank()) {
+                Text(
+                    text = language,
+                    style = Clear.type.micro,
+                    fontWeight = FontWeight.Medium,
+                    color = c.textTertiary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(Clear.shapes.r6)
+                        .background(c.muted)
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
+        }
+        if (allowWrapToggle) {
+            Text(
+                text = if (wrapLines) "自动换行" else "横向滚动",
+                style = Clear.type.micro,
+                fontWeight = FontWeight.SemiBold,
+                color = c.accentInk,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(Clear.shapes.r6)
+                    .background(c.accentSoft)
+                    .clickable(role = Role.Button, onClick = onToggleWrap)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        if (copyable) {
+            Row(
+                modifier = Modifier
+                    .clip(Clear.shapes.r6)
+                    .background(if (copied) c.okSoft else c.muted)
+                    .clickable(role = Role.Button, onClickLabel = "复制代码", onClick = onCopyClick)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = if (copied) ClearIcons.Check else ClearIcons.Copy,
+                    contentDescription = null,
+                    tint = if (copied) c.onOkSoft else c.textSecondary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = if (copied) "已复制" else "复制",
+                    style = Clear.type.micro,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (copied) c.onOkSoft else c.textSecondary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 宿主事故归因诊断卡（v2.5.0）：
+ * 聚合崩溃 / ANR / 原生异常 / 系统告警的归因模块、阻塞时长、活跃 Hook 栈、可折叠面包屑轨迹与完整堆栈，
+ * 并提供底部动作槽位（如“临时禁用该模块”/“复制诊断包”）。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ClearIncidentCard(
+    title: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    kind: ClearIncidentKind = ClearIncidentKind.CRASH,
+    attributedModule: String? = null,
+    timestamp: String? = null,
+    blockingDuration: String? = null,
+    activeHooks: List<String> = emptyList(),
+    breadcrumbs: List<String> = emptyList(),
+    stackTrace: String? = null,
+    applyGutter: Boolean = true,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    val reduce = Clear.reduceMotion
+    var showBreadcrumbs by remember { mutableStateOf(false) }
+    var showStack by remember { mutableStateOf(false) }
+
+    val borderTint = when (kind) {
+        ClearIncidentKind.CRASH, ClearIncidentKind.NATIVE -> c.danger.copy(alpha = 0.45f)
+        ClearIncidentKind.ANR -> c.warn.copy(alpha = 0.45f)
+        ClearIncidentKind.SYSTEM -> c.line
+    }
+
+    CardSurface(
+        modifier = modifier.padding(bottom = Space.card),
+        applyGutter = applyGutter,
+        borderColor = borderTint,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SeverityBadge(level = kind.severity, label = kind.label, solid = kind == ClearIncidentKind.CRASH || kind == ClearIncidentKind.NATIVE)
+            Text(
+                text = title,
+                style = Clear.type.itemStrong,
+                color = c.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!timestamp.isNullOrBlank()) {
+                Text(text = timestamp, style = Clear.type.monoCaption, color = c.textTertiary, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = summary,
+            style = Clear.type.body,
+            color = c.textSecondary,
+        )
+
+        if (!attributedModule.isNullOrBlank() || !blockingDuration.isNullOrBlank() || activeHooks.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (!attributedModule.isNullOrBlank()) {
+                    Badge("归因：$attributedModule", tone = Tone.DANGER)
+                }
+                if (!blockingDuration.isNullOrBlank()) {
+                    Badge("阻塞 $blockingDuration", tone = Tone.WARN)
+                }
+                if (activeHooks.isNotEmpty()) {
+                    Badge("活跃 Hook ${activeHooks.size}", tone = Tone.INFO)
+                }
+            }
+        }
+
+        if (breadcrumbs.isNotEmpty() || !stackTrace.isNullOrBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (breadcrumbs.isNotEmpty()) {
+                    FilterPill(
+                        label = if (showBreadcrumbs) "收起面包屑" else "面包屑 (${breadcrumbs.size})",
+                        selected = showBreadcrumbs,
+                        onClick = { showBreadcrumbs = !showBreadcrumbs },
+                    )
+                }
+                if (!stackTrace.isNullOrBlank()) {
+                    FilterPill(
+                        label = if (showStack) "收起堆栈" else "查看堆栈",
+                        selected = showStack,
+                        onClick = { showStack = !showStack },
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showBreadcrumbs && breadcrumbs.isNotEmpty(),
+            enter = if (reduce) fadeIn() else expandVertically() + fadeIn(),
+            exit = if (reduce) fadeOut() else shrinkVertically() + fadeOut(),
+        ) {
+            ClearLogViewer(
+                lines = breadcrumbs,
+                title = "最近操作面包屑",
+                maxHeight = 200.dp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showStack && !stackTrace.isNullOrBlank(),
+            enter = if (reduce) fadeIn() else expandVertically() + fadeIn(),
+            exit = if (reduce) fadeOut() else shrinkVertically() + fadeOut(),
+        ) {
+            ClearCodeBlock(
+                code = stackTrace.orEmpty(),
+                title = "故障堆栈",
+                showLineNumbers = true,
+                initialWrapLines = false,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
+        if (actions != null) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
+        }
+    }
+}
+
+/**
+ * 诊断日志三联过滤条（v2.5.0）：
+ * 统一承载进程/来源范围（[scopes]）× 严重级别（[levels]）× 关键词搜索（[query]），支持一键重置筛选与命中统计。
+ */
+@Composable
+fun ClearLogFilterBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    scopes: List<String> = emptyList(),
+    selectedScopeIndex: Int = 0,
+    onScopeSelect: ((Int) -> Unit)? = null,
+    levels: List<SeverityLevel> = emptyList(),
+    selectedLevels: Set<SeverityLevel> = emptySet(),
+    onToggleLevel: ((SeverityLevel) -> Unit)? = null,
+    placeholder: String = "搜索日志关键词、类名或标签…",
+    matchedCount: Int? = null,
+    onResetFilters: (() -> Unit)? = null,
+) {
+    val c = Clear.colors
+    val hasActiveFilter = query.isNotBlank() || selectedScopeIndex != 0 || selectedLevels.isNotEmpty()
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ClearSearchField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = placeholder,
+        )
+        if (scopes.isNotEmpty() && onScopeSelect != null) {
+            FilterPills(
+                items = scopes,
+                selected = selectedScopeIndex.coerceIn(0, scopes.lastIndex),
+                onSelect = onScopeSelect,
+            )
+        }
+        if (levels.isNotEmpty() && onToggleLevel != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                levels.forEach { lvl ->
+                    val on = lvl in selectedLevels
+                    FilterPill(
+                        label = lvl.defaultLabel,
+                        selected = on,
+                        onClick = { onToggleLevel(lvl) },
+                    )
+                }
+            }
+        }
+        if (matchedCount != null || (hasActiveFilter && onResetFilters != null)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = matchedCount?.let { "匹配 $it 条记录" }.orEmpty(),
+                    style = Clear.type.caption,
+                    color = c.textTertiary,
+                )
+                if (hasActiveFilter && onResetFilters != null) {
+                    Text(
+                        text = "重置筛选",
+                        style = Clear.type.caption,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.accentInk,
+                        modifier = Modifier
+                            .clip(Clear.shapes.r6)
+                            .clickable(role = Role.Button, onClick = onResetFilters)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
                 }
             }
         }

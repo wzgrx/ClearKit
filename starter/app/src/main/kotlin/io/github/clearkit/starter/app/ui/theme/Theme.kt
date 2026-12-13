@@ -56,7 +56,7 @@ data class BcColors(
     val isDark: Boolean,
 )
 
-/** 模板默认强调色种子（由 tools/new_module.py --accent 自动替换，底色与中性色完全委托 ClearKit v2.3 暖纸/近黑体系）。 */
+/** 模板默认强调色种子（由 tools/new_module.py --accent 自动替换，底色与中性色完全委托 ClearKit v2.5 暖纸/近黑体系）。 */
 val DEFAULT_ACCENT_COLOR = Color(0xFF0B6E69)
 
 private fun fromClearColors(c: io.github.wzgrx.clearkit.ui.theme.ClearColors): BcColors = BcColors(

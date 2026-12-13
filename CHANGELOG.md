@@ -1,5 +1,31 @@
 # 更新日志
 
+## 2.5.0（2026-12-14）
+
+### App Compose 端（`:clearkit-ui`）深度升级与 120Hz 止血
+- **P0 缺陷修复与 120Hz 零重组**：`StatusDot`、`ClearShimmer`（新增 `ClearShimmerGroup` 共享单 `InfiniteTransition`）、`ClearLinearProgress` 与 `ClearSwitch` 全部迁至绘制/图层期读取状态；`ClearSheet` 补 `confirmDismiss` / `scrollable` / `contentWindowInsets = 0` / `paneTitle`，修复 `ClearEditSheet` 下滑绕过脏状态拦截；`ClearToastHost` 保留退场快照并接入 `LiveRegionMode`；`PageStack` 修复触摸穿透、组合期副作用、折叠屏动态圆角与有符号预测返回。
+- **全量 TalkBack 无障碍、RTL 与极端种子对比度**：`SwitchRow`/`ToggleTile`/`CheckboxRow`/`ClearChip`/`SheetOption` 补齐标准 `ToggleableState`；`ClearSwitch`/`ClearSlider`/`GlassTabBar`/`PageStack`/`HeroCarousel`/`Segmented`/`ClearIcons` 全量支持 RTL；`ClearAccent.from` 与 `ClearColors` 补齐极端种子（`#FFFFFF`/`#FFFF00`/`#000000`/`#E0F2FE`）对比度闭环并新增 `onInverseAccent`/`highlight`/`heroLiveDotColor`/`ClearPreviewPalette`。
+- **动效、壳层与高频组件**：新增双轨物理弹簧 `ClearMotionScheme`（`Standard`/`Expressive`）、`rememberSystemUiEffects`、`Modifier.pinchZoom`、`Modifier.Node` 版 `headerGlass`、`ClearLazySheet`、`CollapsingPageHeader`、`AdaptiveListDetail`、`LocalFoldingPosture`、`ClearPinyinMatcher`（线程安全）、`ClearSecureTextField`、`ClearTextField(TextFieldState)`、`ClearConfirmHost`、`ClearRestartBar`、`ClearHideTiles`、`ClearEditDialog`/`ClearOptionDialog`/`ClearNumberDialog`、`ClearRuleListEditor`、`ClearConfigDiffPreview`、`ClearLogViewer`、`ClearIncidentCard` 及 `LivePreviewCanvas` v2（三态对比、`PhonePreviewFrame`、`PreviewEvidenceGrid`）。
+
+### 宿主端纯 View 套件（`:clearkit-view`）防污染基座与生产容器沉淀
+- **1:1 像素对齐色板**：`ViewAccent.from` 与 `ClearViewColors` 严格按双端浮点公式对齐 `ClearAccent.from` / `ClearColors`，同步新增 `onInverseAccent`、`highlight`、`heroLiveDotColor`、`ClearViewPreviewPalette` 及极端种子对比度保障。
+- **P0 防污染、减敏、矢量图标与 Android 13–16 兼容**：
+  - 新增 `HostContextIsolation`（Theme 隔离、`AndroidAutoSize` 异常 density 纠正、`fontScale` 安全夹紧与 `viewContext` 百倍加速）；
+  - 新增 `HostMotionPolicy`（`ANIMATOR_DURATION_SCALE` / `areAnimatorsEnabled` 减敏与 API 31+ 跨窗口模糊动态降级）接入 `HostViewSpring`/`HostSheet`/`HostDialog`/`HostToast`/`HostFloatingCapsule`；
+  - 新增 `HostIcons` / `HostVectorDrawable` / `HostIconView` 纯 `Canvas`/`Path` 24×24 圆头矢量图标，全量替换 Unicode 易变豆腐块字符；
+  - 新增 `HostBackDispatcherCompat`（API 33 `PRIORITY_OVERLAY` / API 34+ 预测返回 + `KEYCODE_BACK` 去重）、`HostOverlayStack`（多窗叠加 `WeakReference` 栈）、`HostTouchGate`（单层去重 `Window.Callback` 分层触摸闸门 + 800ms 宽限盒 + `HostTapObserver`）、`HostDecorLayers` 与 API 30+ `HostInsets.installImeAnimation`；
+  - 新增线程安全 `HostPinyinMatcher`（带 `icuLock`）与纯算法 `HostWallpaperPalette`。
+- **核心弹层修复与生产容器沉淀**：
+  - `HostDialog` 改用 `MaxHeightCardLayout` 根治键盘高度卡死、接入 `safeViewport`/`dismissOwned`，新增 `singleChoice`/`multiChoice`/`textInput`/`numberInput`/`threeAction`；
+  - `HostToast` 新增 `ProgressToken` 所有权令牌并默认挂载至 `HostOverlayStack.topOverlayFor`；
+  - `HostSheet` 增加关闭期吞触摸与 700ms 兜底、大字体折叠标题栏、保护宿主 `RenderEffect`/`SurfaceView`，新增 `picker`/`multiPicker`（内置拼音搜索）；
+  - `HostUi` 修复 `searchBar` 44dp 清空热区、`switchThumb` RTL 与芯片组原地更新，新增 `card(rows)`、`ToggleRow`、`compactTarget`、`hideChip`、`HostProgressBarView`、`HostPagedSlice` + `pagerBar` 及 API 36 无障碍代理；
+  - 升级 `HostFloatingCapsule`（底部拖藏热区+撤销、IME 避让不污染持久化 `yFraction`、2×2 圆点图标、`raise()`、TalkBack `ACTION_HIDE`），新增 `HostFloatingLifecycleTracker` / `HostFloatingColdStart` / `HostPageDelivery`、`HostFloatingPositionStore`（跨进程文件锁 + 拒绝符号链接 + `_reset` 修订号 + 原子落盘）、锚定 `HostToolPanel`、多页可导航 `HostNavPanel`（含 `PanelDialogLayer` 与 `HostMenuScrollView`）及跨 Activity 顶卡 `HostAdaptCard`。
+
+### 陈列馆、工程守卫与文档升级
+- `:catalog` 开启 `buildConfig = true` 消除硬编码版本号，全面展示 v2.5.0 双端新能力，并新增极端种子双端逐位对齐校验、自动化无障碍语义树审计 `CatalogAccessibilityAuditTest` 与高对比/RTL/大字号视觉回归矩阵。
+- `tools/check_api.py` 保留 `@Composable`/`@Immutable`/`@Stable`/`@JvmOverloads` 关键注解并区分 `[BREAKING]` 与 `[ADDITIVE]`；`tools/check_docs.py` 新增 Kotlin 文档代码块命名参数 API 漂移校验；修复 `docs/12-host-view-kit.md` 过期示例并同步全部文档与 API 快照。
+
 ## 2.4.0（2026-12-13）
 
 ### 页面转场与宿主浮层

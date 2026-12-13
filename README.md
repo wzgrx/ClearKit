@@ -1,16 +1,16 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![Release](https://img.shields.io/badge/release-v2.4.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.4.0)
+[![Release](https://img.shields.io/badge/release-v2.5.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.5.0)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
 [![Compose](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4)](#共用-ui-库clearkit-ui--clearkit-view)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本 **[v2.4.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.4.0)**（2026-12-13）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
+> 当前版本 **[v2.5.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.5.0)**（2026-12-14）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
 
 **ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**：
-- **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色（含高对比度模式与等宽日志字阶 `ClearType.mono`）、声明式卡片组 `ClearCardGroup` / `clearCardItems`、诊断与日志套件（`ClearCodeBlock` / `ClearLogRow` / `ClearStackTraceCard` / `SeverityBadge` / `StatusDot`）、边界态与步进器（`EmptyStateCard` / `ErrorStateCard` / `SummaryBannerCard` / `ClearStepper` / `ProgressRow`）、可搜索选择器与换行胶囊组（`ClearSearchField` / `ClearSearchablePicker` / `ClearChipGroup`）、HyperOS 物理转场 `PageStack`、液态玻璃底栏与滚动渐进页头 `headerGlass`、大屏自适应玻璃侧轨 `GlassNavRail` / `AdaptiveTwoPane`、`LazyPageFrame` 虚拟化页骨架、`HeroCarousel` 多卡轮播及 `LivePreviewCanvas` / `SchematicKit` 实物预览引擎。
-- **`ui/view`（`:clearkit-view`）**：宿主进程**零 Compose、零 AndroidX、零资源依赖**纯代码 View 套件——像素级同源色板 `ViewAccent.from` + `HostThemeResolver`、零依赖 G² 超椭圆 `SmoothRoundRectDrawable`、120Hz 物理弹簧 `HostViewSpring`、线性马达 `HostHaptics`、纯净窗口 `HostWindow` / `HostDialog`、可拖拽缩放 `HostFloatingPanel`、免悬浮窗权限 `HostFloatingCapsule` 悬浮球、可拖拽 `HostSheet`（含 `show` / `confirm` / `edit` 与 Android 12+ 虚化）、主线程安全 `HostToast` 及完备 `HostUi` 原子与复合控件。
+- **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、M3 Expressive 双轨弹簧 `ClearMotionScheme`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色（极端种子对比闭环 + `onInverseAccent`/`highlight`/`heroLiveDotColor`/`ClearPreviewPalette`）、全量 TalkBack 无障碍与 RTL 镜像、声明式卡片组 `ClearCardGroup` / `clearCardItems`、虚拟化抽屉 `ClearLazySheet`、线程安全拼音匹配 `ClearPinyinMatcher`、密文输入框 `ClearSecureTextField`、删除线隐藏组 `ClearHideTiles`、根级确认宿主 `ClearConfirmHost`、待重启条 `ClearRestartBar`、规则与差异预览（`ClearRuleListEditor`/`ClearConfigDiffPreview`/`ClearLogViewer`/`ClearIncidentCard`）、`ClearShell` 深链与状态保存、`AdaptiveListDetail` 铰链感知及 `LivePreviewCanvas` v2（三态对比、`PhonePreviewFrame`、`PreviewEvidenceGrid`）。
+- **`ui/view`（`:clearkit-view`）**：宿主进程**零 Compose、零 AndroidX、零资源依赖**纯代码 View 套件——1:1 像素对齐色板 `ViewAccent.from` + `ClearViewPreviewPalette` + `HostThemeResolver`、宿主防污染隔离层 `HostContextIsolation`、动效减敏与模糊降级 `HostMotionPolicy`、纯 Canvas 24×24 矢量图标 `HostIcons`、API 33–36 返回分发 `HostBackDispatcherCompat`、多窗口叠层 `HostOverlayStack` + 单层去重触摸闸门 `HostTouchGate`、API 30+ 软键盘跟手 `HostInsets.installImeAnimation`、防键盘卡死 `HostDialog`（含单/多选/数值输入/三按钮）、带所有权令牌 `ProgressToken` 的 `HostToast`、防连点可拼音搜索 `HostSheet`、生产级 `HostFloatingCapsule`（拖藏+撤销/IME避让/世代生命周期 `HostFloatingLifecycleTracker`/多进程锁存储 `HostFloatingPositionStore`）、锚定工具盘 `HostToolPanel`、多页导航设置面板 `HostNavPanel` 及跨 Activity 顶卡 `HostAdaptCard`。
 - **`bom/`（`:clearkit-bom`）**：Gradle `java-platform` 物料清单，统一对齐 `:clearkit-ui` 与 `:clearkit-view` 版本。
 - **`catalog/`（`:catalog`）**：独立可视化陈列馆 App 与 Robolectric 视觉渲染回归测试套件，支持一键调参体验 App 端与宿主端全部能力。
 - **`starter/` + `tools/new_module.py`**：一条命令（支持 `--accent` 与 `--preset single|multi`）生成开箱即构建、带完整门禁与防越界护栏的新模块工程。
@@ -139,7 +139,7 @@ python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable -
 - **Gradle** `9.9.4` · **AGP** `9.5.3` · **Kotlin** `2.5.0` · **KSP** `2.3.15`
 - **Android SDK** `compileSdk 37.2` / `buildTools 37.0.0` / `minSdk 28`
 - **Compose BOM** `2026.12.00` · **Lifecycle** `2.11.1` · **Backdrop** `2.0.1` · **Kyant Shapes** `1.2.1`
-- **DexAdapt** `0.16.0`（`starter/gradle/dexadapt.commit`）· **DexKit** `2.3.1` · **libxposed API** `102.0.0`
+- **DexAdapt** `0.17.0`（`starter/gradle/dexadapt.commit`）· **DexKit** `2.3.1` · **libxposed API** `102.0.0`
 
 ---
 

@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -45,18 +44,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.components.Card
 import io.github.wzgrx.clearkit.ui.components.CardSurface
@@ -67,6 +76,7 @@ import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.ClearMotion
 import io.github.wzgrx.clearkit.ui.theme.Clear
+import io.github.wzgrx.clearkit.ui.theme.LocalClearColors
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -99,9 +109,110 @@ fun rememberPreviewPulseState(
     return remember(pulseAlpha) { { pulseAlpha.value } }
 }
 
+private class PreviewHotspotDrawElement(
+    private val key: String,
+    private val controller: LivePreviewController,
+    private val pulseAlphaProvider: () -> Float,
+    private val shape: Shape,
+    private val revealInBefore: Boolean,
+) : ModifierNodeElement<PreviewHotspotDrawNode>() {
+    override fun create(): PreviewHotspotDrawNode =
+        PreviewHotspotDrawNode(key, controller, pulseAlphaProvider, shape, revealInBefore)
+
+    override fun update(node: PreviewHotspotDrawNode) {
+        node.key = key
+        node.controller = controller
+        node.pulseAlphaProvider = pulseAlphaProvider
+        if (node.shape != shape) {
+            node.shape = shape
+            node.invalidateOutlineCache()
+        }
+        node.revealInBefore = revealInBefore
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "previewHotspotDraw"
+        properties["key"] = key
+        properties["revealInBefore"] = revealInBefore
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is PreviewHotspotDrawElement &&
+            key == other.key &&
+            controller === other.controller &&
+            pulseAlphaProvider === other.pulseAlphaProvider &&
+            shape == other.shape &&
+            revealInBefore == other.revealInBefore
+
+    override fun hashCode(): Int {
+        var result = key.hashCode()
+        result = 31 * result + System.identityHashCode(controller)
+        result = 31 * result + System.identityHashCode(pulseAlphaProvider)
+        result = 31 * result + shape.hashCode()
+        result = 31 * result + revealInBefore.hashCode()
+        return result
+    }
+}
+
+private class PreviewHotspotDrawNode(
+    var key: String,
+    var controller: LivePreviewController,
+    var pulseAlphaProvider: () -> Float,
+    var shape: Shape,
+    var revealInBefore: Boolean,
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+    private var cachedSize: Size = Size.Unspecified
+    private var cachedDirection: LayoutDirection? = null
+    private var cachedOutline: Outline? = null
+    private var cachedDensity: Float = -1f
+    private var cachedRevealStroke: Stroke? = null
+    private var cachedPulseStroke: Stroke? = null
+
+    fun invalidateOutlineCache() {
+        cachedOutline = null
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val pulsed = key in controller.pulsedKeys
+        val alpha = if (pulsed) pulseAlphaProvider() else 0f
+        if (!revealInBefore && alpha <= 0.01f) return
+
+        val outline = if (cachedOutline != null && cachedSize == size && cachedDirection == layoutDirection) {
+            cachedOutline
+        } else {
+            shape.createOutline(size, layoutDirection, this).also {
+                cachedOutline = it
+                cachedSize = size
+                cachedDirection = layoutDirection
+            }
+        } ?: return
+
+        if (cachedDensity != density || cachedRevealStroke == null || cachedPulseStroke == null) {
+            cachedDensity = density
+            cachedRevealStroke = Stroke(
+                width = 1.25.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
+            )
+            cachedPulseStroke = Stroke(width = 2.dp.toPx())
+        }
+
+        val colors = currentValueOf(LocalClearColors)
+        val revealStroke = cachedRevealStroke
+        if (revealInBefore && revealStroke != null) {
+            drawOutline(outline = outline, color = colors.warn, style = revealStroke)
+        }
+        val pulseStroke = cachedPulseStroke
+        if (pulsed && alpha > 0.01f && pulseStroke != null) {
+            drawOutline(outline = outline, color = colors.accent.copy(alpha = alpha), style = pulseStroke)
+        }
+    }
+}
+
 /**
- * 通用 G² 轮廓交互热区修饰器（规范 v2.3.0）：
- * - 使用 `drawWithCache` + `onDrawWithContent` 缓存 `Outline` 与虚线 `PathEffect`（120Hz 零每帧分配）；
+ * 通用 G² 轮廓交互热区修饰器（规范 v2.3.0 / v2.5.0）：
+ * - 绘制层委派至 `Modifier.Node`（[PreviewHotspotDrawNode]），缓存 `Outline` 与虚线 `Stroke`，
+ *   仅在绘制期读取 `controller.pulsedKeys` 与 `pulseAlphaProvider()`，点击脉冲零重组；
  * - 脉冲光环与「原样对照」琥珀色虚线严格贴合 G² 边界 [shape] 绘制，绝不被内容遮挡也永不溢出；
  * - 支持全语义（`HIDE` / `ADD` / `MARK` / `VALUE`）的原样对照透视。
  */
@@ -121,9 +232,7 @@ fun Modifier.clearPreviewHotspot(
     onTap: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
 ): Modifier {
-    val c = Clear.colors
     val haptics = Clear.haptics
-    val pulsed = key in controller.pulsedKeys
     val revealInBefore = showBefore && configured && effect != PreviewEffect.CONTEXT
     val resolvedState = stateDescription ?: when {
         effect == PreviewEffect.CONTEXT -> null
@@ -133,33 +242,19 @@ fun Modifier.clearPreviewHotspot(
         configured -> "已开启"
         else -> "未开启"
     }
-    val warnColor = c.warn
-    val accentColor = c.accent
 
     return this
-        .drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            val revealStroke = Stroke(
-                width = 1.25.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
-            )
-            val pulseStroke = Stroke(width = 2.dp.toPx())
-            onDrawWithContent {
-                drawContent()
-                if (revealInBefore) {
-                    drawOutline(outline = outline, color = warnColor, style = revealStroke)
-                }
-                if (pulsed) {
-                    val alpha = pulseAlphaProvider()
-                    if (alpha > 0.01f) {
-                        drawOutline(outline = outline, color = accentColor.copy(alpha = alpha), style = pulseStroke)
+        .then(PreviewHotspotDrawElement(key, controller, pulseAlphaProvider, shape, revealInBefore))
+        .then(
+            if (resolvedState != null || ((onTap != null || onLongPress != null) && (role == Role.Switch || role == Role.Checkbox))) {
+                Modifier.semantics {
+                    if (resolvedState != null) {
+                        this.stateDescription = resolvedState
+                    }
+                    if ((onTap != null || onLongPress != null) && (role == Role.Switch || role == Role.Checkbox)) {
+                        this.toggleableState = if (configured) ToggleableState.On else ToggleableState.Off
                     }
                 }
-            }
-        }
-        .then(
-            if (resolvedState != null) {
-                Modifier.semantics { this.stateDescription = resolvedState }
             } else {
                 Modifier
             },
@@ -191,8 +286,8 @@ fun Modifier.clearPreviewHotspot(
 }
 
 /**
- * 紧凑单行预览控制条（规范 v2.3.0，~50dp 高）：
- * 左侧实时生效计数胶囊 + 中间 `生效后 / 原样` 分段切换 + 右侧可选 `横滑 / 全景` 布局切换。
+ * 紧凑单行预览控制条（规范 v2.3.0 / v2.5.0，~50dp 高）：
+ * 左侧实时生效计数胶囊 + 中间 `生效后 / 原样` 两态或 `原样 / 已保存 / 草稿` 三态分段切换 + 右侧可选 `横滑 / 全景` 布局切换。
  */
 @Composable
 fun PreviewControlBar(
@@ -207,9 +302,13 @@ fun PreviewControlBar(
     afterLabel: String = "生效后",
     beforeLabel: String = "原样",
     applyGutter: Boolean = true,
+    compareMode: PreviewCompareMode? = null,
+    onCompareModeChange: ((PreviewCompareMode) -> Unit)? = null,
+    compareModes: List<PreviewCompareMode> = PreviewCompareMode.entries,
 ) {
     val c = Clear.colors
     val haptics = Clear.haptics
+    val effectiveBefore = compareMode?.let { it == PreviewCompareMode.ORIGINAL } ?: showBefore
     CardSurface(
         modifier = modifier,
         applyGutter = applyGutter,
@@ -221,76 +320,103 @@ fun PreviewControlBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val pillBg = when (compareMode) {
+                PreviewCompareMode.ORIGINAL -> c.warnSoft
+                PreviewCompareMode.SAVED -> c.okSoft
+                PreviewCompareMode.DRAFT -> c.accentSoft
+                null -> if (effectiveBefore) c.warnSoft else c.accentSoft
+            }
+            val pillFg = when (compareMode) {
+                PreviewCompareMode.ORIGINAL -> c.onWarnSoft
+                PreviewCompareMode.SAVED -> c.onOkSoft
+                PreviewCompareMode.DRAFT -> c.accentInk
+                null -> if (effectiveBefore) c.onWarnSoft else c.accentInk
+            }
+            val pillText = when (compareMode) {
+                PreviewCompareMode.ORIGINAL -> "原样对照"
+                PreviewCompareMode.SAVED -> "已保存"
+                PreviewCompareMode.DRAFT -> "生效 $enabledCount/$totalCount"
+                null -> if (effectiveBefore) "原样对照" else "生效 $enabledCount/$totalCount"
+            }
             Box(
                 modifier = Modifier
                     .heightIn(min = 34.dp)
                     .clip(Clear.shapes.pill)
-                    .background(if (showBefore) c.warnSoft else c.accentSoft)
+                    .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (showBefore) "原样对照" else "生效 $enabledCount/$totalCount",
+                    text = pillText,
                     style = Clear.type.micro,
                     fontWeight = FontWeight.Bold,
-                    color = if (showBefore) c.onWarnSoft else c.accentInk,
+                    color = pillFg,
                     maxLines = 1,
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(Clear.shapes.field)
-                    .background(c.recessed)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Box(
+            if (compareMode != null && onCompareModeChange != null && compareModes.size >= 2) {
+                PreviewCompareModeBar(
+                    selected = compareMode,
+                    onSelect = onCompareModeChange,
+                    modes = compareModes,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 32.dp)
-                        .clip(Clear.shapes.block)
-                        .background(if (!showBefore) c.accent else Color.Transparent)
-                        .clickable(role = Role.Tab) {
-                            if (showBefore) {
-                                haptics.perform(ClearHaptic.TICK)
-                                onShowBeforeChange(false)
-                            }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
+                        .clip(Clear.shapes.field)
+                        .background(c.recessed)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(
-                        text = afterLabel,
-                        style = Clear.type.caption,
-                        fontWeight = FontWeight.Bold,
-                        color = if (!showBefore) c.onAccent else c.textSecondary,
-                        maxLines = 1,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 32.dp)
-                        .clip(Clear.shapes.block)
-                        .background(if (showBefore) c.warn else Color.Transparent)
-                        .clickable(role = Role.Tab) {
-                            if (!showBefore) {
-                                haptics.perform(ClearHaptic.TICK)
-                                onShowBeforeChange(true)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 32.dp)
+                            .clip(Clear.shapes.block)
+                            .background(if (!effectiveBefore) c.accent else Color.Transparent)
+                            .clickable(role = Role.Tab) {
+                                if (effectiveBefore) {
+                                    haptics.perform(ClearHaptic.TICK)
+                                    onShowBeforeChange(false)
+                                }
                             }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = beforeLabel,
-                        style = Clear.type.caption,
-                        fontWeight = FontWeight.Bold,
-                        color = if (showBefore) c.onWarn else c.textSecondary,
-                        maxLines = 1,
-                    )
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = afterLabel,
+                            style = Clear.type.caption,
+                            fontWeight = FontWeight.Bold,
+                            color = if (!effectiveBefore) c.onAccent else c.textSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 32.dp)
+                            .clip(Clear.shapes.block)
+                            .background(if (effectiveBefore) c.warn else Color.Transparent)
+                            .clickable(role = Role.Tab) {
+                                if (!effectiveBefore) {
+                                    haptics.perform(ClearHaptic.TICK)
+                                    onShowBeforeChange(true)
+                                }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = beforeLabel,
+                            style = Clear.type.caption,
+                            fontWeight = FontWeight.Bold,
+                            color = if (effectiveBefore) c.onWarn else c.textSecondary,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
 
@@ -481,9 +607,9 @@ fun PreviewStageFrame(
 }
 
 /**
- * 多场景横滑预览舞台（规范 v2.3.0）：
- * 强制 `beyondViewportPageCount = 0` + `animateContentSize` 彻底避免短屏底部大面积空白黑洞，
- * 并在绘制层提供微缩放与淡化过渡。
+ * 多场景横滑 / 纵向全景预览舞台（规范 v2.3.0 / v2.5.0）：
+ * - `horizontalMode = true`：使用 `HorizontalPager(beyondViewportPageCount = 0)` + `animateContentSize` 避免短屏底部空白黑洞；
+ * - `horizontalMode = false`：切换为纵向全景展开，全部场景一览无余，配合 [PreviewControlBar] 的横滑/全景按钮开箱即用。
  */
 @Composable
 fun PreviewPagerStage(
@@ -491,11 +617,23 @@ fun PreviewPagerStage(
     modifier: Modifier = Modifier,
     pagerState: PagerState = rememberPagerState(pageCount = { pageCount }),
     onPageChanged: ((Int) -> Unit)? = null,
+    horizontalMode: Boolean = true,
     pageContent: @Composable (Int) -> Unit,
 ) {
     if (pageCount <= 0) return
     val c = Clear.colors
     val reduce = Clear.reduceMotion
+    if (!horizontalMode) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            repeat(pageCount) { page ->
+                pageContent(page)
+            }
+        }
+        return
+    }
     val currentPage by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
     LaunchedEffect(currentPage) {
         onPageChanged?.invoke(currentPage)

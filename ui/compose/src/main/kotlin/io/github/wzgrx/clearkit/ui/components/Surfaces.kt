@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +39,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -55,9 +58,11 @@ import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens
 import io.github.wzgrx.clearkit.ui.theme.ClearShapes
+import io.github.wzgrx.clearkit.ui.theme.CompactTouchTarget
 import io.github.wzgrx.clearkit.ui.theme.DividerThickness
 import io.github.wzgrx.clearkit.ui.theme.Space
 import com.kyant.shapes.RoundedRectangularShape
+import kotlin.math.roundToInt
 
 /**
  * 全库统一 0.5dp 细分割线（规范 v2.2.0）：支持自定义左右缩进，消除 `0.5dp / 0.6dp / 1dp` 混用。
@@ -335,7 +340,7 @@ fun ClearCompactField(
                 .clip(shape)
                 .background(bg)
                 .border(borderWidth, borderColor, shape)
-                .padding(horizontal = 12.dp, vertical = if (singleLine) 10.dp else 12.dp),
+                .padding(start = 12.dp, end = if (clearable) 2.dp else 12.dp),
             decorationBox = { innerTextField ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -348,12 +353,15 @@ fun ClearCompactField(
                             contentDescription = null,
                             tint = if (focused) c.accentInk else c.textSecondary,
                             modifier = Modifier
-                                .padding(top = if (singleLine) 0.dp else 2.dp)
+                                .padding(top = if (singleLine) 0.dp else 14.dp)
                                 .size(18.dp),
                         )
                     }
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = if (singleLine) 10.dp else 12.dp)
+                            .padding(end = if (clearable) 0.dp else 0.dp),
                         contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
                     ) {
                         if (value.isEmpty() && placeholder.isNotEmpty()) {
@@ -368,11 +376,11 @@ fun ClearCompactField(
                         innerTextField()
                     }
                     if (clearable && enabled && value.isNotEmpty()) {
+                        // 44dp 无障碍触控热区包裹 22dp 视觉圆徽，既不撑高单行输入框又舒适易点
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(CompactTouchTarget)
                                 .clip(CircleShape)
-                                .background(c.muted)
                                 .semantics { contentDescription = "清空输入" }
                                 .clickable(role = Role.Button, onClickLabel = "清空输入") {
                                     haptics.perform(ClearHaptic.TICK)
@@ -380,13 +388,23 @@ fun ClearCompactField(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = ClearIcons.Close,
-                                contentDescription = "清空输入",
-                                tint = c.textSecondary,
-                                modifier = Modifier.size(13.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(c.muted),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = ClearIcons.Close,
+                                    contentDescription = null,
+                                    tint = c.textSecondary,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
                         }
+                    } else if (clearable) {
+                        Spacer(Modifier.size(width = 10.dp, height = 1.dp))
                     }
                 }
             },
@@ -417,10 +435,24 @@ internal fun resolveLazyCardRowSpec(
     drawOuterDivider = divider && !isLast,
 )
 
+/** 向上收回外层 `LazyColumn` 的 [by] 间距，使相邻卡片行在带全局 `spacedBy` 的列表中依然无缝拼接。 */
+private fun Modifier.pullUpBy(by: Dp): Modifier = if (by <= 0.dp) {
+    this
+} else {
+    this.layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val shift = by.roundToPx().coerceIn(0, placeable.height)
+        layout(placeable.width, placeable.height - shift) {
+            placeable.place(0, -shift)
+        }
+    }
+}
+
 /**
- * 供 `LazyColumn` 使用的零 `CardFlow` 副作用虚拟化单行卡段（规范 v2.2.0）：
+ * 供 `LazyColumn` 使用的零 `CardFlow` 副作用虚拟化单行卡段（规范 v2.2 / v2.5）：
  * - 首行上圆角、末行下圆角 + 卡片间距、中间行直角无缝衔接，浅色模式无双线接缝；
- * - 自动提供 `LocalInCard = true` 与 `LocalHorizontalGutter = 0.dp`，内部可直接包裹 `SwitchRow`/`NavRow`/`ListRow`（传入 `divider = false` 防双分割线）。
+ * - [pullUpGap] > 0.dp 时对非首行自动抵消外层 `LazyColumn(verticalArrangement = Arrangement.spacedBy(gap))` 产生的断缝；
+ * - 自动提供 `LocalInCard = true` 与 `LocalHorizontalGutter = 0.dp`。
  */
 @Composable
 fun LazyCardRow(
@@ -429,6 +461,7 @@ fun LazyCardRow(
     modifier: Modifier = Modifier,
     divider: Boolean = !isLast,
     dividerStartIndent: Dp = CardPadding,
+    pullUpGap: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Clear.colors
@@ -437,6 +470,7 @@ fun LazyCardRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (!isFirst && pullUpGap > 0.dp) Modifier.pullUpBy(pullUpGap) else Modifier)
             .padding(horizontal = gutter)
             .padding(bottom = spec.bottomSpacing)
             .clip(spec.shape)
@@ -453,9 +487,8 @@ fun LazyCardRow(
 }
 
 /**
- * `LazyColumn` 声明式虚拟化卡片分组 DSL（规范 v2.3.0）：
- * 自动计算 `isFirst` / `isLast` 圆角与相邻单条分割线，内部放 `SwitchRow` / `NavRow` / `ListRow` 无需手传 `divider = false`，
- * 彻底告别手动索引判断与双分割线隐患。
+ * `LazyColumn` 声明式虚拟化卡片分组 DSL（规范 v2.3 / v2.5）：
+ * 自动计算 `isFirst` / `isLast` 圆角与相邻单条分割线，支持 [pullUpGap] 兼容带全局行距的 `LazyColumn`。
  */
 fun <T> LazyListScope.clearCardItems(
     items: List<T>,
@@ -463,6 +496,7 @@ fun <T> LazyListScope.clearCardItems(
     contentType: (item: T) -> Any? = { "clearkit_card_row" },
     divider: Boolean = true,
     dividerStartIndent: Dp = CardPadding,
+    pullUpGap: Dp = 0.dp,
     itemContent: @Composable ColumnScope.(item: T) -> Unit,
 ) {
     clearCardItemsIndexed(
@@ -471,18 +505,20 @@ fun <T> LazyListScope.clearCardItems(
         contentType = { _, item -> contentType(item) },
         divider = divider,
         dividerStartIndent = dividerStartIndent,
+        pullUpGap = pullUpGap,
     ) { _, item ->
         itemContent(item)
     }
 }
 
-/** 带索引的 `LazyColumn` 声明式虚拟化卡片分组 DSL（规范 v2.3.0）。 */
+/** 带索引的 `LazyColumn` 声明式虚拟化卡片分组 DSL（规范 v2.3 / v2.5）。 */
 fun <T> LazyListScope.clearCardItemsIndexed(
     items: List<T>,
     key: ((index: Int, item: T) -> Any)? = null,
     contentType: (index: Int, item: T) -> Any? = { _, _ -> "clearkit_card_row" },
     divider: Boolean = true,
     dividerStartIndent: Dp = CardPadding,
+    pullUpGap: Dp = 0.dp,
     itemContent: @Composable ColumnScope.(index: Int, item: T) -> Unit,
 ) {
     val lastIndex = items.lastIndex
@@ -496,6 +532,7 @@ fun <T> LazyListScope.clearCardItemsIndexed(
             isLast = idx == lastIndex,
             divider = divider && idx < lastIndex,
             dividerStartIndent = dividerStartIndent,
+            pullUpGap = pullUpGap,
         ) {
             CompositionLocalProvider(LocalSuppressRowDivider provides true) {
                 itemContent(idx, item)
@@ -525,9 +562,23 @@ fun normalizeMetricWeights(
     return positive.map { (it / total).coerceAtLeast(floor) }
 }
 
+/** 构建 [StackedMetricBar] 的无障碍聚合描述文本（纯函数，可 JVM 单测）。 */
+internal fun formatMetricBarDescription(segments: List<MetricSegment>): String {
+    val valid = segments.filter { it.weight.isFinite() && it.weight > 0.0005f }
+    if (valid.isEmpty()) return ""
+    val total = valid.sumOf { it.weight.toDouble() }.coerceAtLeast(1e-6)
+    return valid.mapNotNull { seg ->
+        if (seg.label.isBlank()) return@mapNotNull null
+        val pct = ((seg.weight / total) * 100.0).roundToInt().coerceIn(0, 100)
+        "${seg.label} $pct%"
+    }.joinToString("，")
+}
+
 /**
- * 多段占比进度条（规范 v2.2.0）：G² 胶囊裁剪，适配存储/空间占比与分类统计，取代业务侧 `DsStackedBar`。
+ * 多段占比进度条（规范 v2.2 / v2.5）：G² 胶囊裁剪，自动将分段 `label` 与百分比汇总输出给 TalkBack，
+ * 并可选开启 [showLegend] 展示对应色点图例。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StackedMetricBar(
     segments: List<MetricSegment>,
@@ -535,27 +586,65 @@ fun StackedMetricBar(
     height: Dp = 8.dp,
     trackColor: Color = Clear.colors.muted,
     gap: Dp = 1.5.dp,
+    showLegend: Boolean = false,
 ) {
     val valid = segments.filter { it.weight.isFinite() && it.weight > 0.0005f }
     val normalized = normalizeMetricWeights(valid.map { it.weight })
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(Clear.shapes.pill)
-            .background(trackColor),
-        horizontalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        if (valid.isEmpty() || normalized.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxHeight().background(trackColor))
-        } else {
-            valid.forEachIndexed { idx, seg ->
-                Box(
-                    Modifier
-                        .weight(normalized[idx])
-                        .fillMaxHeight()
-                        .background(seg.color),
-                )
+    val a11yDescription = remember(valid) { formatMetricBarDescription(valid) }
+    val c = Clear.colors
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(Clear.shapes.pill)
+                .background(trackColor)
+                .then(
+                    if (a11yDescription.isNotEmpty()) {
+                        Modifier.semantics { contentDescription = a11yDescription }
+                    } else {
+                        Modifier
+                    },
+                ),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            if (valid.isEmpty() || normalized.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxHeight().background(trackColor))
+            } else {
+                valid.forEachIndexed { idx, seg ->
+                    Box(
+                        Modifier
+                            .weight(normalized[idx])
+                            .fillMaxHeight()
+                            .background(seg.color),
+                    )
+                }
+            }
+        }
+        if (showLegend && valid.any { it.label.isNotBlank() }) {
+            val total = valid.sumOf { it.weight.toDouble() }.coerceAtLeast(1e-6)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                valid.forEach { seg ->
+                    if (seg.label.isNotBlank()) {
+                        val pct = ((seg.weight / total) * 100.0).roundToInt().coerceIn(0, 100)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(seg.color))
+                            Text(
+                                text = "${seg.label} $pct%",
+                                style = Clear.type.caption,
+                                color = c.textSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

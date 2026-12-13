@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -41,6 +42,8 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,8 +59,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -100,14 +102,14 @@ fun CheckboxRow(
         role = Role.Checkbox,
         badge = badge,
         leading = leading,
+        toggleableState = ToggleableState(checked),
     ) {
         Box(
             Modifier
                 .size(22.dp)
                 .clip(boxShape)
                 .background(if (checked) c.accent else c.surface)
-                .border(2.dp, if (checked) c.accent else c.outline, boxShape)
-                .semantics { stateDescription = if (checked) "已勾选" else "未勾选" },
+                .border(2.dp, if (checked) c.accent else c.outline, boxShape),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
@@ -209,12 +211,13 @@ fun ExpandableCard(
     }
 }
 
-/** 锚点轻量下拉菜单项。 */
+/** 锚点轻量下拉菜单项（v2.5.0 新增 [enabled] 支持单项禁用）。 */
 @Immutable
 data class SplitMenuAction(
     val label: String,
     val icon: ImageVector? = null,
     val danger: Boolean = false,
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -236,12 +239,22 @@ fun ClearDropdown(
         containerColor = c.surfaceElevated,
     ) {
         items.forEach { item ->
-            val fg = if (item.danger) c.danger else c.text
+            val fg = when {
+                !item.enabled -> c.textDisabled
+                item.danger -> c.danger
+                else -> c.text
+            }
+            val iconTint = when {
+                !item.enabled -> c.textDisabled
+                item.danger -> c.danger
+                else -> c.textSecondary
+            }
             DropdownMenuItem(
                 text = { Text(item.label, style = Clear.type.body, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = item.icon?.let { ic ->
-                    { Icon(ic, contentDescription = null, tint = if (item.danger) c.danger else c.textSecondary, modifier = Modifier.size(18.dp)) }
+                    { Icon(ic, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp)) }
                 },
+                enabled = item.enabled,
                 onClick = {
                     haptics.perform(if (item.danger) ClearHaptic.REJECT else ClearHaptic.TICK)
                     onDismiss()
@@ -253,8 +266,8 @@ fun ClearDropdown(
 }
 
 /**
- * 组合分裂按钮（借鉴 Material 3 Expressive `SplitButton`）：
- * 左侧执行主动作，右侧触发关联菜单（如「导出配置 ▾」「立即适配 ▾」）。
+ * 组合分裂按钮（借鉴 Material 3 Expressive `SplitButton`，v2.5.0）：
+ * 左侧执行主动作，右侧触发关联菜单，展开时箭头按物理弹簧在绘制层平滑旋转 180° 并支持菜单项禁用态。
  */
 @Composable
 fun SplitButton(
@@ -269,7 +282,14 @@ fun SplitButton(
 ) {
     val c = Clear.colors
     val haptics = Clear.haptics
+    val reduce = Clear.reduceMotion
+    val motion = Clear.motion
     var menuOpen by remember { mutableStateOf(false) }
+    val chevronAngleState = animateFloatAsState(
+        targetValue = if (menuOpen) 180f else 0f,
+        animationSpec = if (reduce) snap() else motion.fastSpatial,
+        label = "splitChevronAngle",
+    )
     val (bg, fg, borderColor) = when (style) {
         PillStyle.Primary -> Triple(if (enabled) c.accent else c.muted, if (enabled) c.onAccent else c.textDisabled, Color.Transparent)
         PillStyle.Tonal -> Triple(c.accentSoft, if (enabled) c.accentInk else c.textDisabled, Color.Transparent)
@@ -315,7 +335,14 @@ fun SplitButton(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(ClearIcons.ChevronDown, contentDescription = "更多选项", tint = fg, modifier = Modifier.size(16.dp))
+                Icon(
+                    imageVector = ClearIcons.ChevronDown,
+                    contentDescription = "更多选项",
+                    tint = fg,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = chevronAngleState.value },
+                )
             }
         }
         ClearDropdown(expanded = menuOpen, onDismiss = { menuOpen = false }, items = menuItems)
@@ -383,7 +410,34 @@ fun ClearPullToRefresh(
     )
 }
 
-/** 120Hz 呼吸微光骨架占位块（`reduceMotion` 时保持静态浅底零动画开销）。 */
+/** 共享骨架微光相位通道（v2.5.0）：由 [ClearShimmerGroup] 提供，使整页多行骨架共用单一 `InfiniteTransition`。 */
+val LocalClearShimmerPhase = compositionLocalOf<State<Float>?> { null }
+
+/**
+ * 骨架微光共享同步容器（v2.5.0）：
+ * 仅创建 1 个 `InfiniteTransition` 并向下透传 `State<Float>`，内部所有 [ClearShimmer] / [SkeletonRow]
+ * 同步扫光且在绘制期读取，实现 120Hz 零重组、协程数从 N 降至 1。
+ */
+@Composable
+fun ClearShimmerGroup(content: @Composable () -> Unit) {
+    if (Clear.reduceMotion || Clear.lowPower || LocalClearShimmerPhase.current != null) {
+        content()
+        return
+    }
+    val transition = rememberInfiniteTransition(label = "clearShimmerGroup")
+    val phaseState = transition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = ClearMotion.SHIMMER, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "clearShimmerGroupPhase",
+    )
+    CompositionLocalProvider(LocalClearShimmerPhase provides phaseState, content = content)
+}
+
+/** 120Hz 呼吸微光骨架占位块（v2.5.0 仅在 `onDrawBehind` 读取相位实现零重组，优先复用 [ClearShimmerGroup] 共享相位）。 */
 @Composable
 fun ClearShimmer(
     modifier: Modifier = Modifier,
@@ -393,20 +447,22 @@ fun ClearShimmer(
     val base = c.muted
     val highlight = if (c.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.65f)
     val shape = Clear.shapes.rounded(radius)
-    if (Clear.reduceMotion) {
+    if (Clear.reduceMotion || Clear.lowPower) {
         Box(modifier.clip(shape).background(base))
         return
     }
-    val transition = rememberInfiniteTransition(label = "clearShimmer")
-    val phase by transition.animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = ClearMotion.SHIMMER, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "clearShimmerPhase",
-    )
+    val phaseState = LocalClearShimmerPhase.current ?: run {
+        val transition = rememberInfiniteTransition(label = "clearShimmer")
+        transition.animateFloat(
+            initialValue = -0.6f,
+            targetValue = 1.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = ClearMotion.SHIMMER, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "clearShimmerPhase",
+        )
+    }
     Box(
         modifier
             .clip(shape)
@@ -420,7 +476,7 @@ fun ClearShimmer(
                 )
                 onDrawBehind {
                     drawRect(base)
-                    val offsetX = phase * w - band * 0.5f
+                    val offsetX = phaseState.value * w - band * 0.5f
                     translate(left = offsetX) {
                         drawRect(
                             brush = shimmerBrush,
@@ -432,27 +488,29 @@ fun ClearShimmer(
     )
 }
 
-/** 卡片内骨架占位行（替代异步读取规则/日志时的单调转圈）。 */
+/** 卡片内骨架占位行（替代异步读取规则/日志时的单调转圈，自动纳入 [ClearShimmerGroup] 共享单过渡）。 */
 @Composable
 fun SkeletonRow(divider: Boolean = true, showLeading: Boolean = true) {
-    CardRow(divider) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 58.dp)
-                .padding(horizontal = CardPadding, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showLeading) {
-                ClearShimmer(Modifier.size(36.dp), radius = Radius.icon)
+    ClearShimmerGroup {
+        CardRow(divider) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 58.dp)
+                    .padding(horizontal = CardPadding, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showLeading) {
+                    ClearShimmer(Modifier.size(36.dp), radius = Radius.icon)
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ClearShimmer(Modifier.fillMaxWidth(0.55f).height(14.dp), radius = 6.dp)
+                    ClearShimmer(Modifier.fillMaxWidth(0.82f).height(11.dp), radius = 5.dp)
+                }
                 Spacer(Modifier.width(12.dp))
+                ClearShimmer(Modifier.size(width = 44.dp, height = 24.dp), radius = 12.dp)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ClearShimmer(Modifier.fillMaxWidth(0.55f).height(14.dp), radius = 6.dp)
-                ClearShimmer(Modifier.fillMaxWidth(0.82f).height(11.dp), radius = 5.dp)
-            }
-            Spacer(Modifier.width(12.dp))
-            ClearShimmer(Modifier.size(width = 44.dp, height = 24.dp), radius = 12.dp)
         }
     }
 }

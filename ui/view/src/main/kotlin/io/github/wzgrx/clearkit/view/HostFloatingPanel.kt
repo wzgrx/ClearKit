@@ -3,11 +3,12 @@ package io.github.wzgrx.clearkit.view
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Rect
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,80 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.lang.ref.WeakReference
 import kotlin.math.abs
+
+/**
+ * 悬浮窗拖拽/缩放期视口重排防抖器（v2.5.0，100% JVM 可单测）：
+ * 交互期间挂起 `onGlobalLayout` / Insets 触发的重排，松手后自动一次性补刷，彻底消除拖拽反馈环抖动。
+ */
+class FloatingViewportReflow {
+    private var interacting = false
+    private var pendingReflow: (() -> Unit)? = null
+
+    val isInteracting: Boolean get() = interacting
+
+    fun beginInteraction() {
+        interacting = true
+    }
+
+    /** 若当前不在交互则立即执行 [action]；若正在拖拽/缩放则登记为待补刷动作。 */
+    fun requestOrDefer(action: () -> Unit) {
+        if (interacting) {
+            pendingReflow = action
+        } else {
+            action()
+        }
+    }
+
+    /** 结束拖拽/缩放并补刷期间挂起的最新重排。 */
+    fun endInteraction() {
+        interacting = false
+        val task = pendingReflow
+        pendingReflow = null
+        task?.invoke()
+    }
+}
+
+/**
+ * 悬浮窗单指手势防多指干扰滤流器（v2.5.0，100% JVM 可单测）：
+ * 当第二根手指落下（`ACTION_POINTER_DOWN`）时立即终止当前单指拖拽并指示发出取消信号，
+ * 避免多指抬手误触发点击或把窗口甩飞。
+ */
+class FloatingPointerStream {
+    private var activePointerId: Int = INVALID_POINTER
+    private var cancelledByMultiTouch: Boolean = false
+
+    val isActive: Boolean get() = activePointerId != INVALID_POINTER && !cancelledByMultiTouch
+
+    /** 处理按下主手指；返回 true 表示接受该手指。 */
+    fun onDown(pointerId: Int): Boolean {
+        activePointerId = pointerId
+        cancelledByMultiTouch = false
+        return true
+    }
+
+    /** 处理移动事件；仅主手指且未被多指打断时返回 true。 */
+    fun onMove(pointerId: Int): Boolean =
+        !cancelledByMultiTouch && activePointerId == pointerId
+
+    /** 第二根手指落下：标记中断并返回 true（调用方应立即中止拖拽并回退/提交安全态）。 */
+    fun onSecondaryPointerDown(): Boolean {
+        if (activePointerId == INVALID_POINTER || cancelledByMultiTouch) return false
+        cancelledByMultiTouch = true
+        return true
+    }
+
+    /** 手势结束或取消；返回手势结束前是否保持有效单指流。 */
+    fun onEnd(): Boolean {
+        val valid = activePointerId != INVALID_POINTER && !cancelledByMultiTouch
+        activePointerId = INVALID_POINTER
+        cancelledByMultiTouch = false
+        return valid
+    }
+
+    companion object {
+        const val INVALID_POINTER = -1
+    }
+}
 
 /** 宿主非模态悬浮面板配置（规范 v2.3.0，反哺自 `InHostFloatingSurfaceKit`）。 */
 data class HostFloatingPanelConfig(
@@ -140,10 +215,10 @@ object HostFloatingPanelMath {
 }
 
 /**
- * 宿主进程零依赖非模态可拖可缩放悬浮面板（规范 v2.3.0）：
- * - 直接挂入宿主 `decorView`（零 `SYSTEM_ALERT_WINDOW` 权限、零 AndroidX 依赖），补齐 `HostFloatingCapsule` 与 `HostSheet` 之间的工具窗形态；
- * - 顶栏 360° GPU 硬件拖拽（拖动期仅改 `translationX/Y`，零重排）、双底角 44dp 触控区自由缩放、G² 20dp `SmoothRoundRectDrawable` + `clipToOutline = true`；
- * - 内置整面硬件层真透明度与可读性底面不透明度下限、可选闲置淡化与外围穿透。
+ * 宿主进程零依赖非模态可拖可缩放悬浮面板（v2.5.0 强化版）：
+ * - 纯矢量关闭与双底角缩放图标（[HostIcons]），彻底告别 Unicode 缺字；
+ * - 非穿透态接入 [HostBackDispatcherCompat] 与 `KEYCODE_BACK` 防重复返回关闭；
+ * - 拖拽与缩放接入 [FloatingViewportReflow] 与 [FloatingPointerStream]，消除抖动与多指误触，并遵守 [HostMotionPolicy.isReduceMotion]。
  */
 class HostFloatingPanel private constructor(
     private val activityRef: WeakReference<Activity>,
@@ -171,7 +246,11 @@ class HostFloatingPanel private constructor(
     private val idleFadeTask = Runnable {
         if (!dismissed && config.idleFadeDelayMs > 0L) {
             val targetAlpha = minOf(currentOpacityPct / 100f, config.idleAlpha.coerceIn(0.35f, 1f))
-            panelRoot.animate().alpha(targetAlpha).setDuration(220L).start()
+            if (HostMotionPolicy.isReduceMotion(panelRoot.context)) {
+                panelRoot.alpha = targetAlpha
+            } else {
+                panelRoot.animate().alpha(targetAlpha).setDuration(220L).start()
+            }
         }
     }
 
@@ -207,7 +286,7 @@ class HostFloatingPanel private constructor(
     fun dismiss() {
         if (dismissed) return
         beginDismiss()
-        if (!panelRoot.isAttachedToWindow) {
+        if (HostMotionPolicy.isReduceMotion(panelRoot.context) || !panelRoot.isAttachedToWindow) {
             finishDismiss(removeOverlay = true)
             return
         }
@@ -228,7 +307,6 @@ class HostFloatingPanel private constructor(
     }
 
     private fun finishDismiss(removeOverlay: Boolean) {
-        // 主动摘除会同步触发离窗监听，关闭回调只派发一次。
         if (dismissFinished) return
         dismissFinished = true
         if (!dismissed) beginDismiss()
@@ -265,10 +343,13 @@ class HostFloatingPanel private constructor(
             buildContent: HostUi.(LinearLayout) -> Unit,
         ): HostFloatingPanel? {
             if (activity.isFinishing || activity.isDestroyed) return null
-            val decor = activity.window?.decorView as? ViewGroup ?: return null
+            val targetOverlay = HostOverlayStack.topOverlayFor(activity) ?: return null
+            val decor = targetOverlay.decor
             val ui = HostUi(activity, colors)
-            val density = activity.resources.displayMetrics.density.coerceAtLeast(1f)
+            val density = ui.metrics.density.coerceAtLeast(1f)
             val marginPx = ui.dp(8)
+            val reflow = FloatingViewportReflow()
+            val backDedup = HostBackDedup()
 
             fun safeViewport(): Rect {
                 val rect = HostInsets.safeViewport(activity, includeIme = true)
@@ -278,15 +359,27 @@ class HostFloatingPanel private constructor(
                 return Rect(rect.left, top, right, bottom)
             }
 
-            val overlay = FrameLayout(activity).apply {
+            var instanceRef: HostFloatingPanel? = null
+            val overlay = object : FrameLayout(ui.viewContext) {
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    if (!config.passThroughOutside && event.keyCode == KeyEvent.KEYCODE_BACK) {
+                        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !backDedup.isRepeated(SystemClock.uptimeMillis())) {
+                            instanceRef?.dismiss()
+                        }
+                        return true
+                    }
+                    return super.dispatchKeyEvent(event)
+                }
+            }.apply {
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
-                elevation = ui.dpF(16f)
+                elevation = ui.dpF(HostDecorLayers.ELEVATION_FLOATING_PANEL_DP)
                 if (!config.passThroughOutside) {
                     setBackgroundColor(0x28000000)
                     isClickable = true
+                    isFocusableInTouchMode = true
                 }
             }
 
@@ -307,7 +400,7 @@ class HostFloatingPanel private constructor(
                 marginPx = marginPx,
             )
 
-            val panelRoot = FrameLayout(activity).apply {
+            val panelRoot = FrameLayout(ui.viewContext).apply {
                 background = ui.smoothRounded(colors.surface, ViewRadius.CARD, colors.line, 0.75f)
                 clipToOutline = true
                 isClickable = true
@@ -327,12 +420,13 @@ class HostFloatingPanel private constructor(
                 onGeometryChanged = onGeometryChanged,
                 onDismissCallback = onDismiss,
             )
+            instanceRef = instance
 
             if (!config.passThroughOutside) {
                 overlay.setOnClickListener { instance.dismiss() }
             }
 
-            val bodyCol = LinearLayout(activity).apply {
+            val bodyCol = LinearLayout(ui.viewContext).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -347,51 +441,55 @@ class HostFloatingPanel private constructor(
             instance.titleView = titleTv
             instance.subtitleView = subtitleTv
 
-            val header = LinearLayout(activity).apply {
+            val header = LinearLayout(ui.viewContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
-                setPadding(ui.dp(14), ui.dp(10), ui.dp(8), ui.dp(8))
-                val titleCol = LinearLayout(activity).apply {
+                setPadding(ui.dp(14), ui.dp(8), ui.dp(6), ui.dp(8))
+                val titleCol = LinearLayout(ui.viewContext).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(titleTv)
                     subtitleTv?.let { addView(it) }
                 }
                 addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (headerExtra != null) {
-                    val extraRow = LinearLayout(activity).apply {
+                    val extraRow = LinearLayout(ui.viewContext).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                     }
                     ui.headerExtra(extraRow)
                     addView(extraRow)
                 }
-                val closeBtn = ui.text("✕", ViewType.BODY, colors.textSecondary, bold = true, maxLines = 1).apply {
-                    gravity = Gravity.CENTER
-                    minimumWidth = ui.dp(44)
-                    minimumHeight = ui.dp(44)
+                val closeVisual = FrameLayout(ui.viewContext).apply {
                     background = ui.pill(colors.muted)
+                    addView(
+                        ui.icon(HostIcon.Close, colors.textSecondary, sizeDp = 16),
+                        FrameLayout.LayoutParams(ui.dp(16), ui.dp(16), Gravity.CENTER),
+                    )
+                }
+                val closeBtn = FrameLayout(ui.viewContext).apply {
                     contentDescription = "关闭悬浮面板"
                     isClickable = true
                     isFocusable = true
+                    addView(closeVisual, FrameLayout.LayoutParams(ui.dp(32), ui.dp(32), Gravity.CENTER))
                     setOnClickListener {
                         HostHaptics.perform(this, HostHaptic.TICK)
                         instance.dismiss()
                     }
                 }
-                addView(closeBtn, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { marginStart = ui.dp(6) })
+                addView(closeBtn, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)).apply { marginStart = ui.dp(4) })
             }
             instance.headerView = header
             bodyCol.addView(header)
             bodyCol.addView(ui.divider(indentDp = 0f))
 
-            val contentInner = LinearLayout(activity).apply {
+            val contentInner = LinearLayout(ui.viewContext).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(if (config.resizable) 28 else 12))
             }
             ui.buildContent(contentInner)
 
-            val scroll = ScrollView(activity).apply {
+            val scroll = ScrollView(ui.viewContext).apply {
                 isVerticalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 addView(
@@ -402,8 +500,9 @@ class HostFloatingPanel private constructor(
             bodyCol.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             panelRoot.addView(bodyCol)
 
-            // 顶栏 360° 硬件零重排拖拽
+            // 顶栏 360° 硬件零重排拖拽（接入多指防干扰与视口重排防抖）
             val slopPx = 6f * density
+            val headerPointers = FloatingPointerStream()
             var dragDownX = 0f
             var dragDownY = 0f
             var dragStartLeft = 0
@@ -412,10 +511,33 @@ class HostFloatingPanel private constructor(
             var dragTargetTop = 0
             var draggingHeader = false
 
+            fun commitHeaderDrag(lp: FrameLayout.LayoutParams, notify: Boolean) {
+                if (draggingHeader && !instance.locked) {
+                    lp.leftMargin = dragTargetLeft
+                    lp.topMargin = dragTargetTop
+                    panelRoot.translationX = 0f
+                    panelRoot.translationY = 0f
+                    panelRoot.layoutParams = lp
+                    if (notify) {
+                        val bounds = safeViewport()
+                        val (nx, ny) = HostFloatingPanelMath.normalizePosition(
+                            lp.leftMargin, lp.topMargin, lp.width, lp.height,
+                            bounds.left, bounds.top, bounds.right, bounds.bottom, marginPx,
+                        )
+                        onGeometryChanged?.invoke(nx, ny, (lp.width / density).toInt(), (lp.height / density).toInt())
+                    }
+                }
+                draggingHeader = false
+                reflow.endInteraction()
+                instance.scheduleIdleFade()
+            }
+
             header.setOnTouchListener { v, ev ->
                 val lp = panelRoot.layoutParams as? FrameLayout.LayoutParams ?: return@setOnTouchListener false
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        headerPointers.onDown(ev.getPointerId(0))
+                        reflow.beginInteraction()
                         instance.wakeAndScheduleIdleFade()
                         dragDownX = ev.rawX
                         dragDownY = ev.rawY
@@ -426,7 +548,14 @@ class HostFloatingPanel private constructor(
                         draggingHeader = false
                         true
                     }
+                    MotionEvent.ACTION_POINTER_DOWN -> {
+                        if (headerPointers.onSecondaryPointerDown()) {
+                            commitHeaderDrag(lp, notify = false)
+                        }
+                        true
+                    }
                     MotionEvent.ACTION_MOVE -> {
+                        if (!headerPointers.onMove(ev.getPointerId(0))) return@setOnTouchListener true
                         val dx = ev.rawX - dragDownX
                         val dy = ev.rawY - dragDownY
                         if (!draggingHeader && (abs(dx) > slopPx || abs(dy) > slopPx)) {
@@ -447,20 +576,8 @@ class HostFloatingPanel private constructor(
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (draggingHeader && !instance.locked) {
-                            lp.leftMargin = dragTargetLeft
-                            lp.topMargin = dragTargetTop
-                            panelRoot.translationX = 0f
-                            panelRoot.translationY = 0f
-                            panelRoot.layoutParams = lp
-                            val bounds = safeViewport()
-                            val (nx, ny) = HostFloatingPanelMath.normalizePosition(
-                                lp.leftMargin, lp.topMargin, lp.width, lp.height,
-                                bounds.left, bounds.top, bounds.right, bounds.bottom, marginPx,
-                            )
-                            onGeometryChanged?.invoke(nx, ny, (lp.width / density).toInt(), (lp.height / density).toInt())
-                        }
-                        instance.scheduleIdleFade()
+                        val valid = headerPointers.onEnd() && ev.actionMasked == MotionEvent.ACTION_UP
+                        commitHeaderDrag(lp, notify = valid)
                         true
                     }
                     else -> false
@@ -470,12 +587,7 @@ class HostFloatingPanel private constructor(
             if (config.resizable) {
                 fun addCornerHandle(leftCorner: Boolean) {
                     val cornerGravity = Gravity.BOTTOM or if (leftCorner) Gravity.START else Gravity.END
-                    val badge = TextView(activity).apply {
-                        text = if (leftCorner) "↙" else "↘"
-                        textSize = ViewType.CAPTION
-                        gravity = Gravity.CENTER
-                        typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(colors.accentInk)
+                    val badge = FrameLayout(ui.viewContext).apply {
                         background = GradientDrawable().apply {
                             setColor((colors.accentSoft and 0x00FFFFFF) or 0xD9000000.toInt())
                             val rIn = ui.dpF(10f)
@@ -486,13 +598,23 @@ class HostFloatingPanel private constructor(
                                 floatArrayOf(rIn, rIn, 0f, 0f, rOut, rOut, 0f, 0f)
                             }
                         }
+                        addView(
+                            ui.icon(
+                                icon = if (leftCorner) HostIcon.ResizeLeft else HostIcon.ResizeRight,
+                                tintColor = colors.accentInk,
+                                sizeDp = 14,
+                                strokeWidthDp = 2.1f,
+                            ),
+                            FrameLayout.LayoutParams(ui.dp(14), ui.dp(14), Gravity.CENTER),
+                        )
                     }
-                    val handle = FrameLayout(activity).apply {
+                    val handle = FrameLayout(ui.viewContext).apply {
                         isClickable = true
                         isFocusable = true
                         contentDescription = if (leftCorner) "左下角拖拽缩放" else "右下角拖拽缩放"
                         addView(badge, FrameLayout.LayoutParams(ui.dp(24), ui.dp(24), cornerGravity))
                     }
+                    val resizePointers = FloatingPointerStream()
                     var rDownX = 0f
                     var rDownY = 0f
                     var rStartLeft = 0
@@ -506,6 +628,8 @@ class HostFloatingPanel private constructor(
                         val lp = panelRoot.layoutParams as? FrameLayout.LayoutParams ?: return@setOnTouchListener false
                         when (ev.actionMasked) {
                             MotionEvent.ACTION_DOWN -> {
+                                resizePointers.onDown(ev.getPointerId(0))
+                                reflow.beginInteraction()
                                 instance.wakeAndScheduleIdleFade()
                                 rDownX = ev.rawX
                                 rDownY = ev.rawY
@@ -515,7 +639,15 @@ class HostFloatingPanel private constructor(
                                 resizing = false
                                 true
                             }
+                            MotionEvent.ACTION_POINTER_DOWN -> {
+                                if (resizePointers.onSecondaryPointerDown()) {
+                                    resizing = false
+                                    reflow.endInteraction()
+                                }
+                                true
+                            }
                             MotionEvent.ACTION_MOVE -> {
+                                if (!resizePointers.onMove(ev.getPointerId(0))) return@setOnTouchListener true
                                 val dx = ev.rawX - rDownX
                                 val dy = ev.rawY - rDownY
                                 if (!resizing && (abs(dx) > slopPx || abs(dy) > slopPx)) {
@@ -548,7 +680,8 @@ class HostFloatingPanel private constructor(
                                 true
                             }
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                if (resizing && !instance.locked) {
+                                val valid = resizePointers.onEnd() && ev.actionMasked == MotionEvent.ACTION_UP
+                                if (valid && resizing && !instance.locked) {
                                     val bounds = safeViewport()
                                     val (nx, ny) = HostFloatingPanelMath.normalizePosition(
                                         lp.leftMargin, lp.topMargin, lp.width, lp.height,
@@ -556,6 +689,8 @@ class HostFloatingPanel private constructor(
                                     )
                                     onGeometryChanged?.invoke(nx, ny, (lp.width / density).toInt(), (lp.height / density).toInt())
                                 }
+                                resizing = false
+                                reflow.endInteraction()
                                 instance.scheduleIdleFade()
                                 true
                             }
@@ -570,23 +705,39 @@ class HostFloatingPanel private constructor(
 
             overlay.addView(panelRoot, panelLp)
             decor.addView(overlay)
+            if (!config.passThroughOutside) {
+                overlay.requestFocus()
+            }
+
+            val unregisterBack = if (!config.passThroughOutside) {
+                HostBackDispatcherCompat.register(activity, dedup = backDedup) {
+                    instance.dismiss()
+                }
+            } else {
+                {}
+            }
 
             val unobserve = HostInsets.observeInsets(overlay, includeIme = true) { _ ->
-                val bounds = safeViewport()
-                val lp = panelRoot.layoutParams as? FrameLayout.LayoutParams ?: return@observeInsets
-                val maxW = (bounds.width() - marginPx * 2).coerceAtLeast(ui.dp(config.minWidthDp))
-                val maxH = (bounds.height() - marginPx * 2).coerceAtLeast(ui.dp(config.minHeightDp))
-                lp.width = lp.width.coerceIn(ui.dp(config.minWidthDp), maxW)
-                lp.height = lp.height.coerceIn(ui.dp(config.minHeightDp), maxH)
-                val minX = bounds.left + marginPx
-                val maxX = (bounds.right - lp.width - marginPx).coerceAtLeast(minX)
-                val minY = bounds.top + marginPx
-                val maxY = (bounds.bottom - lp.height - marginPx).coerceAtLeast(minY)
-                lp.leftMargin = lp.leftMargin.coerceIn(minX, maxX)
-                lp.topMargin = lp.topMargin.coerceIn(minY, maxY)
-                panelRoot.layoutParams = lp
+                reflow.requestOrDefer {
+                    val bounds = safeViewport()
+                    val lp = panelRoot.layoutParams as? FrameLayout.LayoutParams ?: return@requestOrDefer
+                    val maxW = (bounds.width() - marginPx * 2).coerceAtLeast(ui.dp(config.minWidthDp))
+                    val maxH = (bounds.height() - marginPx * 2).coerceAtLeast(ui.dp(config.minHeightDp))
+                    lp.width = lp.width.coerceIn(ui.dp(config.minWidthDp), maxW)
+                    lp.height = lp.height.coerceIn(ui.dp(config.minHeightDp), maxH)
+                    val minX = bounds.left + marginPx
+                    val maxX = (bounds.right - lp.width - marginPx).coerceAtLeast(minX)
+                    val minY = bounds.top + marginPx
+                    val maxY = (bounds.bottom - lp.height - marginPx).coerceAtLeast(minY)
+                    lp.leftMargin = lp.leftMargin.coerceIn(minX, maxX)
+                    lp.topMargin = lp.topMargin.coerceIn(minY, maxY)
+                    panelRoot.layoutParams = lp
+                }
             }
-            instance.cleanupFn = unobserve
+            instance.cleanupFn = {
+                unobserve()
+                unregisterBack()
+            }
             overlay.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) {}
                 override fun onViewDetachedFromWindow(v: View) {
@@ -595,14 +746,16 @@ class HostFloatingPanel private constructor(
             })
 
             instance.setOpacityPct(config.opacityPct, dragging = false)
-            panelRoot.scaleX = 0.94f
-            panelRoot.scaleY = 0.94f
-            panelRoot.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(180L)
-                .setInterpolator(HostSpringInterpolator(0.90f, 10f))
-                .start()
+            if (!HostMotionPolicy.isReduceMotion(activity)) {
+                panelRoot.scaleX = 0.94f
+                panelRoot.scaleY = 0.94f
+                panelRoot.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(180L)
+                    .setInterpolator(HostSpringInterpolator(0.90f, 10f))
+                    .start()
+            }
             return instance
         }
     }

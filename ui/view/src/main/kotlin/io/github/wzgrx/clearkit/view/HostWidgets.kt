@@ -5,9 +5,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
@@ -17,28 +21,221 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
+import java.lang.reflect.Method
 import kotlin.math.roundToInt
 
 /**
- * 宿主进程纯代码 Android View 原子组件工厂（零 Compose、零 AndroidX、零 `R.*` 资源依赖）：
- * 所有颜色、圆角、间距、字号均直接读取 [ClearViewColors] / [ViewRadius] / [ViewSpace] / [ViewType]，
- * 确保宿主里弹出的设置抽屉、工具盘与 App 端 Compose 保持像素级视觉同源。
+ * 可控开关设置行句柄（v2.5.0）：
+ * 由 [HostUi.toggleRow] 返回，允许外部以编程方式同步或回滚开关态（不重复触发 `onChange`）及动态刷新副标题。
  */
-class HostUi(val context: Context, val colors: ClearViewColors) {
-    private val density: Float = context.resources.displayMetrics.density
+class ToggleRow(
+    val view: LinearLayout,
+    val summaryView: TextView?,
+    private val getState: () -> Boolean,
+    private val applyState: (checked: Boolean, animate: Boolean) -> Unit,
+) {
+    /** 当前开关状态（只读实时查询，修改请调用 [setChecked]）。 */
+    val checked: Boolean
+        get() = getState()
+
+    /** 编程方式设置开关态并可选是否播放过渡动画（同步刷新视觉与无障碍状态，不触发点击回调）。 */
+    @JvmOverloads
+    fun setChecked(checked: Boolean, animate: Boolean = true) {
+        applyState(checked, animate)
+    }
+
+    /** 动态更新或隐藏副标题说明。 */
+    fun setSummary(summary: String?) {
+        val tv = summaryView ?: return
+        tv.text = summary.orEmpty()
+        tv.visibility = if (summary.isNullOrEmpty()) View.GONE else View.VISIBLE
+    }
+}
+
+/**
+ * 宿主端可动态更新进度的胶囊进度条（v2.5.0，直接继承 `FrameLayout` 100% 兼容既有返回类型）：
+ * 支持通过 [setProgress] 120Hz 弹簧平滑过渡或零帧直达（自动遵守 [HostMotionPolicy.isReduceMotion]）。
+ */
+@SuppressLint("ViewConstructor")
+class HostProgressBarView internal constructor(
+    context: Context,
+    private val ui: HostUi,
+    initialProgress: Float,
+    tone: HostToastTone,
+    heightPx: Int,
+) : FrameLayout(context) {
+    private val fillView = View(context)
+    private var currentProgress: Float = initialProgress.coerceIn(0f, 1f)
+    private var spring: HostViewSpring? = null
+
+    val progress: Float get() = currentProgress
+
+    init {
+        background = ui.rounded(ui.colors.muted, 999f)
+        clipToOutline = true
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heightPx)
+        fillView.background = ui.rounded(resolveToneFill(tone), 999f)
+        addView(fillView, LayoutParams(0, heightPx))
+        spring = HostViewSpring(stiffness = 280f, dampingRatio = 1f, threshold = 0.002f) { p ->
+            currentProgress = p.coerceIn(0f, 1f)
+            applyFillWidth()
+        }
+    }
+
+    /** 动态更新进度（0f..1f），[animate] 为真且未开启减敏时走物理弹簧平滑过渡。 */
+    @JvmOverloads
+    fun setProgress(progress: Float, animate: Boolean = true) {
+        val target = progress.coerceIn(0f, 1f)
+        if (!animate || HostMotionPolicy.isReduceMotion(context) || !isAttachedToWindow) {
+            spring?.cancel()
+            currentProgress = target
+            applyFillWidth()
+            return
+        }
+        spring?.animate(currentProgress, target)
+    }
+
+    /** 动态切换语义色调。 */
+    fun setTone(tone: HostToastTone) {
+        fillView.background = ui.rounded(resolveToneFill(tone), 999f)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applyFillWidth()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        spring?.cancel()
+    }
+
+    private fun applyFillWidth() {
+        val w = width
+        if (w <= 0) return
+        val targetW = (w * currentProgress).roundToInt().coerceIn(0, w)
+        val lp = fillView.layoutParams as? LayoutParams ?: return
+        if (lp.width != targetW) {
+            lp.width = targetW
+            fillView.layoutParams = lp
+        }
+    }
+
+    private fun resolveToneFill(tone: HostToastTone): Int = when (tone) {
+        HostToastTone.OK -> ui.colors.ok
+        HostToastTone.WARN -> ui.colors.warn
+        HostToastTone.DANGER -> ui.colors.danger
+        HostToastTone.INFO -> ui.colors.accent
+    }
+}
+
+/** 宿主端分页列表切片快照（v2.5.0，100% JVM 可单测）。 */
+data class HostPagedSlice<T>(
+    val page: Int,
+    val pageSize: Int,
+    val totalItems: Int,
+    val totalPages: Int,
+    val items: List<T>,
+) {
+    val hasPrevious: Boolean get() = page > 0
+    val hasNext: Boolean get() = page + 1 < totalPages
+}
+
+/** 宿主端大列表分页切片纯函数（防宿主主线程一次 inflate 数百个 View 触发 ANR）。 */
+object HostPagination {
+    const val TREE_PAGE_SIZE = 32
+    const val PICKER_PAGE_SIZE = 12
+
+    fun <T> slice(items: List<T>, page: Int, pageSize: Int = TREE_PAGE_SIZE): HostPagedSlice<T> {
+        val safeSize = pageSize.coerceAtLeast(1)
+        val total = items.size
+        val totalPages = if (total == 0) 1 else (total + safeSize - 1) / safeSize
+        val safePage = page.coerceIn(0, totalPages - 1)
+        val start = safePage * safeSize
+        val end = minOf(start + safeSize, total)
+        val pageItems = if (start < end) items.subList(start, end) else emptyList()
+        return HostPagedSlice(
+            page = safePage,
+            pageSize = safeSize,
+            totalItems = total,
+            totalPages = totalPages,
+            items = pageItems,
+        )
+    }
+}
+
+/**
+ * 宿主进程纯代码 Android View 原子组件工厂（零 Compose、零 AndroidX、零 `R.*` 资源依赖）：
+ * - v2.5.0 默认通过 [HostContextIsolation] 隔离宿主 Theme、`AndroidAutoSize` 异常 density 与极端 fontScale，
+ *   并解包 `Activity.baseContext` 实现子 View 百倍构造加速；
+ * - 全部图标改用 [HostIcons] 纯 `Canvas`/`Path` 矢量绘制，彻底消除定制 ROM 缺字豆腐块；
+ * - 完整覆盖 API 36 无障碍开关状态适配、RTL 镜像与原地状态更新。
+ */
+class HostUi @JvmOverloads constructor(
+    val context: Context,
+    val colors: ClearViewColors,
+    val isolateContext: Boolean = true,
+) {
+    /** 经宿主隔离与夹紧后的安全排版度量。 */
+    val metrics: HostUiMetrics = if (isolateContext) {
+        HostContextIsolation.resolveSafeMetrics(context)
+    } else {
+        val dm = context.resources?.displayMetrics
+        val cfg = context.resources?.configuration
+        val d = dm?.density?.takeIf { it.isFinite() && it > 0f } ?: 1f
+        val fs = cfg?.fontScale?.takeIf { it.isFinite() && it > 0f } ?: 1f
+        HostUiMetrics(
+            density = d,
+            scaledDensity = d * fs,
+            fontScale = fs,
+            isRtl = cfg != null && cfg.layoutDirection == View.LAYOUT_DIRECTION_RTL,
+        )
+    }
+
+    /** 构造普通子 View 使用的干净主题安全上下文（已解包 `Activity.baseContext`）。 */
+    val viewContext: Context = if (isolateContext) {
+        HostContextIsolation.wrapTheme(context, colors.dark)
+    } else {
+        context
+    }
+
+    private val density: Float = metrics.density
 
     fun dp(value: Float): Int = (value * density).roundToInt()
     fun dp(value: Int): Int = (value * density).roundToInt()
     fun dpF(value: Float): Float = value * density
+
+    /** 将逻辑 sp 按夹紧后的 `metrics.scaledDensity` 换算为像素，避免宿主字体覆写撑爆布局。 */
+    fun spPx(sp: Float): Float = sp * metrics.scaledDensity
+
+    /** 构造纯代码 24×24 圆头矢量图标视图。 */
+    @JvmOverloads
+    fun icon(
+        icon: HostIcon,
+        tintColor: Int = colors.textSecondary,
+        sizeDp: Int = 20,
+        strokeWidthDp: Float = 2f,
+    ): HostIconView = HostIconView(
+        context = viewContext,
+        icon = icon,
+        tintColor = tintColor,
+        sizeDp = sizeDp,
+        strokeWidthDp = strokeWidthDp,
+    )
 
     /** 圆角背景（可选描边）。 */
     fun rounded(fillColor: Int, radiusDp: Float, strokeColor: Int? = null, strokeWidthDp: Float = 1f): GradientDrawable =
@@ -85,23 +282,59 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
     }
 
     /** 胶囊背景（支持点击水波纹反馈）。 */
-    fun pill(fillColor: Int, strokeColor: Int? = null, ripple: Boolean = true): android.graphics.drawable.Drawable {
+    fun pill(fillColor: Int, strokeColor: Int? = null, ripple: Boolean = true): Drawable {
         val base = rounded(fillColor, 999f, strokeColor)
         if (!ripple) return base
         val rippleColor = if (colors.dark) 0x26FFFFFF else 0x1A000000
         return RippleDrawable(ColorStateList.valueOf(rippleColor), base, rounded(0xFFFFFFFF.toInt(), 999f))
     }
 
-    /** 统一风格文本控件。 */
+    /**
+     * 48dp 无障碍触区包裹视觉 [visualHeightDp]（32–34dp）紧凑胶囊背景（v2.5.0）：
+     * 通过 `InsetDrawable` 上下缩进视觉胶囊，同时保持 View 自身 ≥ 48dp 触控高度，并无损保留已有内边距。
+     */
+    @JvmOverloads
+    fun compactTarget(
+        view: View,
+        fillColor: Int,
+        visualHeightDp: Int = 34,
+        strokeColor: Int? = null,
+    ) {
+        val touchPx = dp(TOUCH_MIN_DP)
+        view.minimumHeight = touchPx
+        if (view is TextView) view.minHeight = touchPx
+        val l = view.paddingLeft
+        val t = view.paddingTop
+        val r = view.paddingRight
+        val b = view.paddingBottom
+        view.background = insetPill(fillColor, visualHeightDp, strokeColor)
+        view.setPadding(l, t, r, b)
+    }
+
+    /** 视觉高度 [visualHeightDp] 的胶囊背景，上下缩进到 48dp 触控区中（配合 [compactTarget] 使用）。 */
+    @JvmOverloads
+    fun insetPill(
+        fillColor: Int,
+        visualHeightDp: Int = 34,
+        strokeColor: Int? = null,
+        ripple: Boolean = true,
+    ): Drawable {
+        val safeVisual = visualHeightDp.coerceIn(24, TOUCH_MIN_DP)
+        val insetY = dp(((TOUCH_MIN_DP - safeVisual) / 2f).coerceAtLeast(0f))
+        val base = pill(fillColor, strokeColor = strokeColor, ripple = ripple)
+        return InsetDrawable(base, 0, insetY, 0, insetY)
+    }
+
+    /** 统一风格文本控件（通过 [spPx] 免疫宿主异常 `fontScale` / `AndroidAutoSize`）。 */
     fun text(
         value: String,
         sp: Float = ViewType.BODY,
         color: Int = colors.text,
         bold: Boolean = false,
         maxLines: Int = Int.MAX_VALUE,
-    ): TextView = TextView(context).apply {
+    ): TextView = TextView(viewContext).apply {
         text = value
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, spPx(sp))
         setTextColor(color)
         typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         if (maxLines != Int.MAX_VALUE) {
@@ -126,7 +359,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         title: String,
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
-    ): LinearLayout = LinearLayout(context).apply {
+    ): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(4), dp(ViewSpace.CHIP), dp(4), dp(6))
@@ -157,7 +390,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         borderColor: Int? = if (colors.dark) null else colors.line,
         fillColor: Int = colors.surface,
         builder: LinearLayout.() -> Unit,
-    ): LinearLayout = LinearLayout(context).apply {
+    ): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.VERTICAL
         background = smoothRounded(fillColor, ViewRadius.CARD, borderColor, 0.5f)
         clipToOutline = true
@@ -165,8 +398,24 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         builder()
     }
 
+    /** 自动插入行间细分割线的卡片容器（v2.5.0，消除手写 `addView(divider())` 样板）。 */
+    @JvmOverloads
+    fun card(
+        rows: List<View>,
+        borderColor: Int? = if (colors.dark) null else colors.line,
+        fillColor: Int = colors.surface,
+        dividerIndentDp: Float = ViewSpace.GUTTER,
+    ): LinearLayout = card(paddingDp = 0, borderColor = borderColor, fillColor = fillColor) {
+        rows.forEachIndexed { idx, row ->
+            addView(row)
+            if (idx < rows.lastIndex) {
+                addView(divider(dividerIndentDp))
+            }
+        }
+    }
+
     /** 卡片内细分隔线（支持自定义左右缩进，默认 16dp）。 */
-    fun divider(indentDp: Float = ViewSpace.GUTTER): View = View(context).apply {
+    fun divider(indentDp: Float = ViewSpace.GUTTER): View = View(viewContext).apply {
         setBackgroundColor(colors.line)
         val inset = dp(indentDp).coerceAtLeast(0)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(0.5f).coerceAtLeast(1)).apply {
@@ -232,12 +481,12 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         minLines: Int = 1,
         monospace: Boolean = false,
         onTextChanged: ((String) -> Unit)? = null,
-    ): EditText = EditText(context).apply {
+    ): EditText = EditText(viewContext).apply {
         val unfocusedBg = smoothRounded(colors.recessed, ViewRadius.FIELD, colors.fieldBorder, 1f)
         val focusedBg = smoothRounded(colors.surface, ViewRadius.FIELD, colors.accent, 1.5f)
         background = unfocusedBg
         clipToOutline = true
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (monospace) ViewType.MONO else ViewType.BODY)
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, spPx(if (monospace) ViewType.MONO else ViewType.BODY))
         if (monospace) typeface = Typeface.MONOSPACE
         setTextColor(colors.text)
         setHintTextColor(colors.textTertiary)
@@ -281,52 +530,72 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         danger: Boolean = false,
         filled: Boolean = false,
         onClick: () -> Unit,
+    ): TextView = text(label, ViewType.LABEL, colors.textSecondary, bold = selected, maxLines = 1).apply {
+        gravity = Gravity.CENTER
+        minimumWidth = dp(44)
+        minimumHeight = dp(44)
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        applyChipStyle(this, selected = selected, danger = danger, filled = filled)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+
+    /**
+     * “点选即隐藏”删除线芯片（v2.5.0）：
+     * 隐藏态呈现删除线与前置纯矢量 `✕` 图标，[locked] 态呈禁用灰且不可修改，并带完整 TalkBack 描述。
+     */
+    @JvmOverloads
+    fun hideChip(
+        label: String,
+        hidden: Boolean,
+        locked: Boolean = false,
+        onToggle: (Boolean) -> Unit,
     ): TextView {
-        val bg: Int
-        val fg: Int
-        val stroke: Int?
-        when {
-            danger && selected -> {
-                bg = colors.danger
-                fg = colors.onDanger
-                stroke = null
-            }
-            danger -> {
-                bg = colors.dangerSoft
-                fg = colors.onDangerSoft
-                stroke = null
-            }
-            selected && filled -> {
-                bg = colors.accent
-                fg = colors.onAccent
-                stroke = null
-            }
-            selected -> {
-                bg = colors.accentSoft
-                fg = colors.accentInk
-                stroke = colors.accent
-            }
-            filled -> {
-                bg = colors.muted
-                fg = colors.text
-                stroke = null
-            }
-            else -> {
-                bg = colors.surface
-                fg = colors.textSecondary
-                stroke = colors.chipBorder
-            }
+        var isHidden = hidden && !locked
+        val closeIcon = HostIcons.drawable(HostIcon.Close, colors.danger, density, strokeWidthDp = 2.1f).apply {
+            val sz = dp(12)
+            setBounds(0, 0, sz, sz)
         }
-        return text(label, ViewType.LABEL, fg, bold = selected, maxLines = 1).apply {
+        return text(label, ViewType.LABEL, colors.text, bold = false, maxLines = 1).apply {
             gravity = Gravity.CENTER
-            background = pill(bg, strokeColor = stroke)
-            minimumWidth = dp(44)
-            minimumHeight = dp(44)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            isSelected = selected
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClick() }
+            compoundDrawablePadding = dp(5)
+            setPadding(dp(14), 0, dp(14), 0)
+            fun render() {
+                setTextColor(if (isHidden || locked) colors.textDisabled else colors.text)
+                paintFlags = if (isHidden) {
+                    paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                } else {
+                    paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                }
+                setCompoundDrawablesRelative(if (isHidden) closeIcon else null, null, null, null)
+                compactTarget(
+                    view = this,
+                    fillColor = if (isHidden) colors.seg else colors.surface,
+                    visualHeightDp = 34,
+                    strokeColor = if (isHidden) colors.danger else colors.chipBorder,
+                )
+                isSelected = isHidden
+                contentDescription = label + when {
+                    locked -> "，锁定不可隐藏"
+                    isHidden -> "，已隐藏"
+                    else -> "，正常显示"
+                }
+            }
+            render()
+            isEnabled = !locked
+            isClickable = !locked
+            isFocusable = !locked
+            alpha = if (locked) 0.56f else 1f
+            accessibilityDelegate = checkableDelegate(CheckBox::class.java.name) { isHidden }
+            if (!locked) {
+                setOnClickListener {
+                    isHidden = !isHidden
+                    render()
+                    HostHaptics.perform(this, if (isHidden) HostHaptic.TOGGLE_ON else HostHaptic.TOGGLE_OFF)
+                    onToggle(isHidden)
+                }
+            }
         }
     }
 
@@ -336,7 +605,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         selectedIndex: Int = 0,
         onSelect: (Int) -> Unit,
     ): LinearLayout {
-        val container = LinearLayout(context).apply {
+        val container = LinearLayout(viewContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = smoothRounded(colors.seg, ViewRadius.FIELD)
@@ -377,6 +646,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                 setPadding(dp(10), dp(6), dp(10), dp(6))
                 isClickable = true
                 isFocusable = true
+                accessibilityDelegate = checkableDelegate(RadioButton::class.java.name) { current == idx }
                 setOnClickListener {
                     if (current != idx) {
                         current = idx
@@ -420,7 +690,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             HostToastTone.DANGER -> colors.danger
         }
         val border = (borderBase and 0x00FFFFFF) or 0x44000000
-        return LinearLayout(context).apply {
+        return LinearLayout(viewContext).apply {
             orientation = LinearLayout.VERTICAL
             background = smoothRounded(bg, ViewRadius.SMALL, border, 0.75f)
             clipToOutline = true
@@ -436,7 +706,10 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         }
     }
 
-    /** 宿主端纯代码开关指示器（44×26 胶囊轨道 + 白圆钮，与 App 端 `ClearSwitch` 同源）。 */
+    /**
+     * 宿主端纯代码开关指示器（44×26 胶囊轨道 + 白圆钮，与 App 端 `ClearSwitch` 同源）：
+     * 支持 RTL 方向自动镜像与 [HostMotionPolicy.isReduceMotion] 零帧直达。
+     */
     fun switchThumb(initialChecked: Boolean): Pair<FrameLayout, (Boolean) -> Unit> {
         val trackW = dp(44)
         val trackH = dp(26)
@@ -444,10 +717,10 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         val margin = dp(3)
         val travel = (trackW - knobSize - margin * 2).toFloat()
 
-        val track = FrameLayout(context).apply {
+        val track = FrameLayout(viewContext).apply {
             layoutParams = LinearLayout.LayoutParams(trackW, trackH)
         }
-        val knob = View(context).apply {
+        val knob = View(viewContext).apply {
             background = rounded(0xFFFFFFFF.toInt(), 999f)
             elevation = dpF(2f)
             layoutParams = FrameLayout.LayoutParams(knobSize, knobSize, Gravity.START or Gravity.CENTER_VERTICAL).apply {
@@ -456,21 +729,37 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         }
         track.addView(knob)
 
+        var lastChecked = initialChecked
+        fun resolveTx(checked: Boolean): Float {
+            if (!checked) return 0f
+            val isRtl = track.layoutDirection == View.LAYOUT_DIRECTION_RTL || metrics.isRtl
+            return if (isRtl) -travel else travel
+        }
+
         fun applyState(checked: Boolean, animate: Boolean) {
+            lastChecked = checked
             track.background = rounded(if (checked) colors.accent else colors.switchOff, 999f)
-            val tx = if (checked) travel else 0f
-            if (animate) {
+            val tx = resolveTx(checked)
+            if (animate && !HostMotionPolicy.isReduceMotion(context)) {
                 knob.animate().translationX(tx).setDuration(180L).setInterpolator(HostSpringInterpolator(0.82f, 10f)).start()
             } else {
+                knob.animate().cancel()
                 knob.translationX = tx
+            }
+        }
+        track.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val desired = resolveTx(lastChecked)
+            if (knob.translationX != desired) {
+                knob.translationX = desired
             }
         }
         applyState(initialChecked, animate = false)
         return track to { next -> applyState(next, animate = true) }
     }
 
-    /** 宿主端开关设置行：整行可点，自带分级触觉、可选徽标与改动圆点指示。 */
-    fun switchRow(
+    /** 宿主端可控开关设置行（v2.5.0）：返回 [ToggleRow] 句柄，支持编程同步状态与 API 36 无障碍开关播报。 */
+    @JvmOverloads
+    fun toggleRow(
         title: String,
         summary: String? = null,
         checked: Boolean,
@@ -478,10 +767,14 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         badge: String? = null,
         changed: Boolean = false,
         onChange: (Boolean) -> Unit,
-    ): LinearLayout {
+    ): ToggleRow {
         var current = checked
         val (toggleView, updateToggle) = switchThumb(checked)
-        return LinearLayout(context).apply {
+        val summaryTv = text(summary.orEmpty(), ViewType.CAPTION, if (enabled) colors.textSecondary else colors.textDisabled, maxLines = 2).apply {
+            setPadding(0, dp(2), 0, 0)
+            visibility = if (summary.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
+        val row = LinearLayout(viewContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(54)
@@ -489,14 +782,14 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             val rippleColor = if (colors.dark) 0x1AFFFFFF else 0x12000000
             background = RippleDrawable(ColorStateList.valueOf(rippleColor), null, rounded(0xFFFFFFFF.toInt(), 0f))
 
-            val col = LinearLayout(context).apply {
+            val col = LinearLayout(viewContext).apply {
                 orientation = LinearLayout.VERTICAL
-                val titleRow = LinearLayout(context).apply {
+                val titleRow = LinearLayout(viewContext).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     if (changed) {
                         addView(
-                            View(context).apply { background = rounded(colors.accent, 999f) },
+                            View(viewContext).apply { background = rounded(colors.accent, 999f) },
                             LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(6) },
                         )
                     }
@@ -514,11 +807,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                     }
                 }
                 addView(titleRow)
-                if (!summary.isNullOrEmpty()) {
-                    addView(text(summary, ViewType.CAPTION, if (enabled) colors.textSecondary else colors.textDisabled, maxLines = 2).apply {
-                        setPadding(0, dp(2), 0, 0)
-                    })
-                }
+                addView(summaryTv)
             }
             addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(12)
@@ -529,19 +818,56 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             isFocusable = enabled
             alpha = if (enabled) 1f else 0.54f
             contentDescription = "$title ${if (current) "已开启" else "已关闭"}"
-            if (enabled) {
-                setOnClickListener {
-                    current = !current
-                    updateToggle(current)
-                    contentDescription = "$title ${if (current) "已开启" else "已关闭"}"
-                    HostHaptics.perform(this, if (current) HostHaptic.TOGGLE_ON else HostHaptic.TOGGLE_OFF)
-                    onChange(current)
+            accessibilityDelegate = checkableDelegate(Switch::class.java.name) { current }
+        }
+
+        fun applyVisual(next: Boolean, animate: Boolean) {
+            current = next
+            if (animate) {
+                updateToggle(next)
+            } else {
+                val prevOverride = HostMotionPolicy.reduceMotionOverride
+                HostMotionPolicy.reduceMotionOverride = true
+                try {
+                    updateToggle(next)
+                } finally {
+                    HostMotionPolicy.reduceMotionOverride = prevOverride
                 }
             }
+            row.contentDescription = "$title ${if (current) "已开启" else "已关闭"}"
         }
+
+        if (enabled) {
+            row.setOnClickListener {
+                applyVisual(!current, animate = true)
+                HostHaptics.perform(row, if (current) HostHaptic.TOGGLE_ON else HostHaptic.TOGGLE_OFF)
+                row.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
+                onChange(current)
+            }
+        }
+        return ToggleRow(row, summaryTv, getState = { current }, applyState = ::applyVisual)
     }
 
-    /** 宿主端普通点击操作行（右侧带语义色值与箭头，支持徽标、改动指示点与禁用态）。 */
+    /** 宿主端开关设置行：整行可点，自带分级触觉、API 36 无障碍开关状态、可选徽标与改动圆点指示。 */
+    fun switchRow(
+        title: String,
+        summary: String? = null,
+        checked: Boolean,
+        enabled: Boolean = true,
+        badge: String? = null,
+        changed: Boolean = false,
+        onChange: (Boolean) -> Unit,
+    ): LinearLayout = toggleRow(
+        title = title,
+        summary = summary,
+        checked = checked,
+        enabled = enabled,
+        badge = badge,
+        changed = changed,
+        onChange = onChange,
+    ).view
+
+    /** 宿主端普通点击操作行（右侧带语义色值与纯矢量箭头，支持徽标、改动指示点与禁用态）。 */
     fun actionRow(
         title: String,
         summary: String? = null,
@@ -551,7 +877,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         changed: Boolean = false,
         valueTone: HostToastTone? = null,
         onClick: () -> Unit,
-    ): LinearLayout = LinearLayout(context).apply {
+    ): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(52)
@@ -559,14 +885,14 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         val rippleColor = if (colors.dark) 0x1AFFFFFF else 0x12000000
         background = RippleDrawable(ColorStateList.valueOf(rippleColor), null, rounded(0xFFFFFFFF.toInt(), 0f))
 
-        val col = LinearLayout(context).apply {
+        val col = LinearLayout(viewContext).apply {
             orientation = LinearLayout.VERTICAL
-            val titleRow = LinearLayout(context).apply {
+            val titleRow = LinearLayout(viewContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 if (changed) {
                     addView(
-                        View(context).apply { background = rounded(colors.accent, 999f) },
+                        View(viewContext).apply { background = rounded(colors.accent, 999f) },
                         LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(6) },
                     )
                 }
@@ -604,7 +930,10 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                 setPadding(dp(8), 0, dp(4), 0)
             })
         }
-        addView(text("›", ViewType.SECTION, if (enabled) colors.textTertiary else colors.textDisabled, bold = true))
+        addView(
+            icon(HostIcon.Chevron, if (enabled) colors.textTertiary else colors.textDisabled, sizeDp = 16, strokeWidthDp = 2f),
+            LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(2) },
+        )
         isEnabled = enabled
         isClickable = enabled
         isFocusable = enabled
@@ -614,6 +943,44 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                 HostHaptics.perform(this, HostHaptic.TICK)
                 onClick()
             }
+        }
+    }
+
+    /** 宿主端带前置场景色块与可选胶囊值徽章的操作行（v2.5.0）。 */
+    @JvmOverloads
+    fun hueActionRow(
+        title: String,
+        hue: ViewHue,
+        symbol: String,
+        summary: String? = null,
+        value: String? = null,
+        valuePill: Boolean = false,
+        enabled: Boolean = true,
+        onClick: () -> Unit,
+    ): LinearLayout = actionRow(
+        title = title,
+        summary = summary,
+        value = if (valuePill) null else value,
+        enabled = enabled,
+        onClick = onClick,
+    ).apply {
+        val tile = hueTile(symbol, hue, sizeDp = 34)
+        addView(
+            tile,
+            0,
+            LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) },
+        )
+        if (valuePill && !value.isNullOrBlank()) {
+            val pillView = badge(value, HostToastTone.INFO)
+            val insertAt = (childCount - 1).coerceAtLeast(0)
+            addView(
+                pillView,
+                insertAt,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(8)
+                    marginEnd = dp(4)
+                },
+            )
         }
     }
 
@@ -634,7 +1001,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             background = rounded(colors.accentSoft, ViewRadius.BLOCK)
             setPadding(dp(8), dp(3), dp(8), dp(3))
         }
-        val seek = SeekBar(context).apply {
+        val seek = SeekBar(viewContext).apply {
             this.max = safeMax - min
             progress = clamped - min
             minimumHeight = dp(44)
@@ -664,10 +1031,10 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                 }
             })
         }
-        return LinearLayout(context).apply {
+        return LinearLayout(viewContext).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(ViewSpace.GUTTER), dp(10), dp(ViewSpace.GUTTER), dp(10))
-            val topRow = LinearLayout(context).apply {
+            val topRow = LinearLayout(viewContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(text(title, ViewType.ITEM, colors.text, maxLines = 1), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -680,7 +1047,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         }
     }
 
-    /** 宿主端搜索框（内置清空 `✕` 按钮与 `IME_ACTION_SEARCH`，规范 v2.3.0）。 */
+    /** 宿主端搜索框（内置纯矢量放大镜图标、44dp 清空热区与 `IME_ACTION_SEARCH`，v2.5.0 消除 Unicode 缺字风险）。 */
     fun searchBar(
         hint: String = "搜索…",
         initial: String = "",
@@ -689,17 +1056,23 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
     ): LinearLayout {
         val unfocusedBg = smoothRounded(colors.recessed, ViewRadius.FIELD, colors.fieldBorder, 1f)
         val focusedBg = smoothRounded(colors.surface, ViewRadius.FIELD, colors.accent, 1.5f)
-        val clearBtn = text("✕", ViewType.CAPTION, colors.textSecondary, bold = true, maxLines = 1).apply {
-            gravity = Gravity.CENTER
-            background = pill(colors.muted)
+        val clearVisual = FrameLayout(viewContext).apply {
+            background = pill(colors.muted, ripple = false)
+            addView(
+                icon(HostIcon.Close, colors.textSecondary, sizeDp = 13, strokeWidthDp = 2.2f),
+                FrameLayout.LayoutParams(dp(13), dp(13), Gravity.CENTER),
+            )
+        }
+        val clearBtn = FrameLayout(viewContext).apply {
             visibility = if (initial.isNotEmpty()) View.VISIBLE else View.GONE
             isClickable = true
             isFocusable = true
             contentDescription = "清空搜索"
+            addView(clearVisual, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         }
-        val edit = EditText(context).apply {
+        val edit = EditText(viewContext).apply {
             background = null
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, ViewType.BODY)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, spPx(ViewType.BODY))
             setTextColor(colors.text)
             setHintTextColor(colors.textTertiary)
             this.hint = hint
@@ -707,7 +1080,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             inputType = InputType.TYPE_CLASS_TEXT
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding(dp(8), dp(10), dp(8), dp(10))
+            setPadding(dp(8), dp(10), dp(4), dp(10))
             if (initial.isNotEmpty()) {
                 setText(initial)
                 setSelection(initial.length)
@@ -734,61 +1107,65 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             HostHaptics.perform(it, HostHaptic.TICK)
             edit.setText("")
         }
-        return LinearLayout(context).apply {
+        return LinearLayout(viewContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(46)
             background = unfocusedBg
             clipToOutline = true
-            setPadding(dp(12), dp(2), dp(8), dp(2))
-            addView(text("⌕", ViewType.SECTION, colors.textSecondary, bold = true, maxLines = 1))
+            setPadding(dp(12), dp(1), dp(2), dp(1))
+            addView(icon(HostIcon.Search, colors.textSecondary, sizeDp = 18), LinearLayout.LayoutParams(dp(18), dp(18)))
             addView(edit, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(clearBtn, LinearLayout.LayoutParams(dp(28), dp(28)))
+            addView(clearBtn, LinearLayout.LayoutParams(dp(44), dp(44)))
             edit.setOnFocusChangeListener { _, hasFocus ->
                 background = if (hasFocus) focusedBg else unfocusedBg
             }
         }
     }
 
-    /** 宿主端可横滑芯片条（规范 v2.3.0）。 */
+    /** 宿主端可横滑芯片条（v2.5.0 原地样式更新，绝不销毁重建子 View，保留焦点与水波纹连续性）。 */
     fun chipRow(
         labels: List<String>,
         selectedIndex: Int = 0,
         onSelect: (Int) -> Unit,
     ): HorizontalScrollView {
         var current = selectedIndex.coerceIn(0, (labels.size - 1).coerceAtLeast(0))
-        val row = LinearLayout(context).apply {
+        val row = LinearLayout(viewContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        fun rebuild() {
-            row.removeAllViews()
-            labels.forEachIndexed { idx, label ->
-                val cView = chip(label = label, selected = idx == current) {
-                    if (current != idx) {
-                        current = idx
-                        HostHaptics.perform(row, HostHaptic.TICK)
-                        rebuild()
-                        onSelect(idx)
-                    }
-                }
-                row.addView(
-                    cView,
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        if (idx < labels.lastIndex) marginEnd = dp(ViewSpace.CHIP)
-                    },
-                )
+        val chipViews = ArrayList<TextView>(labels.size)
+        fun syncStyles() {
+            chipViews.forEachIndexed { idx, tv ->
+                applyChipStyle(tv, selected = idx == current, danger = false, filled = false)
             }
         }
-        rebuild()
-        return HorizontalScrollView(context).apply {
+        labels.forEachIndexed { idx, label ->
+            val cView = chip(label = label, selected = idx == current) {
+                if (current != idx) {
+                    current = idx
+                    HostHaptics.perform(row, HostHaptic.TICK)
+                    syncStyles()
+                    onSelect(idx)
+                }
+            }
+            cView.accessibilityDelegate = checkableDelegate(RadioButton::class.java.name) { current == idx }
+            chipViews.add(cView)
+            row.addView(
+                cView,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (idx < labels.lastIndex) marginEnd = dp(ViewSpace.CHIP)
+                },
+            )
+        }
+        return HorizontalScrollView(viewContext).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(row)
         }
     }
 
-    /** 宿主端自动换行流式芯片组（绝不右缘裁切，规范 v2.3.0）。 */
+    /** 宿主端自动换行流式芯片组（v2.5.0 原地样式更新，绝不右缘裁切、不销毁重建）。 */
     fun flowChipGroup(
         labels: List<String>,
         selectedIndices: Set<Int> = emptySet(),
@@ -796,28 +1173,32 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         onToggle: (index: Int, selected: Set<Int>) -> Unit,
     ): ViewGroup {
         val selected = LinkedHashSet(selectedIndices)
-        val group = FlowChipLayout(context, dp(ViewSpace.CHIP), dp(ViewSpace.CHIP))
-        fun rebuild() {
-            group.removeAllViews()
-            labels.forEachIndexed { idx, label ->
-                val isSel = idx in selected
-                val cView = chip(label = label, selected = isSel) {
-                    if (singleSelect) {
-                        selected.clear()
-                        selected.add(idx)
-                    } else if (isSel) {
-                        selected.remove(idx)
-                    } else {
-                        selected.add(idx)
-                    }
-                    HostHaptics.perform(group, if (idx in selected) HostHaptic.TOGGLE_ON else HostHaptic.TOGGLE_OFF)
-                    rebuild()
-                    onToggle(idx, selected.toSet())
-                }
-                group.addView(cView)
+        val group = FlowChipLayout(viewContext, dp(ViewSpace.CHIP), dp(ViewSpace.CHIP))
+        val chipViews = ArrayList<TextView>(labels.size)
+        fun syncStyles() {
+            chipViews.forEachIndexed { idx, tv ->
+                applyChipStyle(tv, selected = idx in selected, danger = false, filled = false)
             }
         }
-        rebuild()
+        labels.forEachIndexed { idx, label ->
+            val cView = chip(label = label, selected = idx in selected) {
+                if (singleSelect) {
+                    selected.clear()
+                    selected.add(idx)
+                } else if (idx in selected) {
+                    selected.remove(idx)
+                } else {
+                    selected.add(idx)
+                }
+                HostHaptics.perform(group, if (idx in selected) HostHaptic.TOGGLE_ON else HostHaptic.TOGGLE_OFF)
+                syncStyles()
+                onToggle(idx, selected.toSet())
+            }
+            val role = if (singleSelect) RadioButton::class.java.name else CheckBox::class.java.name
+            cView.accessibilityDelegate = checkableDelegate(role) { idx in selected }
+            chipViews.add(cView)
+            group.addView(cView)
+        }
         return group
     }
 
@@ -828,13 +1209,13 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         copyable: Boolean = true,
         maxHeightDp: Int = 240,
         onCopy: ((String) -> Unit)? = null,
-    ): LinearLayout = LinearLayout(context).apply {
+    ): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.VERTICAL
         background = smoothRounded(colors.codeSurface, ViewRadius.FIELD, colors.codeBorder, 0.75f)
         clipToOutline = true
 
         if (!title.isNullOrBlank() || copyable) {
-            val header = LinearLayout(context).apply {
+            val header = LinearLayout(viewContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(7), dp(10), dp(7))
@@ -851,7 +1232,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                         isFocusable = true
                         setOnClickListener { tv ->
                             HostHaptics.perform(tv, HostHaptic.CONFIRM)
-                            val cm = context.getSystemService(ClipboardManager::class.java)
+                            val cm = this@HostUi.context.getSystemService(ClipboardManager::class.java)
                             cm?.setPrimaryClip(ClipData.newPlainText(title ?: "ClearKit", code))
                             (tv as TextView).text = "已复制"
                             onCopy?.invoke(code)
@@ -861,22 +1242,22 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                 }
             }
             addView(header)
-            addView(View(context).apply {
+            addView(View(viewContext).apply {
                 setBackgroundColor(colors.codeBorder)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(0.5f).coerceAtLeast(1))
             })
         }
 
-        val codeTv = TextView(context).apply {
+        val codeTv = TextView(viewContext).apply {
             text = code
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, ViewType.MONO)
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, spPx(ViewType.MONO))
             setTextColor(colors.codeText)
             typeface = Typeface.MONOSPACE
             setLineSpacing(0f, 1.25f)
             setTextIsSelectable(true)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        val scroll = object : ScrollView(context) {
+        val scroll = object : ScrollView(viewContext) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val cap = dp(maxHeightDp)
                 val capped = if (cap > 0) MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST) else heightMeasureSpec
@@ -912,7 +1293,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         selected: Boolean = false,
         valueColor: Int? = null,
         onClick: (() -> Unit)? = null,
-    ): LinearLayout = LinearLayout(context).apply {
+    ): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.VERTICAL
         val bg = if (selected) colors.accentSoft else colors.recessed
         val stroke = if (selected) colors.accent else if (!colors.dark) colors.line else null
@@ -940,7 +1321,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
     }
 
     /** 宿主端等宽指标格横排（自动均分宽度与 8dp 间距，规范 v2.3.0）。 */
-    fun metricRow(tiles: List<View>): LinearLayout = LinearLayout(context).apply {
+    fun metricRow(tiles: List<View>): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.HORIZONTAL
         tiles.forEachIndexed { idx, tile ->
             addView(
@@ -958,7 +1339,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         detail: String? = null,
         actionLabel: String? = null,
         onAction: (() -> Unit)? = null,
-    ): LinearLayout = LinearLayout(context).apply {
+    ): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(dp(20), dp(24), dp(20), dp(24))
@@ -1012,11 +1393,11 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
     }
 
     /** 宿主端轻量加载状态行（规范 v2.3.0）。 */
-    fun loadingRow(label: String = "正在读取…"): LinearLayout = LinearLayout(context).apply {
+    fun loadingRow(label: String = "正在读取…"): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         setPadding(dp(16), dp(18), dp(16), dp(18))
-        val spinner = ProgressBar(context).apply {
+        val spinner = ProgressBar(viewContext).apply {
             isIndeterminate = true
             indeterminateTintList = ColorStateList.valueOf(colors.accent)
         }
@@ -1024,7 +1405,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         addView(text(label, ViewType.BODY, colors.textSecondary, maxLines = 1))
     }
 
-    /** 宿主端多选框设置行（规范 v2.3.0）。 */
+    /** 宿主端多选框设置行（v2.5.0 纯矢量对勾 + API 36 无障碍复选框状态）。 */
     fun checkboxRow(
         title: String,
         summary: String? = null,
@@ -1034,11 +1415,12 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         onChange: (Boolean) -> Unit,
     ): LinearLayout {
         var current = checked
-        val box = text("", ViewType.CAPTION, colors.onAccent, bold = true, maxLines = 1).apply {
-            gravity = Gravity.CENTER
+        val checkIcon = icon(HostIcon.Check, colors.onAccent, sizeDp = 14, strokeWidthDp = 2.4f)
+        val box = FrameLayout(viewContext).apply {
+            addView(checkIcon, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER))
         }
         fun renderBox() {
-            box.text = if (current) "✓" else ""
+            checkIcon.visibility = if (current) View.VISIBLE else View.INVISIBLE
             box.background = rounded(
                 fillColor = if (current) colors.accent else colors.surface,
                 radiusDp = 6f,
@@ -1047,16 +1429,16 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             )
         }
         renderBox()
-        return LinearLayout(context).apply {
+        return LinearLayout(viewContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(52)
             setPadding(dp(ViewSpace.GUTTER), dp(10), dp(ViewSpace.GUTTER), dp(10))
             val rippleColor = if (colors.dark) 0x1AFFFFFF else 0x12000000
             background = RippleDrawable(ColorStateList.valueOf(rippleColor), null, rounded(0xFFFFFFFF.toInt(), 0f))
-            val col = LinearLayout(context).apply {
+            val col = LinearLayout(viewContext).apply {
                 orientation = LinearLayout.VERTICAL
-                val row = LinearLayout(context).apply {
+                val row = LinearLayout(viewContext).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(text(title, ViewType.ITEM, if (enabled) colors.text else colors.textDisabled, maxLines = 1))
@@ -1075,32 +1457,36 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             isClickable = enabled
             isFocusable = enabled
             alpha = if (enabled) 1f else 0.54f
+            contentDescription = "$title ${if (current) "已选中" else "未选中"}"
+            accessibilityDelegate = checkableDelegate(CheckBox::class.java.name) { current }
             if (enabled) {
                 setOnClickListener {
                     current = !current
                     renderBox()
+                    contentDescription = "$title ${if (current) "已选中" else "未选中"}"
                     HostHaptics.perform(this, if (current) HostHaptic.TOGGLE_ON else HostHaptic.TOGGLE_OFF)
+                    sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
                     onChange(current)
                 }
             }
         }
     }
 
-    /** 宿主端单选/多选弹层选项行（与 Compose `SheetOption` 对齐，规范 v2.3.0）。 */
+    /** 宿主端单选/多选弹层选项行（v2.5.0 纯矢量图标 + API 36 无障碍状态）。 */
     fun optionRow(
         label: String,
         selected: Boolean,
         multi: Boolean = false,
         detail: String? = null,
         onClick: () -> Unit,
-    ): LinearLayout = LinearLayout(context).apply {
+    ): LinearLayout = LinearLayout(viewContext).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(52)
         setPadding(dp(ViewSpace.GUTTER), dp(10), dp(ViewSpace.GUTTER), dp(10))
         val rippleColor = if (colors.dark) 0x1AFFFFFF else 0x12000000
         background = RippleDrawable(ColorStateList.valueOf(rippleColor), null, rounded(0xFFFFFFFF.toInt(), 0f))
-        val col = LinearLayout(context).apply {
+        val col = LinearLayout(viewContext).apply {
             orientation = LinearLayout.VERTICAL
             addView(text(label, ViewType.BODY, colors.text, bold = selected, maxLines = 2))
             if (!detail.isNullOrBlank()) {
@@ -1108,25 +1494,41 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             }
         }
         addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) })
-        val indicator = text(if (selected) (if (multi) "✓" else "●") else "", ViewType.MICRO, colors.onAccent, bold = true, maxLines = 1).apply {
-            gravity = Gravity.CENTER
+        val indicator = FrameLayout(viewContext).apply {
             background = rounded(
                 fillColor = if (selected) colors.accent else colors.surface,
                 radiusDp = if (multi) 6f else 999f,
                 strokeColor = if (selected) colors.accent else colors.outline,
                 strokeWidthDp = 1.8f,
             )
+            if (selected) {
+                if (multi) {
+                    addView(
+                        icon(HostIcon.Check, colors.onAccent, sizeDp = 14, strokeWidthDp = 2.4f),
+                        FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER),
+                    )
+                } else {
+                    addView(
+                        View(viewContext).apply { background = rounded(colors.onAccent, 999f) },
+                        FrameLayout.LayoutParams(dp(8), dp(8), Gravity.CENTER),
+                    )
+                }
+            }
         }
         addView(indicator, LinearLayout.LayoutParams(dp(22), dp(22)))
         isClickable = true
         isFocusable = true
+        isSelected = selected
+        contentDescription = "$label ${if (selected) "已选中" else "未选中"}"
+        val role = if (multi) CheckBox::class.java.name else RadioButton::class.java.name
+        accessibilityDelegate = checkableDelegate(role) { selected }
         setOnClickListener {
             HostHaptics.perform(this, HostHaptic.TICK)
             onClick()
         }
     }
 
-    /** 宿主端可折叠手风琴卡片（与 Compose `ExpandableCard` 对齐，规范 v2.3.0）。 */
+    /** 宿主端可折叠手风琴卡片（v2.5.0 纯矢量箭头 + 减敏感知，与 Compose `ExpandableCard` 对齐）。 */
     fun expandableCard(
         title: String,
         subtitle: String? = null,
@@ -1135,14 +1537,14 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         builder: LinearLayout.() -> Unit,
     ): LinearLayout {
         var expanded = initiallyExpanded
-        val arrow = text("›", ViewType.SECTION, colors.textTertiary, bold = true, maxLines = 1).apply {
+        val arrow = icon(HostIcon.Chevron, colors.textTertiary, sizeDp = 18).apply {
             rotation = if (expanded) 90f else 0f
         }
-        val bodyWrapper = LinearLayout(context).apply {
+        val bodyWrapper = LinearLayout(viewContext).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (expanded) View.VISIBLE else View.GONE
             addView(divider(indentDp = 0f))
-            val inner = LinearLayout(context).apply {
+            val inner = LinearLayout(viewContext).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(ViewSpace.GUTTER), dp(12), dp(ViewSpace.GUTTER), dp(12))
                 builder()
@@ -1150,16 +1552,16 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         return card {
-            val header = LinearLayout(context).apply {
+            val header = LinearLayout(viewContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(54)
                 setPadding(dp(ViewSpace.GUTTER), dp(10), dp(ViewSpace.GUTTER), dp(10))
                 isClickable = true
                 isFocusable = true
-                val col = LinearLayout(context).apply {
+                val col = LinearLayout(viewContext).apply {
                     orientation = LinearLayout.VERTICAL
-                    val tRow = LinearLayout(context).apply {
+                    val tRow = LinearLayout(viewContext).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         addView(text(title, ViewType.ITEM_STRONG, colors.text, bold = true, maxLines = 1))
@@ -1173,12 +1575,17 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                     }
                 }
                 addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-                addView(arrow)
+                addView(arrow, LinearLayout.LayoutParams(dp(18), dp(18)))
                 setOnClickListener {
                     expanded = !expanded
                     HostHaptics.perform(this, HostHaptic.TICK)
                     bodyWrapper.visibility = if (expanded) View.VISIBLE else View.GONE
-                    arrow.animate().rotation(if (expanded) 90f else 0f).setDuration(180L).start()
+                    val targetRot = if (expanded) 90f else 0f
+                    if (HostMotionPolicy.isReduceMotion(this@HostUi.context)) {
+                        arrow.rotation = targetRot
+                    } else {
+                        arrow.animate().rotation(targetRot).setDuration(180L).start()
+                    }
                 }
             }
             addView(header)
@@ -1186,38 +1593,81 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         }
     }
 
-    /** 宿主端语义水平进度条（胶囊裁剪 + 语义色，规范 v2.3.0）。 */
+    /** 宿主端语义水平进度条（v2.5.0 返回 [HostProgressBarView]，继承 `FrameLayout` 100% 兼容并支持动态更新进度）。 */
     fun progressBar(
         progress: Float,
         tone: HostToastTone = HostToastTone.INFO,
         heightDp: Float = 6f,
-    ): FrameLayout {
-        val clamped = progress.coerceIn(0f, 1f)
-        val fill = when (tone) {
-            HostToastTone.OK -> colors.ok
-            HostToastTone.WARN -> colors.warn
-            HostToastTone.DANGER -> colors.danger
-            HostToastTone.INFO -> colors.accent
-        }
-        val hPx = dp(heightDp).coerceAtLeast(2)
-        val fillView = View(context).apply {
-            background = rounded(fill, 999f)
-        }
-        return object : FrameLayout(context) {
-            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-                super.onSizeChanged(w, h, oldw, oldh)
-                val targetW = (w * clamped).roundToInt().coerceIn(0, w)
-                val lp = fillView.layoutParams as? LayoutParams ?: return
-                if (lp.width != targetW) {
-                    lp.width = targetW
-                    fillView.layoutParams = lp
+    ): HostProgressBarView = HostProgressBarView(
+        context = viewContext,
+        ui = this,
+        initialProgress = progress,
+        tone = tone,
+        heightPx = dp(heightDp).coerceAtLeast(2),
+    )
+
+    /** 宿主端底部分页控制条（v2.5.0，44dp 触控区，长按上一页/下一页直达首页/末页）。 */
+    fun pagerBar(
+        page: Int,
+        totalPages: Int,
+        onPageChange: (Int) -> Unit,
+    ): LinearLayout {
+        val safeTotal = totalPages.coerceAtLeast(1)
+        val safePage = page.coerceIn(0, safeTotal - 1)
+        val hasPrev = safePage > 0
+        val hasNext = safePage + 1 < safeTotal
+        return LinearLayout(viewContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+
+            val prevBtn = pillButton("上一页", primary = false, outline = true) {
+                if (hasPrev) {
+                    HostHaptics.perform(this, HostHaptic.TICK)
+                    onPageChange(safePage - 1)
+                }
+            }.apply {
+                isEnabled = hasPrev
+                alpha = if (hasPrev) 1f else 0.42f
+                contentDescription = "上一页，长按跳到首页"
+                setOnLongClickListener {
+                    if (hasPrev) {
+                        HostHaptics.perform(this, HostHaptic.LONG_PRESS)
+                        onPageChange(0)
+                        true
+                    } else {
+                        false
+                    }
                 }
             }
-        }.apply {
-            background = rounded(colors.muted, 999f)
-            clipToOutline = true
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hPx)
-            addView(fillView, FrameLayout.LayoutParams(0, hPx))
+
+            val pageText = text("${safePage + 1} / $safeTotal", ViewType.LABEL, colors.textSecondary, bold = true, maxLines = 1).apply {
+                gravity = Gravity.CENTER
+            }
+
+            val nextBtn = pillButton("下一页", primary = false, outline = true) {
+                if (hasNext) {
+                    HostHaptics.perform(this, HostHaptic.TICK)
+                    onPageChange(safePage + 1)
+                }
+            }.apply {
+                isEnabled = hasNext
+                alpha = if (hasNext) 1f else 0.42f
+                contentDescription = "下一页，长按跳到末页"
+                setOnLongClickListener {
+                    if (hasNext) {
+                        HostHaptics.perform(this, HostHaptic.LONG_PRESS)
+                        onPageChange(safeTotal - 1)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+
+            addView(prevBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(pageText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(nextBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
     }
 
@@ -1230,7 +1680,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         val valid = segments.filter { it.first.isFinite() && it.first > 0.0005f }
         val total = valid.sumOf { it.first.toDouble() }.toFloat().coerceAtLeast(1e-6f)
         val gapPx = dp(gapDp).coerceAtLeast(1)
-        return LinearLayout(context).apply {
+        return LinearLayout(viewContext).apply {
             orientation = LinearLayout.HORIZONTAL
             background = rounded(colors.muted, 999f)
             clipToOutline = true
@@ -1238,7 +1688,7 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
             valid.forEachIndexed { idx, (weight, color) ->
                 val share = (weight / total).coerceAtLeast(0.02f)
                 addView(
-                    View(context).apply { setBackgroundColor(color) },
+                    View(viewContext).apply { setBackgroundColor(color) },
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, share).apply {
                         if (idx < valid.lastIndex) marginEnd = gapPx
                     },
@@ -1273,6 +1723,77 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
         background = smoothRounded(hue.bg(colors.dark), sizeDp * 0.31f)
         clipToOutline = true
         layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+    }
+
+    /**
+     * 构造兼容 Android 16 (API 36) 的可选中无障碍代理（v2.5.0）：
+     * - 写入 `className`、`isCheckable = true` 与动态 `isChecked`；
+     * - 在 API 36+ 通过反射安全调用 `AccessibilityNodeInfo.setChecked(CHECKED_STATE_TRUE/FALSE)`，
+     *   兼容不同 `compileSdk`（34–37）构建且绝不崩溃。
+     */
+    fun checkableDelegate(
+        roleClassName: String,
+        checkedProvider: () -> Boolean,
+    ): View.AccessibilityDelegate = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = roleClassName
+            info.isCheckable = true
+            applyCheckedStateCompat(info, checkedProvider())
+        }
+
+        override fun onInitializeAccessibilityEvent(host: View, event: AccessibilityEvent) {
+            super.onInitializeAccessibilityEvent(host, event)
+            event.className = roleClassName
+            event.isChecked = checkedProvider()
+        }
+    }
+
+    private fun applyChipStyle(
+        tv: TextView,
+        selected: Boolean,
+        danger: Boolean,
+        filled: Boolean,
+    ) {
+        val bg: Int
+        val fg: Int
+        val stroke: Int?
+        when {
+            danger && selected -> {
+                bg = colors.danger
+                fg = colors.onDanger
+                stroke = null
+            }
+            danger -> {
+                bg = colors.dangerSoft
+                fg = colors.onDangerSoft
+                stroke = null
+            }
+            selected && filled -> {
+                bg = colors.accent
+                fg = colors.onAccent
+                stroke = null
+            }
+            selected -> {
+                bg = colors.accentSoft
+                fg = colors.accentInk
+                stroke = colors.accent
+            }
+            filled -> {
+                bg = colors.muted
+                fg = colors.text
+                stroke = null
+            }
+            else -> {
+                bg = colors.surface
+                fg = colors.textSecondary
+                stroke = colors.chipBorder
+            }
+        }
+        tv.setTextColor(fg)
+        tv.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        tv.background = pill(bg, strokeColor = stroke)
+        tv.isSelected = selected
     }
 
     private fun toneSoftColors(tone: HostToastTone): Pair<Int, Int> = when (tone) {
@@ -1342,6 +1863,36 @@ class HostUi(val context: Context, val colors: ClearViewColors) {
                 x += cw + hGapPx
                 lineH = maxOf(lineH, ch)
             }
+        }
+    }
+
+    companion object {
+        const val TOUCH_MIN_DP = 48
+        private const val CHECKED_STATE_FALSE_COMPAT = 0
+        private const val CHECKED_STATE_TRUE_COMPAT = 1
+
+        private val setCheckedIntMethod: Method? by lazy {
+            try {
+                AccessibilityNodeInfo::class.java.getMethod("setChecked", Int::class.javaPrimitiveType)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        internal fun applyCheckedStateCompat(info: AccessibilityNodeInfo, checked: Boolean) {
+            if (Build.VERSION.SDK_INT >= 36) {
+                val method = setCheckedIntMethod
+                if (method != null) {
+                    try {
+                        method.invoke(info, if (checked) CHECKED_STATE_TRUE_COMPAT else CHECKED_STATE_FALSE_COMPAT)
+                        return
+                    } catch (_: Exception) {
+                        // 反射失败时回退传统布尔接口。
+                    }
+                }
+            }
+            @Suppress("DEPRECATION")
+            info.isChecked = checked
         }
     }
 }

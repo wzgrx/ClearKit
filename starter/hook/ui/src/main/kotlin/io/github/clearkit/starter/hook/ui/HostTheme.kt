@@ -10,7 +10,7 @@ import io.github.wzgrx.clearkit.view.ViewAccent
 import io.github.wzgrx.clearkit.view.ViewType
 
 /**
- * 【宿主】进程里自己画的界面的配色（直接委托 ClearKit v2.3 `:clearkit-view` 单源色板，消除手工副本）。
+ * 【宿主】进程里自己画的界面的配色（直接委托 ClearKit v2.5 `:clearkit-view` 单源色板，消除手工副本）。
  * 【宿主】的 Context 解析不了模块资源，所有界面均纯代码构造。
  */
 class HostTheme private constructor(

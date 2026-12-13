@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-ClearKit 公开 Kotlin API 表面守护工具（零外部插件依赖，v2.3.0 词法/作用域树重写版）：
+ClearKit 公开 Kotlin API 表面守护工具（零外部插件依赖，v2.5.0 注解保留 + 破坏性分级版）：
 完整词法扫描 ui/compose 与 ui/view 源码中的顶层与类/对象/接口/伴生对象公开声明，
 生成排序后的确定性签名清单（ui/api/*.api）：
 - 彻底修复多行签名遇默认参数 `=` 截断问题（括号/尖括号/花括号严格配平）；
 - 彻底消除主构造参数 `val`/`var` 泄漏为伪顶层声明；
-- 完整覆盖 `class` / `interface` / `object` / `companion object` / `enum` 内部全部公开成员（如 `HostUi.*`、`HostSheet.*`、`ClearIcons.*`）。
-- 检查模式（默认）：核对当前源码与 ui/api/*.api 是否完全一致；若有未登记的新增或破坏性变更立即报非零退出码。
+- 完整覆盖 `class` / `interface` / `object` / `companion object` / `enum` 内部全部公开成员；
+- 保留关键语义注解白名单（`@Composable`、`@Immutable`、`@Stable`、`@JvmOverloads`）进入快照；
+- 在 diff 报告中自动区分 `[BREAKING]`（删减、改名、改类型、删注解、破坏既有参数）与 `[ADDITIVE]`（纯新增符号、追加尾部默认参数或新增安全注解）。
+- 检查模式（默认）：核对当前源码与 ui/api/*.api 是否完全一致；若有未登记的新增或破坏性变更立即报非零退出码（可传 `--allow-additive` 仅拦截破坏性变更）。
 - 更新模式（--update）：维护者显式确认 API 变更后刷新 ui/api/*.api 基线文件。
 """
 from __future__ import annotations
@@ -60,6 +62,7 @@ MODIFIERS = {
 DECL_KEYWORDS = {"class", "interface", "object", "fun", "val", "var", "typealias", "constructor"}
 TYPE_DECL_KEYWORDS = {"class", "interface", "object"}
 SKIP_VISIBILITY = {"private", "internal"}
+TRACKED_ANNOTATIONS = {"Composable", "Immutable", "Stable", "JvmOverloads"}
 
 
 @dataclass(frozen=True)
@@ -187,7 +190,6 @@ def format_tokens(toks: list[Token]) -> str:
             continue
         parts.append(t.text)
     s = " ".join(parts)
-    # 规整标点间距，消除源码换行/尾部逗号带来的无意义抖动
     s = re.sub(r"\s*,\s*\)", ")", s)
     s = re.sub(r"\s*,\s*>", ">", s)
     s = re.sub(r"\s*\(\s*", "(", s)
@@ -203,7 +205,6 @@ def format_tokens(toks: list[Token]) -> str:
     s = re.sub(r"\s*->\s*", " -> ", s)
     s = re.sub(r"\(\s*", "(", s)
     s = re.sub(r"@\s+", "@", s)
-    # 恢复函数类型或泛型尖括号前后的合法空格
     s = re.sub(r"(\bfun|\bclass|\binterface|\btypealias)<", r"\1 <", s)
     s = re.sub(r">\(", "> (", s)
     s = re.sub(r"\s+", " ", s).strip()
@@ -260,17 +261,19 @@ class KotlinApiParser:
             self.i += 1
         return out
 
-    def skip_annotation(self) -> None:
-        # 当前位于 '@'
-        self.i += 1
-        # 可选 use-site target: @get:..., @file:..., @Suppress(...)
+    def consume_annotation(self) -> str | None:
+        """消费一条 `@...` 注解，若属于关键语义注解白名单则返回其简名（否则返回 None）。"""
+        self.i += 1  # '@'
+        use_site: str | None = None
         if self.i + 1 < self.n and self.tokens[self.i + 1].text == ":":
+            use_site = self.tokens[self.i].text
             self.i += 2
         if self.i < self.n and self.tokens[self.i].text == "[":
             self.skip_balanced("[", "]")
-            return
-        # 注解名（可能含点分路径）
+            return None
+        name_parts: list[str] = []
         while self.i < self.n and self.tokens[self.i].kind == "ID":
+            name_parts.append(self.tokens[self.i].text)
             self.i += 1
             if self.i < self.n and self.tokens[self.i].text == ".":
                 self.i += 1
@@ -280,6 +283,13 @@ class KotlinApiParser:
             self.skip_balanced("<", ">")
         if self.i < self.n and self.tokens[self.i].text == "(":
             self.skip_balanced("(", ")")
+        if use_site in ("file",):
+            return None
+        short_name = name_parts[-1] if name_parts else ""
+        return short_name if short_name in TRACKED_ANNOTATIONS else None
+
+    def skip_annotation(self) -> None:
+        self.consume_annotation()
 
     def skip_statement_expr(self) -> None:
         """跳过 `=` 右侧的函数体或属性初始化表达式（括号/花括号全配平），停在下一个顶层/成员声明边界。"""
@@ -305,7 +315,6 @@ class KotlinApiParser:
                     self.i += 1
                     return
                 if tok.kind == "NL":
-                    # 看换行后是否继续当前表达式（如 `.foo`、`?.`、`+`、`&&`、`||`、`else`、`catch`、`finally`、`{`）
                     j = self.i + 1
                     while j < self.n and self.tokens[j].kind == "NL":
                         j += 1
@@ -316,7 +325,6 @@ class KotlinApiParser:
                     if nxt.text in (".", "?.", "?:", "+", "-", "*", "/", "%", "&&", "||", "==", "!=", "<=", ">=", "->", "{", "else", "catch", "finally", "to"):
                         self.i = j
                         continue
-                    # 否则判断为表达式结束
                     self.i = j
                     return
             self.i += 1
@@ -326,7 +334,6 @@ class KotlinApiParser:
         return self.entries
 
     def parse_scope(self, owners: list[str], is_enum: bool) -> None:
-        # 枚举类先消费枚举常量，直到 ';' 或 '}'
         if is_enum:
             self.parse_enum_entries(owners)
 
@@ -357,11 +364,14 @@ class KotlinApiParser:
                     self.i += 1
                 continue
 
-            # 跳过注解与修饰符前的空白
+            # 收集注解与修饰符前的空白
+            anns: list[str] = []
             while self.i < self.n:
                 self.skip_nl()
                 if self.i < self.n and self.tokens[self.i].text == "@":
-                    self.skip_annotation()
+                    kept = self.consume_annotation()
+                    if kept:
+                        anns.append(kept)
                 else:
                     break
             if self.i >= self.n or self.tokens[self.i].text == "}":
@@ -382,7 +392,7 @@ class KotlinApiParser:
                     self.skip_accessor()
                     continue
 
-            # 收集修饰符（注意 `fun interface`）
+            # 收集修饰符与穿插注解（注意 `fun interface`）
             mods: list[str] = []
             while self.i < self.n:
                 self.skip_nl()
@@ -390,13 +400,14 @@ class KotlinApiParser:
                     break
                 cur = self.tokens[self.i]
                 if cur.text == "@":
-                    self.skip_annotation()
+                    kept = self.consume_annotation()
+                    if kept:
+                        anns.append(kept)
                     continue
                 if cur.kind == "ID" and cur.text in MODIFIERS:
                     mods.append(cur.text)
                     self.i += 1
                     continue
-                # `fun interface` 特殊语法
                 if cur.kind == "ID" and cur.text == "fun":
                     j = self.i + 1
                     while j < self.n and self.tokens[j].kind == "NL":
@@ -411,25 +422,23 @@ class KotlinApiParser:
                 break
             cur = self.tokens[self.i]
 
-            # 匿名 companion object { ... }（companion 已被吸入 mods）
             if "companion" in mods and cur.text == "object":
-                self.parse_type_decl(owners, mods)
+                self.parse_type_decl(owners, mods, anns)
                 continue
 
             if cur.kind == "ID" and cur.text in DECL_KEYWORDS:
                 if cur.text in TYPE_DECL_KEYWORDS:
-                    self.parse_type_decl(owners, mods)
+                    self.parse_type_decl(owners, mods, anns)
                 elif cur.text == "fun":
-                    self.parse_fun_decl(owners, mods)
+                    self.parse_fun_decl(owners, mods, anns)
                 elif cur.text in ("val", "var"):
-                    self.parse_prop_decl(owners, mods)
+                    self.parse_prop_decl(owners, mods, anns)
                 elif cur.text == "typealias":
-                    self.parse_typealias_decl(owners, mods)
+                    self.parse_typealias_decl(owners, mods, anns)
                 elif cur.text == "constructor":
-                    self.parse_constructor_decl(owners, mods)
+                    self.parse_constructor_decl(owners, mods, anns)
                 continue
 
-            # 兜底：跳过无法识别的语句或块，避免死循环
             if cur.text == "{":
                 self.skip_balanced("{", "}")
             elif cur.text == "(":
@@ -474,8 +483,7 @@ class KotlinApiParser:
                 self.i += 1
 
     def skip_accessor(self) -> None:
-        # 跳过 get()/set(...) 及其 '=' 表达式或 '{...}' 块
-        self.i += 1  # get/set
+        self.i += 1
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == "(":
             self.skip_balanced("(", ")")
@@ -486,15 +494,16 @@ class KotlinApiParser:
         elif self.i < self.n and self.tokens[self.i].text == "{":
             self.skip_balanced("{", "}")
 
-    def record(self, owners: list[str], decl: str) -> None:
+    def record(self, owners: list[str], decl: str, anns: list[str] | None = None) -> None:
         prefix = ".".join(owners) + "." if owners else ""
-        self.entries.append(f"{self.pkg} :: {prefix}{decl}")
+        ann_prefix = "".join(f"@{a} " for a in sorted(set(anns))) if anns else ""
+        self.entries.append(f"{self.pkg} :: {ann_prefix}{prefix}{decl}")
 
     def is_public(self, mods: list[str]) -> bool:
         return not any(m in SKIP_VISIBILITY for m in mods)
 
-    def parse_type_decl(self, owners: list[str], mods: list[str]) -> None:
-        kw = self.tokens[self.i].text  # class / interface / object
+    def parse_type_decl(self, owners: list[str], mods: list[str], anns: list[str]) -> None:
+        kw = self.tokens[self.i].text
         self.i += 1
         self.skip_nl()
 
@@ -508,18 +517,19 @@ class KotlinApiParser:
         header.append(Token("ID", kw))
         header.append(Token("ID", name))
 
-        # 类型参数 <...>
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == "<":
             header.extend(self.read_balanced("<", ">"))
 
-        # 可选主构造器修饰符（如 private constructor(...) / internal constructor(...) / constructor(...)）
         self.skip_nl()
         ctor_private = False
+        ctor_anns: list[str] = []
         saved = self.i
         ctor_mods: list[str] = []
         while self.i < self.n and self.tokens[self.i].text == "@":
-            self.skip_annotation()
+            kept = self.consume_annotation()
+            if kept:
+                ctor_anns.append(kept)
             self.skip_nl()
         while self.i < self.n and self.tokens[self.i].kind == "ID" and self.tokens[self.i].text in MODIFIERS:
             ctor_mods.append(self.tokens[self.i].text)
@@ -530,16 +540,14 @@ class KotlinApiParser:
             self.i += 1
             self.skip_nl()
         else:
-            # 不是 constructor 修饰符，回退
             self.i = saved
+            ctor_anns = []
 
-        # 主构造器参数列表 (...)
         if self.i < self.n and self.tokens[self.i].text == "(":
             params = self.read_balanced("(", ")")
             if not ctor_private:
                 header.extend(self.clean_ctor_params(params))
 
-        # 父类/接口列表 `: ...` 直到 '{' 或换行后的非延续/下个声明
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == ":":
             self.i += 1
@@ -548,7 +556,6 @@ class KotlinApiParser:
                 header.append(Token("SYM", ":"))
                 header.extend(super_toks)
 
-        # 可选 where 子句
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == "where":
             while self.i < self.n and self.tokens[self.i].text != "{" and self.tokens[self.i].kind != "NL":
@@ -557,16 +564,15 @@ class KotlinApiParser:
 
         public_type = self.is_public(mods)
         if public_type and not is_companion:
-            self.record(owners, format_tokens(header))
+            merged_anns = anns + ([] if ctor_private else ctor_anns)
+            self.record(owners, format_tokens(header), merged_anns)
 
-        # 类体 { ... }
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == "{":
             self.i += 1
             if public_type:
                 self.parse_scope(owners + [name], is_enum=("enum" in mods))
             else:
-                # 跳过整个非公开类型体
                 depth = 1
                 while self.i < self.n and depth > 0:
                     if self.tokens[self.i].text == "{":
@@ -576,7 +582,6 @@ class KotlinApiParser:
                     self.i += 1
 
     def clean_ctor_params(self, params: list[Token]) -> list[Token]:
-        """保留主构造参数列表，剥离内部 `@Annotation(...)`（避免注解噪音），不泄露为独立声明。"""
         out: list[Token] = []
         j = 0
         m = len(params)
@@ -586,7 +591,6 @@ class KotlinApiParser:
                 j += 1
                 continue
             if tok.text == "@":
-                # 保留 @Composable 标记类型参数，其余注解略过
                 if j + 1 < m and params[j + 1].text == "Composable":
                     out.append(tok)
                     out.append(params[j + 1])
@@ -618,13 +622,11 @@ class KotlinApiParser:
         return out
 
     def read_supertypes_until_body(self) -> list[Token]:
-        """读取类型声明的 `: SuperType, Interface` 头部，剔除父类构造实参，停在 `{` 或声明结尾。"""
         out: list[Token] = []
         paren = angle = 0
         while self.i < self.n:
             tok = self.tokens[self.i]
             if tok.text == "(":
-                # 父类构造调用实参跳过，不进入公开 API 签名
                 if angle == 0 and paren == 0:
                     self.skip_balanced("(", ")")
                     continue
@@ -645,7 +647,6 @@ class KotlinApiParser:
                     if j >= self.n or self.tokens[j].text in ("{", "}", "where"):
                         self.i = j
                         return out
-                    # 若逗号在行尾，延续到下一行
                     if out and out[-1].text == ",":
                         self.i = j
                         continue
@@ -659,13 +660,12 @@ class KotlinApiParser:
             self.i += 1
         return out
 
-    def parse_constructor_decl(self, owners: list[str], mods: list[str]) -> None:
-        self.i += 1  # constructor
+    def parse_constructor_decl(self, owners: list[str], mods: list[str], anns: list[str]) -> None:
+        self.i += 1
         self.skip_nl()
         params: list[Token] = []
         if self.i < self.n and self.tokens[self.i].text == "(":
             params = self.clean_ctor_params(self.read_balanced("(", ")"))
-        # 跳过 `: this(...)` / `: super(...)`
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == ":":
             self.i += 1
@@ -680,19 +680,17 @@ class KotlinApiParser:
             self.skip_balanced("{", "}")
         if self.is_public(mods):
             header = [Token("ID", m) for m in mods if m != "public"] + [Token("ID", "constructor")] + params
-            self.record(owners, format_tokens(header))
+            self.record(owners, format_tokens(header), anns)
 
-    def parse_fun_decl(self, owners: list[str], mods: list[str]) -> None:
-        self.i += 1  # 'fun'
+    def parse_fun_decl(self, owners: list[str], mods: list[str], anns: list[str]) -> None:
+        self.i += 1
         header: list[Token] = [Token("ID", m) for m in mods if m != "public"] + [Token("ID", "fun")]
 
         self.skip_nl()
-        # 可选泛型参数 <T, R>
         if self.i < self.n and self.tokens[self.i].text == "<":
             header.extend(self.read_balanced("<", ">"))
             self.skip_nl()
 
-        # 函数名（可能带接收者类型，如 LazyListScope.clearCardItems / Modifier.liquidGlass / BoxScope.CoverBadge）
         while self.i < self.n:
             tok = self.tokens[self.i]
             if tok.text == "(":
@@ -706,11 +704,9 @@ class KotlinApiParser:
                 header.append(tok)
             self.i += 1
 
-        # 完整参数列表 (...)（严格配平括号，保留全部参数及其默认值）
         if self.i < self.n and self.tokens[self.i].text == "(":
             header.extend(self.clean_ctor_params(self.read_balanced("(", ")")))
 
-        # 可选返回类型 `: ReturnType` 与 `where` 子句
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == ":":
             header.append(self.tokens[self.i])
@@ -723,7 +719,6 @@ class KotlinApiParser:
                 header.append(self.tokens[self.i])
                 self.i += 1
 
-        # 跳过函数实现体（`{ ... }` 或 `= ...`）
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == "{":
             self.skip_balanced("{", "}")
@@ -732,10 +727,10 @@ class KotlinApiParser:
             self.skip_statement_expr()
 
         if self.is_public(mods) and "override" not in mods:
-            self.record(owners, format_tokens(header))
+            self.record(owners, format_tokens(header), anns)
 
-    def parse_prop_decl(self, owners: list[str], mods: list[str]) -> None:
-        kw = self.tokens[self.i].text  # val / var
+    def parse_prop_decl(self, owners: list[str], mods: list[str], anns: list[str]) -> None:
+        kw = self.tokens[self.i].text
         self.i += 1
         header: list[Token] = [Token("ID", m) for m in mods if m != "public"] + [Token("ID", kw)]
 
@@ -744,7 +739,6 @@ class KotlinApiParser:
             header.extend(self.read_balanced("<", ">"))
             self.skip_nl()
 
-        # 属性名（可带接收者，如 `Clear.colors` 或 `BoxScope.foo`）
         while self.i < self.n:
             tok = self.tokens[self.i]
             if tok.text in (":", "=", "{", ";", "}") or tok.kind == "NL":
@@ -757,25 +751,26 @@ class KotlinApiParser:
             header.append(tok)
             self.i += 1
 
-        # 可选显式类型 `: Type`
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == ":":
             header.append(self.tokens[self.i])
             self.i += 1
             header.extend(self.read_type_expr())
 
-        # 跳过初始化器 `= expr` 或委托 `by expr`
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text in ("=", "by"):
             self.i += 1
             self.skip_statement_expr()
 
-        # 跳过紧跟的自定义 getter/setter（包括 `private set` / `@Composable get() = ...`）
+        getter_anns: list[str] = []
         while self.i < self.n:
             saved = self.i
             self.skip_nl()
+            acc_anns: list[str] = []
             while self.i < self.n and self.tokens[self.i].text == "@":
-                self.skip_annotation()
+                kept = self.consume_annotation()
+                if kept:
+                    acc_anns.append(kept)
                 self.skip_nl()
             acc_mods: list[str] = []
             while self.i < self.n and self.tokens[self.i].kind == "ID" and self.tokens[self.i].text in MODIFIERS:
@@ -785,20 +780,21 @@ class KotlinApiParser:
             if self.i < self.n and self.tokens[self.i].text in ("get", "set"):
                 nxt = self.peek(1)
                 if nxt is not None and nxt.text == "(":
+                    if self.tokens[self.i].text == "get":
+                        getter_anns.extend(acc_anns)
                     self.skip_accessor()
                     continue
                 if self.tokens[self.i].text == "set" and (nxt is None or nxt.kind == "NL" or nxt.text in (";", "}")):
-                    # `private set` 无参数简写
                     self.i += 1
                     continue
             self.i = saved
             break
 
         if self.is_public(mods) and "override" not in mods:
-            self.record(owners, format_tokens(header))
+            self.record(owners, format_tokens(header), anns + getter_anns)
 
-    def parse_typealias_decl(self, owners: list[str], mods: list[str]) -> None:
-        self.i += 1  # typealias
+    def parse_typealias_decl(self, owners: list[str], mods: list[str], anns: list[str]) -> None:
+        self.i += 1
         header: list[Token] = [Token("ID", m) for m in mods if m != "public"] + [Token("ID", "typealias")]
         self.skip_nl()
         while self.i < self.n and self.tokens[self.i].text != "=" and self.tokens[self.i].kind != "NL":
@@ -812,10 +808,9 @@ class KotlinApiParser:
             self.i += 1
             header.extend(self.read_type_expr())
         if self.is_public(mods):
-            self.record(owners, format_tokens(header))
+            self.record(owners, format_tokens(header), anns)
 
     def read_type_expr(self) -> list[Token]:
-        """读取返回类型或属性类型（支持函数类型 `(@Composable (Int) -> Unit)?`、泛型 `<A, B>`）。"""
         out: list[Token] = []
         paren = angle = 0
         while self.i < self.n:
@@ -844,7 +839,6 @@ class KotlinApiParser:
                 if tok.text in ("{", "=", ";", "}", "where", "by"):
                     return out
                 if tok.kind == "NL":
-                    # 看换行后是不是 `->` 或 `.` 续接类型
                     j = self.i + 1
                     while j < self.n and self.tokens[j].kind == "NL":
                         j += 1
@@ -852,16 +846,237 @@ class KotlinApiParser:
                         self.i = j
                         continue
                     return out
-                # 防止把同行后面的 `get()` / `set(` 吃进类型
                 if tok.text in ("get", "set") and (self.peek(1) and self.peek(1).text == "("):
                     return out
                 if tok.text == "@" and out:
-                    # 修饰后续 `get()` 的注解（如 `@Composable get() = ...`）
                     return out
             if tok.kind != "NL":
                 out.append(tok)
             self.i += 1
         return out
+
+
+@dataclass(frozen=True)
+class ParsedEntry:
+    raw: str
+    pkg: str
+    annotations: frozenset[str]
+    identity: str
+    params: tuple[str, ...] | None
+    tail: str
+
+
+def _split_top_level(text: str, sep: str = ",") -> list[str]:
+    parts: list[str] = []
+    buf: list[str] = []
+    paren = angle = brace = bracket = 0
+    in_str = False
+    str_ch = ""
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if in_str:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < len(text):
+                i += 1
+                buf.append(text[i])
+            elif ch == str_ch:
+                in_str = False
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            in_str = True
+            str_ch = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == sep and paren == 0 and angle == 0 and brace == 0 and bracket == 0:
+            item = "".join(buf).strip()
+            if item:
+                parts.append(item)
+            buf = []
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    last = "".join(buf).strip()
+    if last:
+        parts.append(last)
+    return parts
+
+
+def _parse_api_entry(line: str) -> ParsedEntry:
+    if " :: " in line:
+        pkg, rest = line.split(" :: ", 1)
+    else:
+        pkg, rest = "", line
+    anns: set[str] = set()
+    cur = rest.strip()
+    while cur.startswith("@"):
+        m = re.match(r"@([A-Za-z_]\w*)\s+", cur)
+        if not m:
+            break
+        anns.add(m.group(1))
+        cur = cur[m.end() :]
+
+    # 找到首个签名括号 (...)（跳过泛型 <...>）
+    angle = 0
+    open_idx = -1
+    for idx, ch in enumerate(cur):
+        if ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == "(" and angle == 0:
+            open_idx = idx
+            break
+        elif ch == ":" and angle == 0:
+            # 属性或无参类型声明
+            break
+
+    if open_idx < 0:
+        if ":" in cur:
+            ident, tail = cur.split(":", 1)
+            return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {ident.strip()}", None, ":" + tail.strip())
+        return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {cur}", None, "")
+
+    depth = 0
+    close_idx = -1
+    in_str = False
+    str_ch = ""
+    i = open_idx
+    while i < len(cur):
+        ch = cur[i]
+        if in_str:
+            if ch == "\\" and i + 1 < len(cur):
+                i += 2
+                continue
+            if ch == str_ch:
+                in_str = False
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            in_str = True
+            str_ch = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                close_idx = i
+                break
+        i += 1
+
+    if close_idx < 0:
+        return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {cur}", None, "")
+
+    ident = cur[:open_idx].strip()
+    raw_params = cur[open_idx + 1 : close_idx].strip()
+    params = tuple(_split_top_level(raw_params, ",")) if raw_params else ()
+    tail = cur[close_idx + 1 :].strip()
+    return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {ident}", params, tail)
+
+
+def _param_has_default(param: str) -> bool:
+    paren = angle = brace = bracket = 0
+    for idx, ch in enumerate(param):
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "=" and paren == 0 and angle == 0 and brace == 0 and bracket == 0:
+            if idx + 1 < len(param) and param[idx + 1] == "=":
+                continue
+            return True
+    return False
+
+
+def _is_additive_evolution(old: ParsedEntry, new: ParsedEntry) -> bool:
+    """判定同标识声明变更是否属于源码向后兼容的纯增量演进。"""
+    # 删除任何关键语义注解（如 @Immutable / @Stable / @Composable / @JvmOverloads）属于破坏性变更
+    if not old.annotations.issubset(new.annotations):
+        return False
+    # @Composable 属性只能同态（普通函数升级为 @Composable 会破坏非 Composable 调用方）
+    if ("Composable" in new.annotations) != ("Composable" in old.annotations):
+        return False
+    if old.tail != new.tail:
+        return False
+    if old.params is None and new.params is None:
+        return True
+    if old.params is None or new.params is None:
+        return False
+    if len(new.params) < len(old.params):
+        return False
+    if new.params[: len(old.params)] != old.params:
+        return False
+    return all(_param_has_default(p) for p in new.params[len(old.params) :])
+
+
+def classify_api_diff(expected_lines: list[str], actual_lines: list[str]) -> tuple[list[str], list[str]]:
+    """
+    对比基线与当前公开 API，返回 `(breaking_items, additive_items)`：
+    - `[BREAKING]`：删除声明、删除关键语义注解、修改返回类型、修改/删除既有参数或新增必填参数；
+    - `[ADDITIVE]`：新增声明、仅追加尾部带默认值参数、或新增 `@Immutable`/`@Stable`/`@JvmOverloads` 注解。
+    """
+    exp_clean = {ln.strip() for ln in expected_lines if ln.strip() and not ln.strip().startswith("#")}
+    act_clean = {ln.strip() for ln in actual_lines if ln.strip() and not ln.strip().startswith("#")}
+    removed = [_parse_api_entry(ln) for ln in sorted(exp_clean - act_clean)]
+    added = [_parse_api_entry(ln) for ln in sorted(act_clean - exp_clean)]
+
+    added_by_id: dict[str, list[ParsedEntry]] = {}
+    for entry in added:
+        added_by_id.setdefault(entry.identity, []).append(entry)
+
+    used_added: set[str] = set()
+    breaking: list[str] = []
+    additive: list[str] = []
+
+    for old in removed:
+        candidates = [c for c in added_by_id.get(old.identity, []) if c.raw not in used_added]
+        matched_additive = next((c for c in candidates if _is_additive_evolution(old, c)), None)
+        if matched_additive is not None:
+            used_added.add(matched_additive.raw)
+            additive.append(f"[ADDITIVE] ~ {old.raw}\n             -> {matched_additive.raw}")
+        elif candidates:
+            best = candidates[0]
+            used_added.add(best.raw)
+            breaking.append(f"[BREAKING] ~ {old.raw}\n             -> {best.raw}")
+        else:
+            breaking.append(f"[BREAKING] - {old.raw}")
+
+    for entry in added:
+        if entry.raw not in used_added:
+            additive.append(f"[ADDITIVE] + {entry.raw}")
+
+    return breaking, additive
 
 
 def extract_source_api(src: str) -> list[str]:
@@ -886,6 +1101,11 @@ def build_snapshot(src_root: pathlib.Path) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description="检查或刷新 ClearKit 公开 Kotlin API 签名快照")
     ap.add_argument("--update", action="store_true", help="将当前公开 API 写入 ui/api/*.api")
+    ap.add_argument(
+        "--allow-additive",
+        action="store_true",
+        help="允许纯增量 API 变更通过检查，仅在存在 [BREAKING] 变更时返回非零退出码",
+    )
     args = ap.parse_args()
 
     API_DIR.mkdir(parents=True, exist_ok=True)
@@ -909,17 +1129,32 @@ def main() -> int:
             continue
         expected = target.read_text(encoding="utf-8")
         if actual != expected:
+            breaking, additive = classify_api_diff(expected.splitlines(), actual.splitlines())
+            if args.allow_additive and not breaking:
+                print(
+                    f"✓ {name} 仅含 {len(additive)} 条增量 API 变更（--allow-additive 已放行，0 条破坏性变更）"
+                )
+                continue
             failed = True
-            print(f"错误：{name} 公开 API 与基线 {target.relative_to(REPO)} 不一致：", file=sys.stderr)
-            diff = difflib.unified_diff(
-                expected.splitlines(),
-                actual.splitlines(),
-                fromfile=str(target.relative_to(REPO)),
-                tofile=f"{name} (current)",
-                lineterm="",
+            print(
+                f"错误：{name} 公开 API 与基线 {target.relative_to(REPO)} 不一致"
+                f"（BREAKING={len(breaking)}, ADDITIVE={len(additive)}）：",
+                file=sys.stderr,
             )
-            for line in list(diff)[:80]:
-                print("  " + line, file=sys.stderr)
+            for item in breaking[:40]:
+                print("  " + item, file=sys.stderr)
+            for item in additive[:40]:
+                print("  " + item, file=sys.stderr)
+            if not breaking and not additive:
+                diff = difflib.unified_diff(
+                    expected.splitlines(),
+                    actual.splitlines(),
+                    fromfile=str(target.relative_to(REPO)),
+                    tofile=f"{name} (current)",
+                    lineterm="",
+                )
+                for line in list(diff)[:80]:
+                    print("  " + line, file=sys.stderr)
             print("  若为有意变更公开 API，请运行 python3 tools/check_api.py --update 并同步更新 CHANGELOG.md。", file=sys.stderr)
         else:
             count = len(actual.splitlines()) - 1

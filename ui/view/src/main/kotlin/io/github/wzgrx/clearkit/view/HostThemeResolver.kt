@@ -45,10 +45,12 @@ object HostThemeResolver {
 
     fun isHighContrast(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
-        return runCatching {
+        return try {
             val umm = context.getSystemService(UiModeManager::class.java)
             umm != null && isHighContrastScore(umm.contrast)
-        }.getOrDefault(false)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @JvmOverloads

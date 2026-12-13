@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -24,9 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,12 +76,7 @@ fun HeroCard(status: String, action: String? = null, onAction: (() -> Unit)? = n
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val dotColor = when {
-                c.isDark -> c.accent
-                c.hero.luminance() > 0.45f -> Color(0xFF0A5C36)
-                else -> Color(0xFF9FF0D9)
-            }
-            Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+            Box(Modifier.size(8.dp).clip(CircleShape).background(c.heroLiveDotColor))
             Spacer(Modifier.width(8.dp))
             Text(status, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.onHero, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (action != null && onAction != null) {
@@ -155,10 +152,15 @@ fun ToggleTile(icon: ImageVector, hue: ClearHue, title: String, subtitle: String
             .clip(shape)
             .background(c.surface)
             .lightCardHairline(shape, c.line, c.isDark)
-            .clickable(role = Role.Switch, onClickLabel = title, onClick = {
-                haptics.perform(if (!checked) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
-                onClick()
-            })
+            .semantics { contentDescription = if (subtitle.isNullOrBlank()) title else "$title，$subtitle" }
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = {
+                    haptics.perform(if (!checked) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
+                    onClick()
+                },
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

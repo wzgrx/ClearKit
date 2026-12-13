@@ -3,6 +3,7 @@ package io.github.wzgrx.clearkit.ui.components
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -30,10 +31,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -43,7 +44,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -53,6 +57,7 @@ import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 一条页面级悬浮提示的数据载荷。 */
 @Immutable
@@ -159,7 +164,10 @@ val LocalClearToast = staticCompositionLocalOf<ClearToastState?> { null }
 fun rememberClearToastState(): ClearToastState = remember { ClearToastState() }
 
 /**
- * 悬浮提示宿主：自动挂在页面底部（让开底栏与系统导航条），按住提示时暂停自动消失，松手后延续显示。
+ * 悬浮提示宿主（v2.5.0）：
+ * - 保留 [renderedItem] 快照，确保 `dismiss()` 置空后 `AnimatedVisibility` 退场滑出与淡出动画完整呈现；
+ * - 未达关闭阈值的下拉取消采用 `Animatable` 弹簧回弹；
+ * - 自动挂载无障碍 `LiveRegionMode.Polite`（`Tone.DANGER` 升级为 `LiveRegionMode.Assertive`）让 TalkBack 实时播报。
  */
 @Composable
 fun ClearToastHost(
@@ -168,11 +176,20 @@ fun ClearToastHost(
     bottomPadding: Dp = 16.dp,
 ) {
     val item = state.current
+    var renderedItem by remember { mutableStateOf<ClearToastItem?>(null) }
+    if (item != null && renderedItem != item) {
+        renderedItem = item
+    }
     val context = LocalContext.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val dismissThresholdPx = with(density) { 36.dp.toPx() }
     var holding by remember(item?.id) { mutableStateOf(false) }
-    var dragOffsetY by remember(item?.id) { mutableFloatStateOf(0f) }
+    val dragOffsetY = remember { Animatable(0f) }
+
+    LaunchedEffect(item?.id) {
+        dragOffsetY.snapTo(0f)
+    }
 
     LaunchedEffect(item?.id, state.refreshNonce, holding) {
         val current = item ?: return@LaunchedEffect
@@ -187,12 +204,15 @@ fun ClearToastHost(
     }
 
     val reduce = Clear.reduceMotion
+    val motion = Clear.motion
+    val liveMode = if ((item ?: renderedItem)?.tone == Tone.DANGER) LiveRegionMode.Assertive else LiveRegionMode.Polite
     Box(
         modifier = modifier
             .fillMaxWidth()
             .imePadding()
             .padding(horizontal = PageGutter)
-            .padding(bottom = bottomPadding),
+            .padding(bottom = bottomPadding)
+            .semantics { liveRegion = liveMode },
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
@@ -200,7 +220,7 @@ fun ClearToastHost(
             enter = if (reduce) fadeIn() else fadeIn() + slideInVertically { it / 2 },
             exit = if (reduce) fadeOut() else fadeOut() + slideOutVertically { it / 2 },
         ) {
-            item?.let { toast ->
+            renderedItem?.let { toast ->
                 FloatingUndoBar(
                     message = toast.message,
                     detail = toast.detail,
@@ -212,8 +232,9 @@ fun ClearToastHost(
                     },
                     modifier = Modifier
                         .graphicsLayer {
-                            translationY = dragOffsetY
-                            alpha = (1f - (dragOffsetY / (dismissThresholdPx * 2.4f)).coerceIn(0f, 0.7f))
+                            val offset = dragOffsetY.value
+                            translationY = offset
+                            alpha = (1f - (offset / (dismissThresholdPx * 2.4f)).coerceIn(0f, 0.7f))
                         }
                         .pointerInput(toast.id) {
                             detectTapGestures(
@@ -224,25 +245,31 @@ fun ClearToastHost(
                                 },
                             )
                         }
-                        .pointerInput(toast.id) {
+                        .pointerInput(toast.id, reduce) {
                             detectVerticalDragGestures(
                                 onDragStart = { holding = true },
                                 onDragCancel = {
-                                    dragOffsetY = 0f
                                     holding = false
+                                    scope.launch {
+                                        if (reduce) dragOffsetY.snapTo(0f)
+                                        else dragOffsetY.animateTo(0f, motion.fastSpatial)
+                                    }
                                 },
                                 onDragEnd = {
-                                    if (dragOffsetY >= dismissThresholdPx) {
-                                        dragOffsetY = 0f
-                                        holding = false
+                                    holding = false
+                                    if (dragOffsetY.value >= dismissThresholdPx) {
                                         state.dismiss(toast.id)
+                                        scope.launch { dragOffsetY.snapTo(0f) }
                                     } else {
-                                        dragOffsetY = 0f
-                                        holding = false
+                                        scope.launch {
+                                            if (reduce) dragOffsetY.snapTo(0f)
+                                            else dragOffsetY.animateTo(0f, motion.fastSpatial)
+                                        }
                                     }
                                 },
                             ) { _, dragAmount ->
-                                dragOffsetY = (dragOffsetY + dragAmount).coerceAtLeast(0f)
+                                val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                                scope.launch { dragOffsetY.snapTo(next) }
                             }
                         },
                 )

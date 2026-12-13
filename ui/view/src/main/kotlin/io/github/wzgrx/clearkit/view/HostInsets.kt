@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 
 /**
  * 宿主进程系统安全区工具（零 AndroidX 依赖）：
@@ -159,6 +160,48 @@ object HostInsets {
         if (target.paddingTop != desired) {
             target.setPadding(target.paddingLeft, desired, target.paddingRight, target.paddingBottom)
             onInsetChanged?.invoke(edge.top)
+        }
+    }
+
+    /**
+     * API 30+ 零依赖 `WindowInsetsAnimation.Callback` 120Hz 软键盘逐帧跟手监听（v2.5.0）：
+     * - 仅绑定在模块自有浮层 View 上，不触碰宿主 `decorView` 回调；
+     * - 键盘弹出/收起期间每帧回调当前软键盘高度 `imeBottomPx`，在 API 28–29 安全返回空解绑（由 `observeInsets` 兜底）。
+     */
+    fun installImeAnimation(
+        view: View,
+        onProgress: (imeBottomPx: Int) -> Unit,
+    ): () -> Unit {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return {}
+        var lastIme = -1
+        val callback = object : WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            override fun onProgress(
+                insets: WindowInsets,
+                runningAnimations: MutableList<WindowInsetsAnimation>,
+            ): WindowInsets {
+                val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
+                if (imeBottom != lastIme) {
+                    lastIme = imeBottom
+                    onProgress(imeBottom)
+                }
+                return insets
+            }
+
+            override fun onEnd(animation: WindowInsetsAnimation) {
+                val imeBottom = view.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+                if (imeBottom != lastIme) {
+                    lastIme = imeBottom
+                    onProgress(imeBottom)
+                }
+            }
+        }
+        view.setWindowInsetsAnimationCallback(callback)
+        var removed = false
+        return {
+            if (!removed) {
+                removed = true
+                view.setWindowInsetsAnimationCallback(null)
+            }
         }
     }
 

@@ -34,10 +34,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.components.Text
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
@@ -53,13 +55,16 @@ import kotlin.math.roundToInt
 @Immutable
 data class ShellTab(val key: String, val label: String, val icon: ImageVector)
 
-/** 悬浮底栏的尺寸。页签页的列表底部要留出 [space]，最后一行不会被底栏挡住。 */
+/** 悬浮底栏的尺寸。页签页的列表底部要留出 [space]（大字体下使用 [spaceFor] 动态联动），最后一行不会被底栏挡住。 */
 object TabBarSize {
     val height = 64.dp
     val side = 16.dp
     val gap = 12.dp
-    /** 底栏占掉的高度（不含系统导航条）。 */
+    /** 1.0× 默认字体下底栏占掉的高度（不含系统导航条）。 */
     val space = height + gap + 12.dp
+
+    /** 按系统字体缩放比例计算悬浮底栏真实预留高度（与 [GlassTabBar] 同步，防大字体遮挡末行）。 */
+    fun spaceFor(fontScale: Float): Dp = height * fontScale.coerceIn(1f, 1.25f) + gap + 12.dp
 }
 
 /**
@@ -92,6 +97,8 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
     val c = Clear.colors
     val pillShape = Clear.shapes.pill
     val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.25f)
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val rtlSign by rememberUpdatedState(if (isRtl) -1f else 1f)
     val barHeight = TabBarSize.height * fontScale
     val bottomSealBrush = remember(c.ground) {
         Brush.verticalGradient(
@@ -126,12 +133,11 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                 .padding(start = TabBarSize.side, end = TabBarSize.side, bottom = bottom + TabBarSize.gap)
                 .heightIn(min = TabBarSize.height)
                 .height(barHeight)
-                .liquidGlass(pillShape)
+                // 单层精确控制浅色薄纱不透明度（0.76f），消除旧版二次叠加 background 导致液态玻璃被闷死的问题
+                .liquidGlass(pillShape, surfaceAlpha = if (c.isDark) 0.62f else 0.76f)
                 .then(
                     if (!c.isDark) {
-                        Modifier
-                            .background(c.glass.copy(alpha = 0.84f), pillShape)
-                            .border(0.5.dp, c.line, pillShape)
+                        Modifier.border(0.5.dp, c.line, pillShape)
                     } else {
                         Modifier
                     },
@@ -171,7 +177,7 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                         change.consume()
                         val s = step()
                         if (s > 0f) {
-                            val next = (pill.value + dx / s).coerceIn(-0.15f, tabs.lastIndex + 0.15f)
+                            val next = (pill.value + (dx * rtlSign) / s).coerceIn(-0.15f, tabs.lastIndex + 0.15f)
                             val hovered = next.roundToInt().coerceIn(0, tabs.lastIndex)
                             if (hovered != lastTickedIndex) {
                                 lastTickedIndex = hovered
@@ -189,7 +195,7 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                     .fillMaxHeight()
                     .fillMaxWidth(1f / tabs.size)
                     .graphicsLayer {
-                        translationX = pill.value * size.width
+                        translationX = rtlSign * pill.value * size.width
                         val v = abs(pill.velocity)
                         val lift = if (dragging) 1.06f else 1f
                         scaleX = lift * (1f + (v * 0.035f).coerceAtMost(0.3f))

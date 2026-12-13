@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
@@ -490,6 +494,7 @@ fun ClearStepper(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
                     .then(
                         if (onStepClick != null) {
                             Modifier.clickable(role = Role.Button) {
@@ -504,14 +509,18 @@ fun ClearStepper(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     StepBadgeNode(index = idx, state = step.state)
                     if (!isLast) {
                         Box(
                             Modifier
-                                .padding(vertical = 4.dp)
+                                .padding(top = 4.dp)
                                 .width(2.dp)
-                                .height(24.dp)
+                                .weight(1f)
+                                .heightIn(min = 20.dp)
                                 .clip(CircleShape)
                                 .background(if (step.state == StepState.DONE) c.accent else c.line),
                         )
@@ -600,14 +609,34 @@ fun ClearLinearProgress(
     }
     if (progress != null) {
         val target = progress.coerceIn(0f, 1f)
-        val animated by animateFloatAsState(
+        // 保留 State<Float> 仅在 drawBehind 绘制期读取，消除每帧 layout 重测与重组，并原生支持 RTL 镜像
+        val animatedState = animateFloatAsState(
             targetValue = target,
             animationSpec = tween(durationMillis = if (reduce) 0 else ClearMotion.STANDARD),
             label = "clearLinearProgress",
         )
-        Box(modifier.fillMaxWidth().height(height).clip(pill).background(c.muted)) {
-            Box(Modifier.fillMaxWidth(animated).fillMaxHeight().clip(pill).background(barColor))
-        }
+        val trackColor = c.muted
+        Box(
+            modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(pill)
+                .drawBehind {
+                    val r = size.height / 2f
+                    val cr = CornerRadius(r, r)
+                    drawRoundRect(color = trackColor, cornerRadius = cr)
+                    val barW = (size.width * animatedState.value.coerceIn(0f, 1f)).coerceAtLeast(0f)
+                    if (barW > 0f) {
+                        val startX = if (layoutDirection == LayoutDirection.Rtl) size.width - barW else 0f
+                        drawRoundRect(
+                            color = barColor,
+                            topLeft = Offset(startX, 0f),
+                            size = Size(barW, size.height),
+                            cornerRadius = cr,
+                        )
+                    }
+                },
+        )
         return
     }
     if (reduce) {
@@ -617,7 +646,7 @@ fun ClearLinearProgress(
         return
     }
     val transition = rememberInfiniteTransition(label = "clearLinearIndeterminate")
-    val phase by transition.animateFloat(
+    val phaseState = transition.animateFloat(
         initialValue = -0.45f,
         targetValue = 1.45f,
         animationSpec = infiniteRepeatable(
@@ -640,7 +669,8 @@ fun ClearLinearProgress(
                 )
                 onDrawBehind {
                     drawRect(c.muted)
-                    val x = phase * size.width - segW * 0.5f
+                    val p = if (layoutDirection == LayoutDirection.Rtl) 1f - phaseState.value else phaseState.value
+                    val x = p * size.width - segW * 0.5f
                     translate(left = x) {
                         drawRect(brush = brush, size = Size(segW, size.height))
                     }

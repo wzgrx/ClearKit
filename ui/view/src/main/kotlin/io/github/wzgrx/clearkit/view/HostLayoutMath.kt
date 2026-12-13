@@ -2,8 +2,10 @@ package io.github.wzgrx.clearkit.view
 
 import kotlin.math.abs
 
-/** 屏幕/容器坐标系中的矩形触控锚框。 */
-data class HostTouchBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
+/** 屏幕/容器坐标系中的矩形触控锚框（左上含、右下不含，与 View 命中规则一致）。 */
+data class HostTouchBox(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    fun contains(x: Float, y: Float): Boolean = x >= left && x < right && y >= top && y < bottom
+}
 
 /** 宿主悬浮胶囊预设尺寸。 */
 enum class HostCapsuleSize(val visualWidthDp: Int, val visualHeightDp: Int) {

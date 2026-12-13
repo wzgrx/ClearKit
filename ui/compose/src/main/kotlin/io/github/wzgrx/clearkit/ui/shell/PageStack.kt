@@ -2,6 +2,8 @@ package io.github.wzgrx.clearkit.ui.shell
 
 import android.os.Build
 import android.view.RoundedCorner
+import android.view.View
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -11,17 +13,21 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,22 +37,28 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
@@ -61,17 +73,17 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.abs
 
 /**
  * 页面转场参数，照 HyperOS 系统的 Activity 转场（小米窗口管理 AppTransitionInjector）：
- * 新页不透明、从右边整页滑入；下层左移 1/4 宽，盖上一层 0 → 0.5 的黑色遮罩；物理插值器（response 0.8、damping 0.95），500ms。
- * 页面本身不做透明度变化：没有“消失再浮现”的空档，也不用离屏合成。
+ * 新页不透明、从右边整页滑入（RTL 自动镜像从左滑入）；下层左移 1/4 宽，盖上一层 0 → 0.5 的黑色遮罩；
+ * 物理插值器（response 0.8、damping 0.95），500ms。页面本身不做透明度变化，没有空档也不用离屏合成。
  */
 object PageMotion {
     const val DURATION = 500
@@ -130,9 +142,11 @@ object PageMotion {
     val Settle: AnimationSpec<Float> = spring(dampingRatio = 1f, stiffness = 146f, visibilityThreshold = 0.0025f)
 }
 
-/** 记下一张卡片在屏幕上的位置（根布局坐标），点开时传给 [Navigator.open]：新页从这张卡片展开，返回时缩回来。 */
+/** 记下一张卡片在屏幕上的位置（根布局坐标）与圆角半径（默认 20dp 对齐 `CardRadius`），点开时传给 [Navigator.open]。 */
 @Stable
-class CardOrigin {
+class CardOrigin(
+    var cornerRadiusDp: Float = 20f,
+) {
     var rect: Rect? = null
         internal set
 }
@@ -140,51 +154,84 @@ class CardOrigin {
 /** 让 [origin] 一直记着这块的位置。 */
 fun Modifier.cardOrigin(origin: CardOrigin): Modifier = this.onGloballyPositioned { origin.rect = it.boundsInRoot() }
 
-/** 栈里的一页。[index] 是它在栈里的位置（页签页那一层是 0）；正在退出的页在动画走完前还留着。 */
-private class StackEntry(val key: String, val route: String, var index: Int, val origin: Rect?) {
-    var leaving = false
+/** 栈里的一页（不可变快照，彻底兼容 Compose 1.10 Pausable Composition）。 */
+internal data class StackEntry(
+    val key: String,
+    val route: String,
+    val index: Int,
+    val origin: Rect?,
+    val cornerRadiusDp: Float = 20f,
+    val leaving: Boolean = false,
+)
+
+/** 不可变页面栈快照：纯函数计算、SideEffect 提交，组合中断回滚不污染内部状态。 */
+internal data class PresentedSnapshot(
+    val last: List<Pair<String, String>>,
+    val entries: List<StackEntry>,
+    val leaving: List<StackEntry>,
+    val combined: List<StackEntry>,
+    val snapFrom: Float?,
+)
+
+/** 纯函数计算页面栈的下一帧展示列表（无副作用，可 JVM 单测且完全兼容 Pausable Composition）。 */
+internal fun computePresentedSnapshot(
+    prev: PresentedSnapshot?,
+    stack: List<String>,
+    originOf: (String) -> Rect?,
+    cornerRadiusOf: (String) -> Float = { 20f },
+): PresentedSnapshot {
+    val desired = stack.mapIndexed { i, r -> pageKey(i + 1, r) to r }
+    if (prev != null && desired == prev.last) return prev
+    val prevEntries = prev?.entries ?: emptyList()
+    val prevLeaving = prev?.leaving ?: emptyList()
+    val known = (prevEntries + prevLeaving).associateBy { it.key }
+    val next = desired.mapIndexed { i, (k, r) ->
+        val old = known[k]
+        StackEntry(
+            key = k,
+            route = r,
+            index = i + 1,
+            origin = old?.origin ?: originOf(k),
+            cornerRadiusDp = old?.cornerRadiusDp ?: cornerRadiusOf(k),
+            leaving = false,
+        )
+    }
+    val nextKeys = next.mapTo(HashSet()) { it.key }
+    val keptLeaving = prevLeaving.filter { it.key !in nextKeys }
+    val removedRaw = prevEntries.filter { it.key !in nextKeys }
+    val replaced = prev != null && removedRaw.size == 1 && next.size == prevEntries.size && removedRaw[0].index == next.size
+    val removed = removedRaw.map { entry ->
+        entry.copy(
+            index = if (replaced) entry.index - 1 else entry.index,
+            leaving = true,
+        )
+    }
+    val allLeaving = keptLeaving + removed
+    val combined = (next + allLeaving).sortedWith(compareBy<StackEntry> { it.index }.thenBy { it.leaving })
+    return PresentedSnapshot(
+        last = desired,
+        entries = next,
+        leaving = allLeaving,
+        combined = combined,
+        snapFrom = if (replaced) next.size - 1f else prev?.snapFrom,
+    )
 }
 
-/** 记账：上一次的栈、还在退出的页。只在组合里按栈的内容算一次，同样的栈重复组合时直接给上次的结果。 */
-private class Presented {
-    private var last: List<Pair<String, String>>? = null
-    private var entries: List<StackEntry> = emptyList()
-    private val leaving = ArrayList<StackEntry>()
-    var result: List<StackEntry> = emptyList()
-        private set
+/** 结合手势起手边（左缘/右缘）计算有符号预测返回进度 `[0f, 0.999f]`（纯函数，可 JVM 单测）。 */
+internal fun computePredictiveBackProgress(
+    touchX: Float,
+    startX: Float,
+    widthPx: Int,
+    swipeEdge: Int,
+    fallbackProgress: Float,
+): Float {
+    if (widthPx <= 0) return fallbackProgress.coerceIn(0f, 0.999f)
+    val signedDx = if (swipeEdge == BackEventCompat.EDGE_RIGHT) startX - touchX else touchX - startX
+    return (signedDx / widthPx.toFloat()).coerceIn(0f, 0.999f)
+}
 
-    /** 换掉栈顶（[Navigator.replace]）：新页从栈顶前一格滑进来，旧页当作被盖住的那一页。 */
-    var snapFrom: Float? = null
-
-    /** [version] 只是让调用处读到它：退出的页走完后加一，重新组合时拿到去掉它们的结果。 */
-    @Suppress("UNUSED_PARAMETER")
-    fun reconcile(stack: List<String>, originOf: (String) -> Rect?, version: Int): List<StackEntry> {
-        val desired = stack.mapIndexed { i, r -> pageKey(i + 1, r) to r }
-        if (desired == last) return result
-        val known = (entries + leaving).associateBy { it.key }
-        val next = desired.mapIndexed { i, (k, r) -> (known[k] ?: StackEntry(k, r, i + 1, originOf(k))).also { it.index = i + 1; it.leaving = false } }
-        val keys = next.mapTo(HashSet()) { it.key }
-        leaving.removeAll { it.key in keys }
-        val removed = entries.filter { it.key !in keys }
-        val replaced = last != null && removed.size == 1 && next.size == entries.size && removed[0].index == next.size
-        removed.forEach { it.leaving = true; if (replaced) it.index -= 1 }
-        if (replaced) snapFrom = next.size - 1f
-        leaving += removed
-        entries = next
-        last = desired
-        // 画的顺序：位置小的在下；同一位置上正在退出的（被换掉的旧页）压在原来那页上面
-        result = (next + leaving).sortedWith(compareBy<StackEntry> { it.index }.thenBy { it.leaving })
-        return result
-    }
-
-    /** 动画走完：退出的页不再画，也不再组合。返回放掉的页的键。 */
-    fun dropLeaving(): List<String> {
-        if (leaving.isEmpty()) return emptyList()
-        val keys = leaving.map { it.key }
-        leaving.clear()
-        result = entries
-        return keys
-    }
+private class PresentedHolder {
+    var committed: PresentedSnapshot? = null
 }
 
 /** 每页的 ViewModel 存储，放在 Activity 的 ViewModel 里：转屏不丢；页离开返回栈时清掉。 */
@@ -208,12 +255,8 @@ private class PageOwner(override val viewModelStore: ViewModelStore) : Lifecycle
  * 页面栈：[base] 是最底下那层（页签页，没有就传 null），[stack] 里的页依次压在上面。
  * 整条栈由一个浮点数（栈顶位置）驱动，每页的位置、遮罩都是它的函数，只在图层属性里读，转场每帧不重新组合、不重新测量。
  *
- * - 进出：新页先在屏幕外组合、排好、画好（这一帧可能慢），下一帧才开始滑，开头不会卡一下。
- *   用 [Navigator.open] 带了卡片位置的页从卡片展开，返回时缩回卡片。
- * - 系统返回手势（预测式返回）1:1 跟手；松手按速度接着走完或弹回。[gestureEnabled] 为假时（页面有离开确认）不跟手。
- * - 栈里的页都留在组合里（返回不重新组合，滚动位置、展开的分组都在）；被盖住并且停稳后不摆放：不画、不接触摸。
- *   离栈顶超过 [KEEP] 层的页才放掉组合（状态由 [saved] 记住）。
- * - 每页有自己的生命周期和 ViewModel 存储（同 Jetpack Navigation 的每个目的地）。
+ * - v2.5.0 全面加固：无组合期副作用（兼容 Pausable Composition）、完整消费顶层未处理指针防点穿、
+ *   有符号预测式返回手势、RTL 全量镜像、折叠屏动态屏幕圆角、[storeNamespace] 双栈隔离与默认 20dp 卡片展开圆角。
  */
 @Composable
 fun PageStack(
@@ -225,13 +268,21 @@ fun PageStack(
     originOf: (String) -> Rect? = { null },
     onDropOrigin: (String) -> Unit = {},
     reduceMotion: Boolean = Clear.reduceMotion,
+    originCornerRadiusOf: (String) -> Float = { 20f },
+    storeNamespace: String = "default",
     base: (@Composable (shown: State<Boolean>) -> Unit)? = null,
     page: @Composable (String) -> Unit,
 ) {
     val c = Clear.colors
-    val presented = remember { Presented() }
+    val holder = remember { PresentedHolder() }
     var version by remember { mutableIntStateOf(0) }
-    val entries = presented.reconcile(stack, originOf, version)
+    val snapshot = remember(stack.toList(), version) {
+        computePresentedSnapshot(holder.committed, stack, originOf, originCornerRadiusOf)
+    }
+    SideEffect {
+        holder.committed = snapshot
+    }
+    val entries = snapshot.combined
     val target = stack.size.toFloat()
     val top = remember { Animatable(target) }
     val targetState = rememberUpdatedState(target)
@@ -242,22 +293,31 @@ fun PageStack(
     val stores: PageStores = viewModel()
     val parent = LocalLifecycleOwner.current
     val parentState = parent.lifecycle.currentStateFlow.collectAsState()
-    // 栈在根布局里的位置（卡片位置是根布局坐标，换成栈里的）和宽度（返回手势按手指移过的比例走）
     val at = remember { mutableStateOf(Offset.Zero) }
     val width = remember { mutableIntStateOf(0) }
 
-    fun dropped(keys: List<String>) {
-        if (keys.isEmpty()) return
-        keys.forEach {
-            stores.clear(it)
-            onDropOrigin(it)
+    fun namespacedKey(pageKey: String): String =
+        if (storeNamespace == "default") pageKey else "$storeNamespace:$pageKey"
+
+    fun dropLeaving() {
+        val current = holder.committed ?: return
+        if (current.leaving.isEmpty()) return
+        val keys = current.leaving.map { it.key }
+        holder.committed = current.copy(leaving = emptyList(), combined = current.entries, snapFrom = null)
+        keys.forEach { k ->
+            stores.clear(namespacedKey(k))
+            onDropOrigin(k)
         }
         version++
     }
 
     LaunchedEffect(target, entries) {
         if (gesture) return@LaunchedEffect
-        presented.snapFrom?.let { top.snapTo(it); presented.snapFrom = null }
+        val snapFrom = holder.committed?.snapFrom
+        if (snapFrom != null) {
+            top.snapTo(snapFrom)
+            holder.committed = holder.committed?.copy(snapFrom = null)
+        }
         val v = release
         release = null
         val fromRest = v == null && abs(top.velocity) < 0.01f && abs(top.value - top.value.roundToInt()) < 0.01f
@@ -267,7 +327,7 @@ fun PageStack(
             else -> PageMotion.Settle
         }
         if (top.value != target) top.animateTo(target, spec, initialVelocity = v ?: top.velocity)
-        dropped(presented.dropLeaving())
+        dropLeaving()
     }
 
     PredictiveBackHandler(enabled = gestureEnabled) { events ->
@@ -279,11 +339,14 @@ fun PageStack(
         var startX = Float.NaN
         try {
             events.collect { e ->
-                // 按手指实际移过的距离（占栈宽的比例）走，1:1 跟手：系统报的进度在 HyperOS 上比手指快得多
-                // （K90 实测手指才移 15% 屏宽，进度已经到 1）。拿不到宽度时退回系统进度。不到 1：完全拉开前还算“在拖”
                 if (startX.isNaN()) startX = e.touchX
-                val w = width.intValue
-                val p = (if (w > 0) abs(e.touchX - startX) / w else e.progress).coerceIn(0f, 0.999f)
+                val p = computePredictiveBackProgress(
+                    touchX = e.touchX,
+                    startX = startX,
+                    widthPx = width.intValue,
+                    swipeEdge = e.swipeEdge,
+                    fallbackProgress = e.progress,
+                )
                 val now = System.nanoTime()
                 if (lastT != 0L) {
                     val dt = (now - lastT) / 1e9f
@@ -301,7 +364,7 @@ fun PageStack(
             gesture = false
             scope.launch {
                 top.animateTo(start, if (reduceMotion) snap() else PageMotion.Settle)
-                dropped(presented.dropLeaving())
+                dropLeaving()
             }
             throw e
         }
@@ -311,19 +374,52 @@ fun PageStack(
     val fromCard = entries.filter { it.origin != null }.mapTo(HashSet()) { it.index }
     Box(modifier.fillMaxSize().onGloballyPositioned { at.value = it.positionInRoot(); width.intValue = it.size.width }) {
         if (base != null) {
-            key("base") {
+            key(namespacedKey("base")) {
                 val (placed, shown) = rememberLayerState(0, top, targetState) { gesture }
-                PageHost(0, "base", null, 1 in fromCard, placed, shown, top, targetState, { gesture }, corner, at, c.ground, stores, parentState) { base(shown) }
+                PageHost(
+                    index = 0,
+                    storeKey = namespacedKey("base"),
+                    origin = null,
+                    originCornerRadiusDp = 20f,
+                    coveredByCard = 1 in fromCard,
+                    placed = placed,
+                    shown = shown,
+                    top = top,
+                    target = targetState,
+                    gesture = { gesture },
+                    corner = corner,
+                    at = at,
+                    ground = c.ground,
+                    stores = stores,
+                    parentState = parentState,
+                ) { base(shown) }
             }
         }
         entries.forEach { entry ->
             // 离栈顶太远的页放掉组合，状态留在 saved 里
             if (entry.index >= target - KEEP || entry.leaving) {
-                key(entry.key) {
+                val scopedKey = namespacedKey(entry.key)
+                key(scopedKey) {
                     val (placed, shown) = rememberLayerState(entry.index, top, targetState) { gesture }
-                    PageHost(entry.index, entry.key, entry.origin, (entry.index + 1) in fromCard, placed, shown, top, targetState, { gesture }, corner, at, c.ground, stores, parentState) {
+                    PageHost(
+                        index = entry.index,
+                        storeKey = scopedKey,
+                        origin = entry.origin,
+                        originCornerRadiusDp = entry.cornerRadiusDp,
+                        coveredByCard = (entry.index + 1) in fromCard,
+                        placed = placed,
+                        shown = shown,
+                        top = top,
+                        target = targetState,
+                        gesture = { gesture },
+                        corner = corner,
+                        at = at,
+                        ground = c.ground,
+                        stores = stores,
+                        parentState = parentState,
+                    ) {
                         CompositionLocalProvider(LocalPageRoute provides entry.route, LocalPageDepth provides entry.index) {
-                            saved.SaveableStateProvider(entry.key) { page(entry.route) }
+                            saved.SaveableStateProvider(scopedKey) { page(entry.route) }
                         }
                     }
                 }
@@ -337,9 +433,7 @@ private const val KEEP = 4
 
 /**
  * 这一层的两个状态（derivedStateOf：位置每帧都算，只有跨过边界时才通知）：
- * - placed：要不要摆放。离栈顶不到一格的都摆放，包括正好被栈顶盖住的那一页——它停着时透明度是 0（系统直接跳过不画），
- *   但排版和绘制记录都留着：返回时只要把透明度改回来，不用重新摆放、排版、录绘制（以前这一帧主线程 9–17ms）。
- *   再往下的页不摆放。
+ * - placed：要不要摆放。离栈顶不到一格的都摆放，包括正好被栈顶盖住的那一页；再往下的页不摆放。
  * - shown：要不要画出来。在屏幕上、或者马上要露出来（正在拖返回、刚开始退出）。
  */
 @Composable
@@ -356,15 +450,16 @@ private fun rememberLayerState(index: Int, top: Animatable<Float, *>, target: St
 
 /**
  * 一层：自己的生命周期和 ViewModel 存储；自己画底色（转场时不透明）。
- * - 普通的页：按栈顶位置整页平移；被盖住时左移 1/4、盖遮罩；在最上面并且在动时按屏幕圆角裁剪。
+ * - 普通的页：按栈顶位置整页平移（RTL 自动镜像）；被盖住时退移 1/4、盖遮罩；在最上面并且在动时按屏幕圆角裁剪。
  * - 从卡片打开的页（[origin]）：从卡片的位置和大小展开到整屏（按宽度等比缩放，裁成圆角矩形），下层不平移、只盖遮罩。
- * 被盖住停着的那一页摆着但透明度 0（不画，无障碍服务也看不到），再往下的不摆放；组合都还在。
+ * - 顶层页面通过满屏 `PointerInputModifierNode` 阻断向底层兄弟页的点穿，隐藏下层页面在 `Initial` 拦截指针并隐藏无障碍语义，彻底杜绝点穿。
  */
 @Composable
 private fun PageHost(
     index: Int,
-    key: String,
+    storeKey: String,
     origin: Rect?,
+    originCornerRadiusDp: Float,
     coveredByCard: Boolean,
     placed: State<Boolean>,
     shown: State<Boolean>,
@@ -378,8 +473,10 @@ private fun PageHost(
     parentState: State<Lifecycle.State>,
     content: @Composable () -> Unit,
 ) {
-    val owner = remember { PageOwner(stores.of(key)) }
-    // 到位的栈顶 RESUMED（离终点不到 PageMotion.SETTLED），其余 STARTED；不超过 Activity 自己的状态
+    val owner = remember(storeKey) { PageOwner(stores.of(storeKey)) }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val dirSign = if (isRtl) -1f else 1f
+    val isShown = shown.value
     LaunchedEffect(owner) {
         snapshotFlow {
             val settledTop = !gesture() && index.toFloat() == target.value && abs(top.value - target.value) < PageMotion.SETTLED
@@ -387,70 +484,77 @@ private fun PageHost(
         }.collect { owner.registry.currentState = it }
     }
     DisposableEffect(owner) { onDispose { owner.registry.currentState = Lifecycle.State.DESTROYED } }
-    val slideDensity = androidx.compose.ui.platform.LocalDensity.current
+    val slideDensity = LocalDensity.current
     val slideShapes = Clear.shapes
     val slide = remember(corner, slideDensity, slideShapes) {
         with(slideDensity) { slideShapes.rounded(corner.toDp()) }
     }
     val cardShapes = remember { CardExpandShapes() }
     Box(
-        Modifier.fillMaxSize().layout { measurable, constraints ->
-            // 保留组合和页面状态，完全离屏的深层页不参与新一轮屏幕测量。
-            // 上一页仍按 placed 参与返回/卡片转场，未约束场景沿用正常测量。
-            if (!placed.value && constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
-                return@layout layout(constraints.maxWidth, constraints.maxHeight) { }
-            }
-            val p = measurable.measure(constraints)
-            layout(p.width, p.height) {
-                if (placed.value) {
-                    p.placeWithLayer(0, 0) {
-                        // 被盖住停着的那一页：透明度 0，系统跳过不画、也不报给无障碍服务
-                        val hidden = !shown.value
-                        val d = top.value - index
-                        val w = p.width.toFloat()
-                        val h = p.height.toFloat()
-                        if (d <= 0f) {
-                            val moving = d < -0.0005f
-                            // 从卡片展开：q 从 0（卡片）到 1（整屏）
-                            val q = (1f + d).coerceIn(0f, 1f)
-                            val s = if (origin != null && moving) cardExpandScale(origin, w, h, q) else 0f
-                            if (origin != null && s > 0f) {
-                                val offset = at.value
-                                transformOrigin = TransformOrigin(0f, 0f)
-                                scaleX = s
-                                scaleY = s
-                                translationX = lerp(origin.left - offset.x, 0f, q)
-                                translationY = lerp(origin.top - offset.y, 0f, q)
-                                // 缩放后的坐标里，裁成卡片高度到整屏高度之间的圆角矩形
-                                val clipH = lerp(origin.height / s, h, q)
-                                val r = lerp(16f * density, corner, q) / s
-                                shape = cardShapes.next(clipH, r)
-                                clip = true
-                                // 小的时候和卡片长得不一样（顶上是页头）：展开开头、缩回结尾那 1/4 跟着大小淡入淡出，融进卡片
-                                alpha = if (hidden) 0f else (q / 0.25f).coerceIn(0f, 1f)
+        Modifier
+            .fillMaxSize()
+            .layout { measurable, constraints ->
+                if (!placed.value && constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
+                    return@layout layout(constraints.maxWidth, constraints.maxHeight) { }
+                }
+                val p = measurable.measure(constraints)
+                layout(p.width, p.height) {
+                    if (placed.value) {
+                        p.placeWithLayer(0, 0) {
+                            val hidden = !shown.value
+                            val d = top.value - index
+                            val w = p.width.toFloat()
+                            val h = p.height.toFloat()
+                            if (d <= 0f) {
+                                val moving = d < -0.0005f
+                                val q = (1f + d).coerceIn(0f, 1f)
+                                val s = if (origin != null && moving) cardExpandScale(origin, w, h, q) else 0f
+                                if (origin != null && s > 0f) {
+                                    val offset = at.value
+                                    transformOrigin = TransformOrigin(0f, 0f)
+                                    scaleX = s
+                                    scaleY = s
+                                    translationX = lerp(origin.left - offset.x, 0f, q)
+                                    translationY = lerp(origin.top - offset.y, 0f, q)
+                                    val clipH = lerp(origin.height / s, h, q)
+                                    val r = lerp(originCornerRadiusDp * density, corner, q) / s
+                                    shape = cardShapes.next(clipH, r)
+                                    clip = true
+                                    alpha = if (hidden) 0f else (q / 0.25f).coerceIn(0f, 1f)
+                                } else {
+                                    transformOrigin = TransformOrigin.Center
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                    translationY = 0f
+                                    translationX = dirSign * ((-d).coerceIn(0f, 1f) * w).roundToInt().toFloat()
+                                    alpha = if (hidden) 0f else 1f
+                                    shape = slide
+                                    clip = moving && corner > 0f
+                                }
                             } else {
-                                // 进来、退出：整页平移（取整到像素，圆角边缘移动时不闪）
-                                transformOrigin = TransformOrigin.Center
-                                scaleX = 1f
-                                scaleY = 1f
-                                translationY = 0f
-                                translationX = ((-d).coerceIn(0f, 1f) * w).roundToInt().toFloat()
+                                translationX = if (coveredByCard) 0f else -dirSign * PageMotion.PARALLAX * d.coerceIn(0f, 1f) * w
                                 alpha = if (hidden) 0f else 1f
-                                shape = slide
-                                clip = moving && corner > 0f
+                                clip = false
                             }
-                        } else {
-                            // 被盖住：上面那页从卡片展开时不平移，只压暗
-                            translationX = if (coveredByCard) 0f else -PageMotion.PARALLAX * d.coerceIn(0f, 1f) * w
-                            alpha = if (hidden) 0f else 1f
-                            clip = false
                         }
                     }
                 }
             }
-        }
-            // 每层都占住触摸：落在上面一页空白处的点按不会穿到下面（被盖住的页还摆着）
-            .pointerInput(Unit) {},
+            .then(if (!isShown) Modifier.semantics { hideFromAccessibility() } else Modifier)
+            // 活跃页通过满屏 PointerInputModifierNode 阻断向底层兄弟页的点穿（不调用 consume，避免取消子 clickable/selectable 的 Final 校验）；
+            // 隐身下层页在 Initial 阶段主动拦截并消费所有触摸，彻底杜绝转场期误触。
+            .pointerInput(isShown) {
+                if (!isShown) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            event.changes.forEach { change ->
+                                if (!change.isConsumed) change.consume()
+                            }
+                        }
+                    }
+                }
+            },
     ) {
         CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalViewModelStoreOwner provides owner, LocalPageGroundDrawn provides true) {
             Box(Modifier.fillMaxSize().background(ground)) { content() }
@@ -494,13 +598,43 @@ private class MutableRectShape : Shape {
         Outline.Rounded(RoundRect(0f, 0f, size.width, height.coerceAtMost(size.height), CornerRadius(radius)))
 }
 
-/** 屏幕圆角半径（像素）：Android 12 起系统报告；报告不了就是 0（不裁）。 */
+private fun readScreenCornerPx(view: View): Float =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+    } else {
+        0f
+    }
+
+/**
+ * 动态读取屏幕圆角半径（像素，v2.5.0）：
+ * 订阅布局与 Insets/配置变化而不覆写 Compose 内置 `OnApplyWindowInsetsListener`，
+ * 自动适配首帧延迟就绪与折叠屏内外屏实时切换。
+ */
 @Composable
 private fun rememberScreenCorner(): Float {
     val view = LocalView.current
-    return remember(view) {
-        if (Build.VERSION.SDK_INT >= 31) {
-            view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
-        } else 0f
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val insetTop = WindowInsets.safeDrawing.getTop(density)
+    val insetBottom = WindowInsets.safeDrawing.getBottom(density)
+    var corner by remember(view) { mutableFloatStateOf(readScreenCornerPx(view)) }
+
+    SideEffect {
+        val current = readScreenCornerPx(view)
+        if (current != corner) corner = current
     }
+
+    DisposableEffect(view, configuration, insetTop, insetBottom) {
+        val listener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val updated = readScreenCornerPx(v)
+            if (updated != corner) corner = updated
+        }
+        view.addOnLayoutChangeListener(listener)
+        val initial = readScreenCornerPx(view)
+        if (initial != corner) corner = initial
+        onDispose {
+            view.removeOnLayoutChangeListener(listener)
+        }
+    }
+    return corner
 }

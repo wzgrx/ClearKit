@@ -30,8 +30,8 @@ import java.io.FileOutputStream
 
 /**
  * ClearKit 视觉渲染与交互回归套件（JVM Robolectric 原生图形模式，无需模拟器）：
- * 覆盖浅色/深色、Teal/Rose/Copper 配色、大字号 `fontScale=1.5`、平板大屏自适应壳层、
- * 实物预览「已净化 / 原貌」交互切换，以及宿主端纯 View 悬浮球/抽屉/Toast 真实窗口挂载。
+ * 覆盖浅色/深色、高对比度浅/深、RTL 镜像、Teal/Rose/Copper 配色、浅/深大字号 `fontScale=1.5`、
+ * 平板大屏自适应壳层、实物预览「已净化 / 原貌」交互切换，以及宿主端纯 View 悬浮球/抽屉/Toast 真实窗口挂载。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -95,6 +95,64 @@ class CatalogVisualRegressionTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
+    fun darkLargeFontCatalogRendersCleanly() {
+        rule.setContent {
+            CatalogApp(initialDark = true, initialAccent = CatalogAccentPreset.TEAL, initialAdaptive = true)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("ClearKit 陈列馆").assertExists()
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        assertRichRenderedBitmap("dark_large_font_teal_home", bmp, expectDark = true)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
+    fun highContrastLightAndDarkCatalogRenderDistinctly() {
+        rule.setContent {
+            CatalogApp(
+                initialDark = false,
+                initialAccent = CatalogAccentPreset.EMERALD,
+                initialAdaptive = true,
+                initialHighContrast = true,
+            )
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("ClearKit 陈列馆").assertExists()
+        val lightHcBmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        assertRichRenderedBitmap("high_contrast_light_home", lightHcBmp, expectDark = false)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun highContrastDarkCatalogRendersCleanly() {
+        rule.setContent {
+            CatalogApp(
+                initialDark = true,
+                initialAccent = CatalogAccentPreset.ROSE,
+                initialAdaptive = true,
+                initialHighContrast = true,
+            )
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("ClearKit 陈列馆").assertExists()
+        val darkHcBmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        assertRichRenderedBitmap("high_contrast_dark_home", darkHcBmp, expectDark = true)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "ldrtl-w412dp-h915dp-xxhdpi")
+    fun rtlCatalogRendersWithoutLayoutCrash() {
+        rule.setContent {
+            CatalogApp(initialDark = false, initialAccent = CatalogAccentPreset.TEAL, initialAdaptive = true)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("ClearKit 陈列馆").assertExists()
+        val rtlBmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        assertRichRenderedBitmap("rtl_light_teal_home", rtlBmp, expectDark = false)
+    }
+
+    @Test
     @Config(sdk = [35], qualifiers = "w900dp-h1200dp-xhdpi")
     fun expandedTabletCatalogUsesAdaptiveNavRail() {
         rule.setContent {
@@ -130,8 +188,8 @@ class CatalogVisualRegressionTest {
         assertNotNull("HostSheet 应成功创建并挂载", sheet)
 
         HostToast.show(activity, colors, "测试提示", action = "撤销") {}
-        HostToast.progress(activity, colors, "处理中 50%", 0.5f)
-        HostToast.hideProgress()
+        val token = HostToast.progress(activity, colors, "处理中 50%", 0.5f)
+        HostToast.hideProgress(token)
         HostToast.dismissIfMessage("测试提示")
 
         sheet?.dismiss()

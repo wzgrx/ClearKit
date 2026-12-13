@@ -1,12 +1,8 @@
 package io.github.wzgrx.clearkit.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
-import io.github.wzgrx.clearkit.ui.theme.Clear
 
 /** 可搜选择器的单个候选项模型（规范 v2.3.0）。 */
 @Immutable
@@ -32,19 +27,27 @@ data class PickerOption<T>(
     val keywords: String = "",
 )
 
-/** 按关键词过滤候选项列表（忽略大小写，同时匹配标题、说明、徽标与附加检索词，纯函数可 JVM 单测）。 */
+/**
+ * 按关键词过滤并相关性排序候选项列表（v2.5.0 接入 [ClearPinyinMatcher]）：
+ * - 同时支持直接子串、拼音全拼/首字母与空格多词 AND 检索；
+ * - 按相关性分层权重降序排列（标题精确/前缀 > 子串 > 拼音 > 关键词 > 徽标 > 说明），同分保持原始顺序。
+ */
 fun <T> filterPickerOptions(
     options: List<PickerOption<T>>,
     query: String,
 ): List<PickerOption<T>> {
     val needle = query.trim()
     if (needle.isEmpty()) return options
-    return options.filter { opt ->
-        opt.label.contains(needle, ignoreCase = true) ||
-            (opt.detail?.contains(needle, ignoreCase = true) == true) ||
-            (opt.badge?.contains(needle, ignoreCase = true) == true) ||
-            opt.keywords.contains(needle, ignoreCase = true)
-    }
+    return options.mapNotNull { opt ->
+        val score = ClearPinyinMatcher.scoreMatch(
+            query = needle,
+            title = opt.label,
+            subtitle = opt.detail,
+            keywords = opt.keywords,
+            group = opt.badge,
+        )
+        if (score > 0) opt to score else null
+    }.sortedByDescending { it.second }.map { it.first }
 }
 
 /**
@@ -61,7 +64,7 @@ fun ClearSearchField(
     enabled: Boolean = true,
     applyGutter: Boolean = false,
     onSearch: ((String) -> Unit)? = null,
-    trailingActions: (@Composable RowScope.() -> Unit)? = null,
+    trailingActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
 ) {
     val gutter = if (applyGutter) LocalHorizontalGutter.current else 0.dp
     ClearCompactField(
@@ -82,8 +85,9 @@ fun ClearSearchField(
 }
 
 /**
- * 可搜索单选弹层（规范 v2.3.0）：
- * 顶部内嵌 [ClearSearchField] 实时过滤候选项，支持空结果态、选中回显与触觉反馈。
+ * 可搜索单选弹层（规范 v2.3 / v2.5）：
+ * 基于 [ClearLazySheet] 虚拟化承载任意规模候选项（百条/千条零首帧卡顿），顶部吸顶固定 [ClearSearchField]
+ * 不随列表滚走，并内置 [ClearPinyinMatcher] 拼音全拼/首字母/多关键词实时检索。
  */
 @Composable
 fun <T> ClearSearchablePicker(
@@ -94,53 +98,57 @@ fun <T> ClearSearchablePicker(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    searchPlaceholder: String = "搜索选项…",
+    searchPlaceholder: String = "搜索选项（支持拼音首字母）…",
     emptyText: String = "没有匹配的选项",
 ) {
     var query by remember { mutableStateOf("") }
     val filtered = remember(options, query) { filterPickerOptions(options, query) }
 
-    ClearSheet(
+    ClearLazySheet(
         title = title,
         subtitle = subtitle,
         onDismiss = onDismiss,
-        cardWrap = false,
-    ) {
-        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        modifier = modifier,
+        topSticky = {
             ClearSearchField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = searchPlaceholder,
             )
-            if (filtered.isEmpty()) {
+        },
+    ) {
+        if (filtered.isEmpty()) {
+            item(key = "picker_empty") {
                 EmptyState(
                     title = emptyText,
-                    detail = if (query.isNotBlank()) "换个关键词试试" else null,
+                    detail = if (query.isNotBlank()) "换个关键词或拼音缩写试试" else null,
                     icon = ClearIcons.Search,
                 )
-            } else {
-                ClearCardGroup(applyGutter = false) {
-                    itemsIndexed(filtered, key = { _, opt -> opt.value ?: opt.label }) { _, opt ->
-                        SheetOption(
-                            label = if (opt.badge != null) "${opt.label} · ${opt.badge}" else opt.label,
-                            selected = opt.value == selectedValue,
-                            multi = false,
-                            detail = opt.detail,
-                            divider = false,
-                            onClick = {
-                                onSelect(opt.value)
-                                onDismiss()
-                            },
-                        )
-                    }
-                }
+            }
+        } else {
+            clearCardItemsIndexed(
+                items = filtered,
+                key = { idx, opt -> opt.value ?: "${opt.label}:$idx" },
+            ) { _, opt ->
+                SheetOption(
+                    label = if (opt.badge != null) "${opt.label} · ${opt.badge}" else opt.label,
+                    selected = opt.value == selectedValue,
+                    multi = false,
+                    detail = opt.detail,
+                    divider = false,
+                    onClick = {
+                        onSelect(opt.value)
+                        onDismiss()
+                    },
+                )
             }
         }
     }
 }
 
 /**
- * 可搜索多选弹层（规范 v2.3.0）：支持实时筛选、批量勾选与底部「清空 / 完成」固定操作栏。
+ * 可搜索多选弹层（规范 v2.3 / v2.5）：
+ * 基于 [ClearLazySheet] 固定搜索栏 + 虚拟化多选卡片列表 + 底部「清空 / 完成」固定操作栏，内置拼音匹配。
  */
 @Composable
 fun <T> ClearMultiSearchablePicker(
@@ -151,7 +159,7 @@ fun <T> ClearMultiSearchablePicker(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    searchPlaceholder: String = "搜索选项…",
+    searchPlaceholder: String = "搜索选项（支持拼音首字母）…",
     confirmText: String = "完成",
     emptyText: String = "没有匹配的选项",
 ) {
@@ -159,11 +167,18 @@ fun <T> ClearMultiSearchablePicker(
     var draft by remember(selectedValues) { mutableStateOf(selectedValues) }
     val filtered = remember(options, query) { filterPickerOptions(options, query) }
 
-    ClearSheet(
+    ClearLazySheet(
         title = title,
         subtitle = subtitle ?: "已选 ${draft.size} / ${options.size} 项",
         onDismiss = onDismiss,
-        cardWrap = false,
+        modifier = modifier,
+        topSticky = {
+            ClearSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = searchPlaceholder,
+            )
+        },
         footer = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -190,36 +205,31 @@ fun <T> ClearMultiSearchablePicker(
             }
         },
     ) {
-        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ClearSearchField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = searchPlaceholder,
-            )
-            if (filtered.isEmpty()) {
+        if (filtered.isEmpty()) {
+            item(key = "multi_picker_empty") {
                 EmptyState(
                     title = emptyText,
-                    detail = if (query.isNotBlank()) "换个关键词试试" else null,
+                    detail = if (query.isNotBlank()) "换个关键词或拼音缩写试试" else null,
                     icon = ClearIcons.Search,
                 )
-            } else {
-                ClearCardGroup(applyGutter = false) {
-                    itemsIndexed(filtered, key = { _, opt -> opt.value ?: opt.label }) { _, opt ->
-                        val isSelected = opt.value in draft
-                        SheetOption(
-                            label = if (opt.badge != null) "${opt.label} · ${opt.badge}" else opt.label,
-                            selected = isSelected,
-                            multi = true,
-                            detail = opt.detail,
-                            divider = false,
-                            onClick = {
-                                draft = if (isSelected) draft - opt.value else draft + opt.value
-                            },
-                        )
-                    }
-                }
             }
-            Spacer(Modifier.height(2.dp))
+        } else {
+            clearCardItemsIndexed(
+                items = filtered,
+                key = { idx, opt -> opt.value ?: "${opt.label}:$idx" },
+            ) { _, opt ->
+                val isSelected = opt.value in draft
+                SheetOption(
+                    label = if (opt.badge != null) "${opt.label} · ${opt.badge}" else opt.label,
+                    selected = isSelected,
+                    multi = true,
+                    detail = opt.detail,
+                    divider = false,
+                    onClick = {
+                        draft = if (isSelected) draft - opt.value else draft + opt.value
+                    },
+                )
+            }
         }
     }
 }

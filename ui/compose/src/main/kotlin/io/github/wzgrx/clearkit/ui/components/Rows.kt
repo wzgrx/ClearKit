@@ -3,8 +3,10 @@ package io.github.wzgrx.clearkit.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -32,18 +35,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
+import kotlin.math.PI
+import kotlin.math.sin
 
-/** 一行：标题、说明、右边的值或控件；可点时整行可点。卡片里行与行之间画分隔线（[divider]），最后一行传 false 收口。 */
+/**
+ * 一行：标题、说明、右边的值或控件；可点时整行可点。卡片里行与行之间画分隔线（[divider]），最后一行传 false 收口。
+ * v2.5.0 补齐标准无障碍 [toggleableState]、[badgeTone]、状态副注 [statusNote] 与 [onLongClick] 长按动作。
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ListRow(
     title: String,
@@ -55,14 +69,52 @@ fun ListRow(
     badge: String? = null,
     leading: @Composable (() -> Unit)? = null,
     changed: Boolean = false,
+    badgeTone: Tone = Tone.WARN,
+    statusNote: String? = null,
+    statusNoteTone: Tone = Tone.INFO,
+    onLongClick: (() -> Unit)? = null,
+    toggleableState: ToggleableState? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val c = Clear.colors
     val dense = Clear.compact
+    val haptics = Clear.haptics
     CardRow(divider) {
-        val click = if (onClick != null && enabled) Modifier.clickable(role = role, onClick = onClick) else Modifier
+        val interaction = when {
+            toggleableState != null && onClick != null && onLongClick == null && (role == Role.Switch || role == Role.Checkbox) -> {
+                Modifier.toggleable(
+                    value = toggleableState == ToggleableState.On,
+                    enabled = enabled,
+                    role = role,
+                    onValueChange = { onClick() },
+                )
+            }
+            onLongClick != null -> {
+                Modifier
+                    .then(if (toggleableState != null) Modifier.semantics { this.toggleableState = toggleableState } else Modifier)
+                    .combinedClickable(
+                        enabled = enabled,
+                        role = role,
+                        onLongClick = {
+                            haptics.perform(ClearHaptic.LONG_PRESS)
+                            onLongClick()
+                        },
+                        onClick = { onClick?.invoke() },
+                    )
+            }
+            onClick != null -> {
+                Modifier
+                    .then(if (toggleableState != null) Modifier.semantics { this.toggleableState = toggleableState } else Modifier)
+                    .clickable(enabled = enabled, role = role, onClick = onClick)
+            }
+            toggleableState != null -> Modifier.semantics { this.toggleableState = toggleableState }
+            else -> Modifier
+        }
         Row(
-            click.fillMaxWidth().heightIn(min = if (dense) 52.dp else 60.dp).padding(horizontal = CardPadding, vertical = if (dense) 8.dp else 12.dp),
+            interaction
+                .fillMaxWidth()
+                .heightIn(min = if (dense) 52.dp else 60.dp)
+                .padding(horizontal = CardPadding, vertical = if (dense) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (leading != null) {
@@ -70,21 +122,18 @@ fun ListRow(
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                // 标记（重开生效、即将支持）跟在标题后面，不再单独占一行
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 改过默认值的设置：标题前一个强调色小圆点
                     if (changed) {
                         Box(Modifier.size(6.dp).clip(CircleShape).background(c.accent))
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(title, style = Clear.type.item, color = if (enabled) c.text else c.textDisabled, modifier = Modifier.weight(1f, fill = false))
-                    if (badge != null) {
+                    if (!badge.isNullOrBlank()) {
                         Spacer(Modifier.width(6.dp))
-                        Badge(badge)
+                        Badge(badge, tone = badgeTone)
                     }
                 }
                 if (!summary.isNullOrEmpty()) {
-                    // 高密度时说明只显示两行；被截断时点说明展开
                     var expanded by remember(summary) { mutableStateOf(false) }
                     var cut by remember(summary) { mutableStateOf(false) }
                     Text(
@@ -97,6 +146,23 @@ fun ListRow(
                         ),
                     )
                 }
+                if (!statusNote.isNullOrBlank()) {
+                    val noteColor = when (statusNoteTone) {
+                        Tone.OK -> c.ok
+                        Tone.WARN -> c.warn
+                        Tone.DANGER -> c.danger
+                        Tone.INFO -> c.accentInk
+                    }
+                    Text(
+                        text = statusNote,
+                        style = Clear.type.caption,
+                        fontWeight = FontWeight.Medium,
+                        color = if (enabled) noteColor else c.textDisabled,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
             if (trailing != null) {
                 Spacer(Modifier.width(12.dp))
@@ -106,15 +172,42 @@ fun ListRow(
     }
 }
 
-/** 点了进下一页的行：右边是当前值和箭头。[icon] 给“我的”这类入口页画左边的图标；[valueTone] 为 OK 时值用绿色（“已适配”“已连接”）。 */
+/**
+ * 点了进下一页的行：右边是当前值和箭头。[icon] 给“我的”这类入口页画左边的图标；[valueTone] 为 OK 时值用绿色（“已适配”“已连接”）。
+ * v2.5.0 新增可选 [badge] / [badgeText] / [badgeTone]、[statusNote] 与 [onLongClick]。
+ */
 @Composable
 fun NavRow(
-    title: String, summary: String? = null, value: String? = null, divider: Boolean = true, enabled: Boolean = true,
-    icon: ImageVector? = null, valueTone: Tone? = null, changed: Boolean = false, onClick: () -> Unit,
+    title: String,
+    summary: String? = null,
+    value: String? = null,
+    divider: Boolean = true,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    valueTone: Tone? = null,
+    changed: Boolean = false,
+    badge: String? = null,
+    badgeText: String? = null,
+    badgeTone: Tone = Tone.WARN,
+    statusNote: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
 ) {
     val c = Clear.colors
     val valueColor = when (valueTone) { Tone.OK -> c.ok; Tone.WARN -> c.warn; Tone.DANGER -> c.danger; else -> c.textSecondary }
-    ListRow(title, summary, divider, enabled, onClick, leading = icon?.let { { IconTile(it) } }, changed = changed) {
+    ListRow(
+        title = title,
+        summary = summary,
+        divider = divider,
+        enabled = enabled,
+        onClick = onClick,
+        badge = badgeText ?: badge,
+        leading = icon?.let { { IconTile(it) } },
+        changed = changed,
+        badgeTone = badgeTone,
+        statusNote = statusNote,
+        onLongClick = onLongClick,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             if (value != null) {
                 Text(value, style = Clear.type.body, color = if (enabled) valueColor else c.textDisabled, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
@@ -183,48 +276,114 @@ fun ValueRow(title: String, summary: String? = null, value: String, divider: Boo
     }
 }
 
-/** 开关行：整行可点，切换时自动触发分级触觉反馈。[badge] 写“重开生效”这类标签。 */
+/**
+ * 开关行（规范 v2.5）：整行可点，自动暴露标准无障碍 `ToggleableState` 与分级触觉反馈。
+ * 支持 [badge]/[badgeText]+[badgeTone]、[statusNote]、[forceVisualOffWhenDisabled]（不可用态视觉强制压关）、
+ * [onLongClick] 长按查看说明/恢复默认，以及可选尾随一键恢复默认槽位 [onReset]（当 [changed] 为 true 时展示 44dp 复位键）。
+ */
 @Composable
 fun SwitchRow(
-    title: String, summary: String? = null, checked: Boolean, divider: Boolean = true, enabled: Boolean = true, badge: String? = null,
-    icon: ImageVector? = null, changed: Boolean = false, onChange: (Boolean) -> Unit,
+    title: String,
+    summary: String? = null,
+    checked: Boolean,
+    divider: Boolean = true,
+    enabled: Boolean = true,
+    badge: String? = null,
+    icon: ImageVector? = null,
+    changed: Boolean = false,
+    badgeText: String? = null,
+    badgeTone: Tone = Tone.WARN,
+    statusNote: String? = null,
+    forceVisualOffWhenDisabled: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onReset: (() -> Unit)? = null,
+    onChange: (Boolean) -> Unit,
 ) {
+    val c = Clear.colors
     val haptics = Clear.haptics
+    val visualChecked = if (!enabled && forceVisualOffWhenDisabled) false else checked
     ListRow(
-        title, summary, divider, enabled,
+        title = title,
+        summary = summary,
+        divider = divider,
+        enabled = enabled,
         onClick = {
             val next = !checked
             haptics.perform(if (next) ClearHaptic.TOGGLE_ON else ClearHaptic.TOGGLE_OFF)
             onChange(next)
         },
-        role = Role.Switch, badge = badge, leading = icon?.let { { IconTile(it) } }, changed = changed,
+        role = Role.Switch,
+        badge = badgeText ?: badge,
+        leading = icon?.let { { IconTile(it) } },
+        changed = changed,
+        badgeTone = badgeTone,
+        statusNote = statusNote,
+        onLongClick = onLongClick,
+        toggleableState = ToggleableState(visualChecked),
     ) {
-        ClearSwitch(checked, enabled)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (changed && onReset != null) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = enabled, role = Role.Button, onClickLabel = "恢复默认 $title") {
+                            haptics.perform(ClearHaptic.TICK)
+                            onReset()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ClearIcons.Reset,
+                        contentDescription = "恢复默认",
+                        tint = if (enabled) c.textSecondary else c.textDisabled,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            ClearSwitch(visualChecked, enabled)
+        }
     }
 }
 
 /**
- * 开关（规范 v1）：44 × 26 的胶囊轨道，开 = 强调色，关 = 浅灰；白色圆钮带一点阴影，用弹簧滑过去。
- * 只显示，点击交给整行（[SwitchRow]）。
- * 一个进度同时管圆钮位置和轨道颜色，只在摆放、绘制时读：一页几十个开关少一半动画，拨动时也不重新组合。
+ * 开关（规范 v1 / v2.5）：44 × 26 的胶囊轨道，开 = 强调色，关 = 浅灰；白色圆钮带一点阴影，用弹簧滑过去并带轻微形变。
+ * 保留 `State<Float>` 仅在 `drawBehind` 与 `graphicsLayer` 阶段读取（拨动零重组），并完整支持 RTL 镜像方向。
  */
 @Composable
 fun ClearSwitch(checked: Boolean, enabled: Boolean = true) {
     val c = Clear.colors
-    val motion = if (Clear.reduceMotion) snap<Float>() else spring(dampingRatio = 0.7f, stiffness = 700f)
-    val p by animateFloatAsState(if (checked) 1f else 0f, motion, label = "switch")
+    val reduce = Clear.reduceMotion
+    val motion = if (reduce) snap<Float>() else spring(dampingRatio = 0.7f, stiffness = 700f)
+    val pState = animateFloatAsState(if (checked) 1f else 0f, motion, label = "switch")
     val alpha = if (enabled) 1f else 0.38f
     val off = c.switchOff
     val on = c.accent
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
-        Modifier.size(44.dp, 26.dp).clip(CircleShape).drawBehind { drawRect(lerp(off, on, p.coerceIn(0f, 1f)).copy(alpha = alpha)) },
+        Modifier
+            .size(44.dp, 26.dp)
+            .clip(CircleShape)
+            .drawBehind {
+                drawRect(lerp(off, on, pState.value.coerceIn(0f, 1f)).copy(alpha = alpha))
+            },
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             Modifier
                 .size(20.dp)
                 .graphicsLayer {
-                    translationX = (3.dp + 18.dp * p).toPx()
+                    val p = pState.value
+                    val rtlSign = if (isRtl) -1f else 1f
+                    translationX = rtlSign * (3.dp + 18.dp * p).toPx()
+                    if (!reduce) {
+                        val stretch = sin(p.coerceIn(0f, 1f) * PI).toFloat()
+                        scaleX = 1f + stretch * 0.14f
+                        scaleY = 1f - stretch * 0.04f
+                    }
                     shadowElevation = 2.dp.toPx()
                     shape = CircleShape
                     clip = true

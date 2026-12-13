@@ -20,4 +20,11 @@ HSPLio/github/wzgrx/clearkit/ui/components/DiagnosticsKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/SteppersKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/PickersKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/ChipGroupKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/PinyinMatcherKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/ConfirmHostKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/RestartBarKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/HideTilesKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/ValueEditorsKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/RuleListEditorKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/ConfigDiffPreviewKt;->**(**)**
 Lio/github/wzgrx/clearkit/ui/**;

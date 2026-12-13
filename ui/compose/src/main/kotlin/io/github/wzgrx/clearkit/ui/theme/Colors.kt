@@ -83,7 +83,64 @@ data class ClearColors(
     val codeSurface: Color = if (isDark) Color(0xFF111215) else Color(0xFFF3F4F0),
     val codeText: Color = if (isDark) Color(0xFFE2E6EC) else Color(0xFF1C2026),
     val codeBorder: Color = if (isDark) Color(0xFF2B2E35) else Color(0xFFDFDFD8),
+    /** v2.5.0 语义扩展：反色强调前景、搜索命中高亮、状态卡实时圆点与统一预览色板（全部附带默认值，100% 向后兼容）。 */
+    val onInverseAccent: Color = bestOnColor(inverseAccent),
+    val highlight: Color = if (isDark) Color(0xFF5C4A12) else Color(0xFFFBE7A6),
+    val heroLiveDotColor: Color = computeHeroLiveDotColor(hero, onHero),
+    val preview: ClearPreviewPalette = ClearPreviewPalette.forTheme(isDark),
 )
+
+/**
+ * 实物/手机界面预览的统一深色媒体舞台与遮罩色板（v2.5.0）：
+ * 消除各业务仓与预览组件中重复硬编码深炭灰背景及半透明白字面量，与宿主 View 端 1:1 对齐。
+ */
+@Immutable
+data class ClearPreviewPalette(
+    /** 媒体/视频/直播舞台底色（深炭灰）。 */
+    val mediaStage: Color = Color(0xFF1A1B1E),
+    /** 媒体舞台内的次级浮块底色（如悬浮字幕/进度区）。 */
+    val mediaSurface: Color = Color(0xFF23262A),
+    /** 媒体舞台上的主文案与高亮前景。 */
+    val onMedia: Color = Color.White,
+    /** 媒体舞台上的次级标题/说明文字（80% 白）。 */
+    val onMediaSecondary: Color = Color(0xCCFFFFFF),
+    /** 媒体舞台上的弱化/已划掉文字（50% 白）。 */
+    val onMediaMuted: Color = Color(0x80FFFFFF),
+    /** 媒体舞台上的可交互悬浮芯片底色（25% 白）。 */
+    val overlayChip: Color = Color(0x40FFFFFF),
+    /** 媒体舞台上的已隐藏/划掉悬浮芯片底色（20% 白）。 */
+    val overlayChipStruck: Color = Color(0x33FFFFFF),
+    /** 媒体舞台上的纯陪衬上下文芯片底色（10% 白）。 */
+    val overlayChipContext: Color = Color(0x1AFFFFFF),
+    /** 媒体舞台上纯陪衬芯片文字（60% 白）。 */
+    val onOverlayContext: Color = Color(0x99FFFFFF),
+    /** 媒体舞台上的危险/删除标记（高对比淡珊瑚红，满足深底 AA）。 */
+    val overlayDanger: Color = Color(0xFFFFB4AB),
+    /** 拟真手机壳外框描边色（按浅/深主题自动调校）。 */
+    val phoneBezel: Color = Color(0xFFD4D5D1),
+    /** 拟真手机壳底部 Home Indicator 颜色。 */
+    val homeIndicator: Color = Color(0xFF8C9098),
+) {
+    companion object {
+        val Light = ClearPreviewPalette(
+            phoneBezel = Color(0xFFD4D5D1),
+            homeIndicator = Color(0xFF8C9098),
+        )
+        val Dark = ClearPreviewPalette(
+            phoneBezel = Color(0xFF333539),
+            homeIndicator = Color(0xFF6E727A),
+        )
+
+        fun forTheme(dark: Boolean): ClearPreviewPalette = if (dark) Dark else Light
+    }
+}
+
+/** 计算首页状态卡实时运行状态圆点颜色（按 [hero] 与 [onHero] 亮度自动保障高辨识度）。 */
+internal fun computeHeroLiveDotColor(hero: Color, onHero: Color): Color = when {
+    hero.luminance() > 0.45f -> Color(0xFF0A5C36)
+    onHero.luminance() > 0.5f -> Color(0xFF86EFAC)
+    else -> onHero
+}
 
 /** 一组强调色：浅色、深色各一份。 */
 @Immutable
@@ -115,28 +172,36 @@ data class ClearAccent(val light: AccentSet, val dark: AccentSet) {
         /** 万象净界：暖铜橙。 */
         val Copper = from(Color(0xFFA95728))
 
-        /** 用户自选的强调色：浅色直接用，深色调亮；浅底、深字、状态卡都由它和底色混出来，并自动确保文字在 `surface` 与 `accentSoft` 上对比度均 ≥ 4.5:1（WCAG AA）。 */
+        /**
+         * 用户自选的强调色：浅色保障非文字对比度 ≥ 3.0:1（WCAG 2.1 Non-Text Contrast），深色调亮并保障 ≥ 3.0:1；
+         * 浅底、深字与状态卡次级文案均自动校验对比度 ≥ 4.5:1（WCAG AA），覆盖纯白/极浅黄/纯黑等极端种子。
+         */
         fun from(seed: Color): ClearAccent {
             val opaque = seed.copy(alpha = 1f)
             val lightSurface = Color.White
             val darkSurface = Color(0xFF18191B)
             val darkGround = Color(0xFF0E0F10)
-            val lightOn = bestOnColor(opaque)
-            val lightSoft = mix(Color.White, opaque, 0.12f)
-            val lightInk = ensureContrastOnBoth(mix(opaque, Color.Black, 0.25f), lightSurface, lightSoft, target = Color(0xFF111317))
+            val lightAccent = ensureContrast(opaque, lightSurface, Color(0xFF111317), minRatio = 3.0)
+            val lightOn = bestOnColor(lightAccent)
+            val lightSoft = mix(Color.White, lightAccent, 0.12f)
+            val lightInk = ensureContrastOnBoth(mix(lightAccent, Color.Black, 0.25f), lightSurface, lightSoft, target = Color(0xFF111317))
+            val lightHeroSecondary = ensureContrast(mix(lightOn, lightAccent, 0.20f), lightAccent, lightOn, minRatio = 4.5)
             val light = AccentSet(
-                accent = opaque, onAccent = lightOn,
+                accent = lightAccent, onAccent = lightOn,
                 accentSoft = lightSoft, accentInk = lightInk,
-                hero = opaque, onHero = lightOn, onHeroSecondary = lightOn.copy(alpha = 0.84f),
+                hero = lightAccent, onHero = lightOn, onHeroSecondary = lightHeroSecondary,
             )
-            val darkAccent = mix(opaque, Color.White, 0.45f)
+            val darkAccent = ensureContrast(mix(opaque, Color.White, 0.45f), darkSurface, Color.White, minRatio = 3.0)
             val darkOn = bestOnColor(darkAccent)
             val darkSoft = mix(darkGround, opaque, 0.24f)
             val darkInk = ensureContrastOnBoth(mix(darkAccent, Color.White, 0.30f), darkSurface, darkSoft, target = Color.White)
+            val darkHero = mix(darkGround, opaque, 0.35f)
+            val darkOnHero = bestOnColor(darkHero, dark = Color(0xFF0E1418), light = Color(0xFFECEDEE))
+            val darkOnHeroSecondary = ensureContrast(mix(darkOnHero, darkHero, 0.22f), darkHero, darkOnHero, minRatio = 4.5)
             val dark = AccentSet(
                 accent = darkAccent, onAccent = darkOn,
                 accentSoft = darkSoft, accentInk = darkInk,
-                hero = mix(darkGround, opaque, 0.35f), onHero = Color(0xFFECEDEE), onHeroSecondary = Color(0xFFB0B4BC),
+                hero = darkHero, onHero = darkOnHero, onHeroSecondary = darkOnHeroSecondary,
             )
             return ClearAccent(light, dark)
         }
@@ -235,6 +300,10 @@ fun clearColors(accent: ClearAccent, dark: Boolean, highContrast: Boolean = fals
             info = Color(0xFF6BB1FF), infoSoft = Color(0xFF152940), onInfoSoft = Color(0xFF9ACBFF),
             codeSurface = Color(0xFF111215), codeText = Color(0xFFE2E6EC),
             codeBorder = if (highContrast) Color(0xFF4A4D55) else Color(0xFF2B2E35),
+            onInverseAccent = bestOnColor(inverseAcc),
+            highlight = Color(0xFF5C4A12),
+            heroLiveDotColor = computeHeroLiveDotColor(a.hero, a.onHero),
+            preview = ClearPreviewPalette.Dark,
         )
     } else {
         val surface = Color.White
@@ -273,6 +342,10 @@ fun clearColors(accent: ClearAccent, dark: Boolean, highContrast: Boolean = fals
             info = Color(0xFF1B64C2), infoSoft = Color(0xFFE7F0FD), onInfoSoft = Color(0xFF174A8B),
             codeSurface = Color(0xFFF3F4F0), codeText = Color(0xFF1C2026),
             codeBorder = if (highContrast) Color(0xFFB8B9B2) else Color(0xFFDFDFD8),
+            onInverseAccent = bestOnColor(inverseAcc),
+            highlight = Color(0xFFFBE7A6),
+            heroLiveDotColor = computeHeroLiveDotColor(a.hero, a.onHero),
+            preview = ClearPreviewPalette.Light,
         )
     }
 }

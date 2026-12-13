@@ -10,11 +10,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer
+import io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme
 import io.github.wzgrx.clearkit.ui.motion.LocalClearHaptics
 import io.github.wzgrx.clearkit.ui.motion.LocalClearHapticsEnabled
 import io.github.wzgrx.clearkit.ui.motion.LocalClearLowPower
+import io.github.wzgrx.clearkit.ui.motion.LocalClearMotion
 import io.github.wzgrx.clearkit.ui.motion.PressIndication
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscrollFactory
+import io.github.wzgrx.clearkit.ui.motion.StaticPressIndication
 import io.github.wzgrx.clearkit.ui.motion.rememberClearHaptics
 
 private val DefaultClearType = ClearType()
@@ -40,6 +43,7 @@ object Clear {
     val glass: Boolean @Composable get() = LocalClearGlass.current
     val lowPower: Boolean @Composable get() = LocalClearLowPower.current
     val haptics: ClearHapticPerformer @Composable get() = LocalClearHaptics.current
+    val motion: ClearMotionScheme @Composable get() = LocalClearMotion.current
 }
 
 /**
@@ -56,17 +60,26 @@ fun ClearTheme(
     haptics: Boolean = true,
     shapes: ClearShapeTokens = ClearShapes,
     lowPower: Boolean = false,
+    type: ClearType = DefaultClearType,
+    motion: ClearMotionScheme = ClearMotionScheme.Standard,
     content: @Composable () -> Unit,
 ) {
-    val motion = if (reduceMotion) arrayOf() else arrayOf(
-        LocalIndication provides PressIndication,
-        LocalOverscrollFactory provides RubberBandOverscrollFactory,
-    )
+    val motionProviders = if (reduceMotion) {
+        arrayOf(
+            LocalIndication provides StaticPressIndication,
+            LocalOverscrollFactory provides null,
+        )
+    } else {
+        arrayOf(
+            LocalIndication provides PressIndication,
+            LocalOverscrollFactory provides RubberBandOverscrollFactory,
+        )
+    }
     val hapticPerformer = rememberClearHaptics(enabled = haptics && !reduceMotion)
     val scheme = remember(colors) { materialScheme(colors) }
     CompositionLocalProvider(
         LocalClearColors provides colors,
-        LocalClearType provides DefaultClearType,
+        LocalClearType provides type,
         LocalClearShapes provides shapes,
         LocalClearCompact provides compact,
         LocalClearReduceMotion provides reduceMotion,
@@ -74,10 +87,11 @@ fun ClearTheme(
         LocalClearLowPower provides lowPower,
         LocalClearHapticsEnabled provides haptics,
         LocalClearHaptics provides hapticPerformer,
+        LocalClearMotion provides motion,
         LocalTextTransform provides textTransform,
     ) {
         MaterialTheme(colorScheme = scheme) {
-            CompositionLocalProvider(*motion, content = content)
+            CompositionLocalProvider(*motionProviders, content = content)
         }
     }
 }

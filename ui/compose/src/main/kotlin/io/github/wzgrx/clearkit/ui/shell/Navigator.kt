@@ -14,9 +14,10 @@ import io.github.wzgrx.clearkit.ui.components.ClearConfirmSheet
 import io.github.wzgrx.clearkit.ui.components.PillStyle
 import io.github.wzgrx.clearkit.ui.components.Tone
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/** 页面间跳转：[open] 压一页，[back] 退一页（栈底时退出单页入口）。 */
+/** 页面间跳转：[open] 压一页，[back] 退一页（栈底时退出单页入口），支持 [popUpTo] 与结果回传 [popWithResult]/[consumeResult]。 */
 @Stable
 class Navigator(
     private val stack: MutableList<String>,
@@ -27,24 +28,53 @@ class Navigator(
     val top: String? get() = stack.lastOrNull()
     val depth: Int get() = stack.size
 
-    /** 从卡片打开的页：卡片在屏幕上的位置（根布局坐标、像素），转场从那里展开、返回时缩回去。 */
+    /** 从卡片打开的页：卡片在屏幕上的位置（根布局坐标、像素）与圆角半径（dp），转场从那里展开、返回时缩回去。 */
     private val origins = HashMap<String, Rect>()
+    private val originCorners = HashMap<String, Float>()
+
+    /** 页面间一次性结果回传槽位（由子页 [popWithResult] 写入、父页 [consumeResult] 读取并消费）。 */
+    private val results = HashMap<String, Any?>()
 
     /** 压一页；[origin] 是点的那张卡片的位置（见 [Modifier.cardOrigin]），给了就从卡片展开，不给就从右边滑进来。默认禁止对栈顶同路由重复压栈。 */
-    fun open(route: String, origin: Rect? = null, allowDuplicate: Boolean = false) {
+    fun open(
+        route: String,
+        origin: Rect? = null,
+        allowDuplicate: Boolean = false,
+        originCornerRadiusDp: Float = 20f,
+    ) {
         if (!allowDuplicate && stack.lastOrNull() == route) return
         guard = null
         val key = pageKey(stack.size + 1, route)
-        if (origin != null) origins[key] = origin else origins.remove(key)
+        if (origin != null) {
+            origins[key] = origin
+            originCorners[key] = originCornerRadiusDp.coerceAtLeast(0f)
+        } else {
+            origins.remove(key)
+            originCorners.remove(key)
+        }
         stack += route
+    }
+
+    /** 便捷重载：直接传入 [CardOrigin]，同时传递卡片屏幕位置与圆角半径。 */
+    fun open(route: String, origin: CardOrigin, allowDuplicate: Boolean = false) {
+        open(
+            route = route,
+            origin = origin.rect,
+            allowDuplicate = allowDuplicate,
+            originCornerRadiusDp = origin.cornerRadiusDp,
+        )
     }
 
     /** [key] 这一页是从哪张卡片打开的（给 [PageStack] 的 originOf）。 */
     fun originOf(key: String): Rect? = origins[key]
 
+    /** [key] 这一页来源卡片的圆角半径（dp，默认 20dp 对齐 `CardRadius`）。 */
+    fun originCornerRadiusDpOf(key: String): Float = originCorners[key] ?: 20f
+
     /** 退出动画结束后回收来源卡片位置，避免深栈长期使用累积残留条目。 */
     fun pruneOrigin(key: String) {
         origins.remove(key)
+        originCorners.remove(key)
     }
 
     /** 退回栈底（页签页）：压着的页一起退出。 */
@@ -56,6 +86,27 @@ class Navigator(
         }
     }
 
+    /**
+     * 退栈至最近一次出现的 [route]（v2.5.0）：
+     * - [inclusive] 为 false 时停留在 [route] 页本身；
+     * - [inclusive] 为 true 时连同 [route] 一并弹出；
+     * - 栈中找不到 [route] 时不做修改并返回 false。
+     */
+    fun popUpTo(route: String, inclusive: Boolean = false): Boolean {
+        val idx = stack.lastIndexOf(route)
+        if (idx < 0) return false
+        val targetSize = if (inclusive) idx else idx + 1
+        guard = null
+        while (stack.size > targetSize) {
+            drop(pageKey(stack.size, stack.last()))
+            stack.removeAt(stack.lastIndex)
+        }
+        if (onExit != null && stack.isEmpty()) {
+            onExit.invoke()
+        }
+        return true
+    }
+
     /** 换掉当前页（不留在返回栈里）。 */
     fun replace(route: String) {
         guard = null
@@ -64,6 +115,25 @@ class Navigator(
             stack[stack.lastIndex] = route
         }
     }
+
+    /** 写入一条可供上层页面消费的结果载荷。 */
+    fun setResult(key: String, value: Any?) {
+        results[key] = value
+    }
+
+    /** 写入结果并立即退出当前页（跳过离开守卫，适合二级筛选/选择页回传结果）。 */
+    fun popWithResult(key: String, value: Any?) {
+        results[key] = value
+        force()
+    }
+
+    /** 读取并移除 [key] 对应的页面回传结果；不存在或类型不匹配时返回 null。 */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> consumeResult(key: String): T? =
+        if (results.containsKey(key)) results.remove(key) as? T else null
+
+    /** 检查是否存在尚未消费的回传结果键。 */
+    fun hasResult(key: String): Boolean = results.containsKey(key)
 
     /** 当前页的离开确认：返回 false 表示先不走（页面自己弹确认）。有确认时系统返回手势不跟手（外壳读它）。 */
     var guard: (() -> Boolean)? by mutableStateOf(null)
@@ -151,7 +221,13 @@ fun UnsavedGuard(
                     if (onSaveAsync != null) {
                         saving = true
                         scope.launch {
-                            val ok = runCatching { onSaveAsync() }.getOrDefault(false)
+                            val ok = try {
+                                onSaveAsync()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                false
+                            }
                             saving = false
                             asking = false
                             if (ok) nav.force()

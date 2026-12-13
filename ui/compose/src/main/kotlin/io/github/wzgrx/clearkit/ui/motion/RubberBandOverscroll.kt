@@ -40,6 +40,8 @@ class RubberBandOverscroll : OverscrollEffect {
     private var animating by mutableIntStateOf(0)
     private var width = 1f
     private var height = 1f
+    /** 手势世代号：新拖动或新 fling 到来时递增，阻止旧协程在收尾或 finally 中误清零新拖动的偏移量。 */
+    private var gesture = 0L
 
     override val isInProgress: Boolean get() = x != 0f || y != 0f || animating != 0
 
@@ -47,6 +49,7 @@ class RubberBandOverscroll : OverscrollEffect {
 
     override fun applyToScroll(delta: Offset, source: NestedScrollSource, performScroll: (Offset) -> Offset): Offset {
         if (source != NestedScrollSource.UserInput) return performScroll(delta)
+        if (delta != Offset.Zero) gesture++
 
         // 1. 往回拖：先收回已经拉出去的部分，余量交给真实滚动容器
         var dx = delta.x
@@ -107,51 +110,64 @@ class RubberBandOverscroll : OverscrollEffect {
     }
 
     override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-        val stretchedX = x != 0f
-        val stretchedY = y != 0f
-        if (stretchedX || stretchedY) {
-            // 边界轻拉后立刻反向拨回列表：立即清零拉伸并透传完整惯性速度，不吞掉 fling
-            val reversingY = stretchedY && velocity.y != 0f && sign(velocity.y) != sign(y)
-            val reversingX = stretchedX && velocity.x != 0f && sign(velocity.x) != sign(x)
-            if (reversingY || reversingX) {
-                if (reversingY) y = 0f
-                if (reversingX) x = 0f
-                val consumed = performFling(velocity)
-                settleIfBoundary(velocity - consumed)
+        val owner = ++gesture
+        try {
+            val stretchedX = x != 0f
+            val stretchedY = y != 0f
+            if (stretchedX || stretchedY) {
+                // 边界轻拉后立刻反向拨回列表：立即清零拉伸并透传完整惯性速度，不吞掉 fling
+                val reversingY = stretchedY && velocity.y != 0f && sign(velocity.y) != sign(y)
+                val reversingX = stretchedX && velocity.x != 0f && sign(velocity.x) != sign(x)
+                if (reversingY || reversingX) {
+                    if (reversingY) y = 0f
+                    if (reversingX) x = 0f
+                    val consumed = performFling(velocity)
+                    if (gesture != owner) return
+                    settleIfBoundary(owner, velocity - consumed)
+                    return
+                }
+                settle(
+                    owner = owner,
+                    vx = if (stretchedX) velocity.x * RELEASE_VELOCITY_FACTOR else 0f,
+                    vy = if (stretchedY) velocity.y * RELEASE_VELOCITY_FACTOR else 0f,
+                )
                 return
             }
-            settle(
-                vx = if (stretchedX) velocity.x * RELEASE_VELOCITY_FACTOR else 0f,
-                vy = if (stretchedY) velocity.y * RELEASE_VELOCITY_FACTOR else 0f,
-            )
-            return
-        }
 
-        // Compose 契约：performFling 返回已消费速度，撞边剩余速度 = velocity - consumed
-        val consumed = performFling(velocity)
-        settleIfBoundary(velocity - consumed)
+            // Compose 契约：performFling 返回已消费速度，撞边剩余速度 = velocity - consumed
+            val consumed = performFling(velocity)
+            if (gesture != owner) return
+            settleIfBoundary(owner, velocity - consumed)
+        } finally {
+            if (gesture == owner) {
+                x = 0f
+                y = 0f
+            }
+        }
     }
 
-    private suspend fun settleIfBoundary(left: Velocity) {
+    private suspend fun settleIfBoundary(owner: Long, left: Velocity) {
         val vx = if (abs(left.x) >= EDGE_MIN_VELOCITY) left.x * EDGE_VELOCITY_FACTOR else 0f
         val vy = if (abs(left.y) >= EDGE_MIN_VELOCITY) left.y * EDGE_VELOCITY_FACTOR else 0f
         if (vx != 0f || vy != 0f || x != 0f || y != 0f) {
-            settle(vx, vy)
+            settle(owner, vx, vy)
         }
     }
 
-    private suspend fun settle(vx: Float, vy: Float) = coroutineScope {
-        if (x != 0f || vx != 0f) launch { animateAxis(x, vx) { x = it } }
-        if (y != 0f || vy != 0f) launch { animateAxis(y, vy) { y = it } }
+    private suspend fun settle(owner: Long, vx: Float, vy: Float) = coroutineScope {
+        if (x != 0f || vx != 0f) launch { animateAxis(owner, x, vx) { x = it } }
+        if (y != 0f || vy != 0f) launch { animateAxis(owner, y, vy) { y = it } }
     }
 
-    private suspend fun animateAxis(from: Float, velocity: Float, set: (Float) -> Unit) {
+    private suspend fun animateAxis(owner: Long, from: Float, velocity: Float, set: (Float) -> Unit) {
         animating++
         try {
-            AnimationState(from, velocity).animateTo(0f, SettleSpring, sequentialAnimation = false) { set(value) }
-            set(0f)
+            AnimationState(from, velocity).animateTo(0f, SettleSpring, sequentialAnimation = false) {
+                if (owner == gesture) set(value) else cancelAnimation()
+            }
+            if (owner == gesture) set(0f)
         } finally {
-            // 被新的拖动打断时停在当前位置，由拖动接着处理，不跳回 0
+            // 被新的拖动打断时 gesture 已递增，停在当前位置由拖动接管，不跳回 0
             animating--
         }
     }

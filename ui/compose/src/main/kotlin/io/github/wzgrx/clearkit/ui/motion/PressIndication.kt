@@ -15,6 +15,7 @@ import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.theme.LocalClearColors
 import kotlinx.coroutines.Job
@@ -27,6 +28,43 @@ import kotlinx.coroutines.launch
  */
 data object PressIndication : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource)
+}
+
+/**
+ * 减少动效模式（`reduceMotion = true`）下的静态按压高亮反馈（v2.5.0）：
+ * 仅在按住期间覆盖极淡静态遮罩，零缩放与零弹簧动画，避免回落到系统默认涟漪波纹。
+ */
+data object StaticPressIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = StaticPressNode(interactionSource)
+}
+
+private class StaticPressNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+    private var pressed = false
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            var count = 0
+            source.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> count++
+                    is PressInteraction.Release, is PressInteraction.Cancel -> count = (count - 1).coerceAtLeast(0)
+                }
+                val next = count > 0
+                if (next != pressed) {
+                    pressed = next
+                    invalidateDraw()
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (pressed) {
+            val dark = currentValueOf(LocalClearColors).isDark
+            drawRect(if (dark) Color.White else Color.Black, alpha = if (dark) 0.08f else 0.05f)
+        }
+    }
 }
 
 private class PressNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {

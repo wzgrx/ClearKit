@@ -1,16 +1,21 @@
 package io.github.wzgrx.clearkit.ui.shell
 
 import android.app.Activity
+import android.content.Context
 import android.content.ContextWrapper
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -33,19 +39,25 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -55,13 +67,18 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.wzgrx.clearkit.ui.components.CardFlow
+import io.github.wzgrx.clearkit.ui.components.ClearConfirmHost
 import io.github.wzgrx.clearkit.ui.components.ClearToastHost
+import io.github.wzgrx.clearkit.ui.components.ClearToastState
 import io.github.wzgrx.clearkit.ui.components.CloseCard
 import io.github.wzgrx.clearkit.ui.components.IconButton
+import io.github.wzgrx.clearkit.ui.components.LocalBottomSlotManagesInsets
 import io.github.wzgrx.clearkit.ui.components.LocalCardFlow
+import io.github.wzgrx.clearkit.ui.components.LocalClearConfirm
 import io.github.wzgrx.clearkit.ui.components.LocalClearToast
 import io.github.wzgrx.clearkit.ui.components.LocalHideSectionLabels
 import io.github.wzgrx.clearkit.ui.components.Text
+import io.github.wzgrx.clearkit.ui.components.rememberClearConfirmController
 import io.github.wzgrx.clearkit.ui.components.rememberClearToastState
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.Glass
@@ -69,14 +86,28 @@ import io.github.wzgrx.clearkit.ui.motion.LocalGlassBackdrop
 import io.github.wzgrx.clearkit.ui.motion.headerGlass
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlin.math.roundToInt
 
 /** 页签页底部要让出的高度（悬浮底栏 + 系统导航条）；二级页是 0。 */
 val LocalTabBarInset = staticCompositionLocalOf { 0.dp }
 
 /** 仅悬浮底栏读取这项预算；调用方可在列表滚动期间暂停背景取景。 */
 val LocalTabBackdropEnabled = staticCompositionLocalOf<() -> Boolean> { { true } }
+
+/** 当前激活根页签的 `key`（单页深链模式下为 null）。 */
+val LocalActiveTabKey = staticCompositionLocalOf<String?> { null }
+
+/** 当前页签是否可见（页签被切走或被二级页完全遮盖时为 false，可用于暂停后台轮询刷新）。 */
+val LocalTabVisible = compositionLocalOf { true }
+
+/** 用户重复点击当前所在页签的递增序号（页面可监听它执行“回到顶部 / 刷新”）。 */
+val LocalTabReselect = compositionLocalOf { 0 }
+
+/** 外壳底部持久停靠栏（如待重启提示条、同步警告条）的动态占高，页面滚动底部与 Toast 自动避让。 */
+val LocalBottomOverlayInset = compositionLocalOf { 0.dp }
 
 /**
  * 页签列表滚动预算控制器：由 [ClearShell] 内置提供，[PageFrame] 与 [LazyPageFrame] 在根页签滑动期间自动暂停
@@ -104,14 +135,24 @@ class ScrollBackdropBudget {
 
 val LocalScrollBackdropBudget = compositionLocalOf<ScrollBackdropBudget?> { null }
 
-/** 将任意滚动容器的 `isScrollInProgress` 接入 [LocalScrollBackdropBudget]（仅根页签需要调用）。 */
+/**
+ * 公开滚动取景预算绑定器（v2.5.0）：将任意自定义 `LazyColumn` / `LazyVerticalGrid` / `ScrollState`
+ * 的滚动状态接入 [LocalScrollBackdropBudget]。隐藏页签与压在二级页下的旧列表不会污染取景预算，
+ * 滚动停止后静默 120ms 自动恢复（再次滚动会立即取消延迟）。
+ */
 @Composable
-internal fun BindTabScrollBackdropBudget(key: String, isScrollInProgress: () -> Boolean) {
+fun BindScrollBackdropBudget(
+    key: String,
+    isScrolling: () -> Boolean,
+    onlyWhenTabVisible: Boolean = true,
+) {
     val budget = LocalScrollBackdropBudget.current ?: return
-    LaunchedEffect(budget, key) {
-        snapshotFlow(isScrollInProgress)
+    val visible = if (onlyWhenTabVisible) LocalTabVisible.current && LocalPageDepth.current == 0 else true
+    val currentScrolling = rememberUpdatedState(isScrolling)
+    LaunchedEffect(budget, key, visible) {
+        snapshotFlow { visible && currentScrolling.value() }
             .distinctUntilChanged()
-            .collect { active ->
+            .collectLatest { active ->
                 budget.setScrolling(key, active)
                 if (!active) {
                     delay(120L)
@@ -119,12 +160,18 @@ internal fun BindTabScrollBackdropBudget(key: String, isScrollInProgress: () -> 
                 }
             }
     }
-    DisposableEffect(budget, key) {
+    DisposableEffect(budget, key, visible) {
         onDispose {
             budget.setScrolling(key, false)
             budget.restoreIfIdle()
         }
     }
+}
+
+/** 内部兼容委托：复用公开 [BindScrollBackdropBudget]。 */
+@Composable
+internal fun BindTabScrollBackdropBudget(key: String, isScrollInProgress: () -> Boolean) {
+    BindScrollBackdropBudget(key = key, isScrolling = isScrollInProgress, onlyWhenTabVisible = true)
 }
 
 /** 回到页签的次数，见 [rememberTabReturns]。 */
@@ -138,12 +185,124 @@ private val LocalTabReturns = staticCompositionLocalOf<State<Int>> { mutableIntS
 fun rememberTabReturns(): Int = LocalTabReturns.current.value
 
 /**
- * App 外壳（规范 v1 “框架”）：底部四个页签（首页 · 功能 · 特色页 · 我的），二级页压在上面。
- * 页签页上浮一条液态玻璃底栏，内容从它下面滚过去。转场照 HyperOS 系统的 Activity 转场（见 [PageStack]、[PageMotion]）：
- * 二级页从右边整页滑进来，下面一层（连同底栏）左移 1/4 并压暗；返回反过来，系统返回手势跟手。
- * 页签之间直接切换（和系统应用一样）；访问过的页签留在组合里，切回来不重新组合。
- * [entry] 是从宿主、通知打开的页：是页签就停在那个页签，不是就只显示那一页，返回即 [onExit]。
- * 每页的滚动位置、展开的分组都在（页留在组合里；放掉组合的也由状态容器记住）。页面要知道自己是哪页用 [LocalPageRoute]。
+ * [ClearShell] 外部导航与深链直驱控制器（v2.5.0）：
+ * 允许 `Activity.onNewIntent`、通知深链或 ViewModel 在不重建整棵 Compose 树（无需 `key(epoch)` Hack）的情况下
+ * 直接切换根页签、压入/替换二级路由、回退到根页并实时观测当前活跃页签与栈深。
+ */
+@Stable
+class ClearShellController {
+    private var boundNavigator: Navigator? = null
+    private var boundTabs: List<ShellTab> = emptyList()
+    private var boundTabOf: ((String) -> Int?)? = null
+    private var boundSelectTab: ((Int) -> Unit)? = null
+    private val pendingActions = ArrayDeque<() -> Unit>()
+
+    var currentTabIndex by mutableIntStateOf(0)
+        internal set
+    var activeTabKey by mutableStateOf<String?>(null)
+        internal set
+    var topRoute by mutableStateOf<String?>(null)
+        internal set
+    var stackDepth by mutableIntStateOf(0)
+        internal set
+
+    val isAttached: Boolean get() = boundNavigator != null
+
+    internal fun attach(
+        navigator: Navigator,
+        tabs: List<ShellTab>,
+        tabOf: (String) -> Int?,
+        selectTab: (Int) -> Unit,
+    ) {
+        boundNavigator = navigator
+        boundTabs = tabs
+        boundTabOf = tabOf
+        boundSelectTab = selectTab
+        syncState(currentTabIndex, tabs, navigator)
+        while (pendingActions.isNotEmpty()) {
+            pendingActions.removeFirst().invoke()
+        }
+    }
+
+    internal fun detach(navigator: Navigator) {
+        if (boundNavigator === navigator) {
+            boundNavigator = null
+            boundTabOf = null
+            boundSelectTab = null
+        }
+    }
+
+    internal fun syncState(tabIndex: Int, tabs: List<ShellTab>, navigator: Navigator) {
+        currentTabIndex = tabIndex
+        activeTabKey = tabs.getOrNull(tabIndex)?.key
+        topRoute = navigator.top
+        stackDepth = navigator.depth
+    }
+
+    private fun runOrEnqueue(action: () -> Unit) {
+        if (boundNavigator != null) action() else pendingActions.addLast(action)
+    }
+
+    fun open(route: String, allowDuplicate: Boolean = false) = runOrEnqueue {
+        boundNavigator?.open(route, allowDuplicate = allowDuplicate)
+    }
+
+    fun replace(route: String) = runOrEnqueue {
+        boundNavigator?.replace(route)
+    }
+
+    fun selectTab(index: Int, clearStack: Boolean = false) = runOrEnqueue {
+        if (clearStack) boundNavigator?.clear()
+        boundSelectTab?.invoke(index)
+    }
+
+    fun selectTabByKey(key: String, clearStack: Boolean = false) = runOrEnqueue {
+        val idx = boundTabOf?.invoke(key) ?: boundTabs.indexOfFirst { it.key == key }.takeIf { it >= 0 }
+        if (idx != null) {
+            if (clearStack) boundNavigator?.clear()
+            boundSelectTab?.invoke(idx)
+        }
+    }
+
+    /** 外部深链路由直驱：若 [route] 命中页签则切换该页签并按需清空二级栈，否则直接压入对应二级路由。 */
+    fun navigateTo(route: String, clearStackOnTab: Boolean = true) = runOrEnqueue {
+        val tabIdx = boundTabOf?.invoke(route)
+        if (tabIdx != null) {
+            if (clearStackOnTab) boundNavigator?.clear()
+            boundSelectTab?.invoke(tabIdx)
+        } else if (route.isNotEmpty()) {
+            boundNavigator?.open(route)
+        }
+    }
+
+    fun popToRoot() = runOrEnqueue {
+        boundNavigator?.clear()
+    }
+
+    fun popUpTo(route: String, inclusive: Boolean = false): Boolean =
+        boundNavigator?.popUpTo(route, inclusive) ?: false
+
+    fun back() = runOrEnqueue {
+        boundNavigator?.back()
+    }
+}
+
+@Composable
+fun rememberClearShellController(): ClearShellController = remember { ClearShellController() }
+
+private val StackListSaver = listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() },
+)
+
+/**
+ * App 外壳（规范 v1 / v2.5 “框架”）：
+ * - 页面栈支持 `rememberSaveable` 配置重建/进程恢复持久化，彻底解决深浅切换或后台回收丢栈；
+ * - 支持外部 [controller] 深链直驱、[toastState] 外部受控提示、[singleEntryRoute] 单页深链模式、
+ *   [doubleBackToExitText] 首页二次返回防误退、[deferGlassMs] 冷启首帧玻璃延迟、
+ *   [bottomDock] 底部持久停靠栏动态 Insets 协商与 [floatingOverlay] 全局浮层槽位；
+ * - 统一提供 [LocalActiveTabKey] / [LocalTabVisible] / [LocalTabReselect] / [LocalBottomOverlayInset]，
+ *   大字体动态联动 `TabBarSize.spaceFor(fontScale)`，并在平板/折叠屏 `MEDIUM` 态按 [maxMediumContentWidth] 居中限宽。
  */
 @Composable
 fun ClearShell(
@@ -153,45 +312,113 @@ fun ClearShell(
     onExit: (() -> Unit)? = null,
     onStart: (Navigator) -> Unit = {},
     adaptive: Boolean = false,
+    controller: ClearShellController? = null,
+    toastState: ClearToastState? = null,
+    singleEntryRoute: String? = null,
+    doubleBackToExitText: String? = null,
+    deferGlassMs: Long = 0L,
+    bottomDock: (@Composable () -> Unit)? = null,
+    floatingOverlay: (@Composable BoxScope.() -> Unit)? = null,
+    maxMediumContentWidth: Dp = 680.dp,
     tab: @Composable (ShellTab) -> Unit,
     page: @Composable (String) -> Unit,
 ) {
-    val single = entry.isNotEmpty() && tabOf(entry) == null
-    val stack = remember { mutableStateListOf<String>().apply { if (single) add(entry) } }
+    val resolvedEntry = singleEntryRoute?.takeIf { it.isNotEmpty() } ?: entry
+    val single = !singleEntryRoute.isNullOrEmpty() || (resolvedEntry.isNotEmpty() && tabOf(resolvedEntry) == null)
+    val stack = rememberSaveable(single, resolvedEntry, saver = StackListSaver) {
+        mutableStateListOf<String>().apply { if (single && resolvedEntry.isNotEmpty()) add(resolvedEntry) }
+    }
     val saved = rememberSaveableStateHolder()
-    val nav = remember { Navigator(stack, if (single) onExit else null, saved::removeState) }
+    val nav = remember(stack, single, onExit) { Navigator(stack, if (single) onExit else null, saved::removeState) }
     val scrollBudget = remember { ScrollBackdropBudget() }
-    val toastState = rememberClearToastState()
-    var current by rememberSaveable { mutableIntStateOf(tabOf(entry) ?: 0) }
-    // 返回：栈里有页时由页面栈处理（预测式返回跟手）；页面有离开确认时先问；单页入口在栈底时退出；页签页不在第一个时回第一个
+    val resolvedToast = toastState ?: rememberClearToastState()
+    val outerConfirm = LocalClearConfirm.current
+    val fallbackConfirm = rememberClearConfirmController()
+    val resolvedConfirm = outerConfirm ?: fallbackConfirm
+    var current by rememberSaveable { mutableIntStateOf(tabOf(resolvedEntry) ?: 0) }
+    val reselectCounts = remember { mutableStateMapOf<Int, Int>() }
+    val view = LocalView.current
+
+    fun selectTab(index: Int) {
+        if (tabs.isEmpty()) return
+        val clamped = index.coerceIn(0, tabs.lastIndex)
+        if (clamped == current) {
+            reselectCounts[clamped] = (reselectCounts[clamped] ?: 0) + 1
+        } else {
+            current = clamped
+        }
+    }
+
+    if (controller != null) {
+        DisposableEffect(controller, nav, tabs) {
+            controller.attach(nav, tabs, tabOf, ::selectTab)
+            onDispose { controller.detach(nav) }
+        }
+        LaunchedEffect(controller, current, tabs, nav.top, nav.depth) {
+            controller.syncState(current, tabs, nav)
+        }
+    }
+
+    // 返回：栈里有页时由页面栈处理（预测式返回跟手）；页面有离开确认时先问；单页入口在栈底时退出；
+    // 页签页不在第一个时回第一个；在第一个且配置了 doubleBackToExitText 时按 2s 双击确认退出。
     val guarded = nav.guard != null
     val root = if (single) 1 else 0
-    BackHandler(enabled = stack.isEmpty() && current != 0) { current = 0 }
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    BackHandler(enabled = !single && stack.isEmpty() && current != 0) { current = 0 }
+    BackHandler(enabled = !single && stack.isEmpty() && current == 0 && !doubleBackToExitText.isNullOrEmpty()) {
+        val now = SystemClock.elapsedRealtime()
+        if (lastBackPressMs != 0L && now - lastBackPressMs <= 2000L) {
+            lastBackPressMs = 0L
+            if (onExit != null) onExit.invoke() else findHostActivity(view.context)?.finish()
+        } else {
+            lastBackPressMs = now
+            resolvedToast.show(doubleBackToExitText.orEmpty(), durationMs = 2000L, replaceCurrent = true)
+        }
+    }
     BackHandler(enabled = guarded || (single && stack.size <= root)) { nav.back() }
     LaunchedEffect(Unit) { if (!single) onStart(nav) }
+
+    var glassReady by remember(deferGlassMs) { mutableStateOf(deferGlassMs <= 0L) }
+    LaunchedEffect(deferGlassMs) {
+        if (deferGlassMs > 0L) {
+            withFrameNanos { }
+            withFrameNanos { }
+            delay(deferGlassMs)
+            glassReady = true
+        }
+    }
+
     val reduceMotion = Clear.reduceMotion
+    val density = LocalDensity.current
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dynamicTabSpace = TabBarSize.spaceFor(density.fontScale)
     // 从二级页回到页签的次数（见 rememberTabReturns）
     val returns = remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { snapshotFlow { stack.isEmpty() }.drop(1).collect { if (it) returns.intValue++ } }
     DropWindowBackground()
-    val windowWidthDp = with(LocalDensity.current) {
+
+    val windowWidthDp = with(density) {
         LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
     }
     val sizeClass = clearWindowSizeClass(if (windowWidthDp > 0) windowWidthDp else 360)
     val useRail = adaptive && sizeClass != ClearWindowSizeClass.COMPACT
-    val toastBottom = if (stack.isEmpty() && !single && !useRail) {
-        TabBarSize.space + navBar + 4.dp
-    } else {
-        navBar + 16.dp
-    }
+
+    var dockHeightPx by remember { mutableIntStateOf(0) }
+    val dockInset = if (bottomDock != null) with(density) { dockHeightPx.toDp() } else 0.dp
+    val showBottomTabBar = stack.isEmpty() && !single && !useRail
+    val baseBottomInset = if (showBottomTabBar) dynamicTabSpace + navBar else navBar
+    val toastBottom = (if (showBottomTabBar) dynamicTabSpace + navBar + 4.dp else navBar + 16.dp) + dockInset
+    val activeTabKey = if (single) null else tabs.getOrNull(current.coerceIn(0, tabs.lastIndex.coerceAtLeast(0)))?.key
+
     CompositionLocalProvider(
         LocalNavigator provides nav,
         LocalScrollBackdropBudget provides scrollBudget,
-        LocalClearToast provides toastState,
+        LocalClearToast provides resolvedToast,
+        LocalClearConfirm provides resolvedConfirm,
         LocalWindowSizeClass provides sizeClass,
+        LocalActiveTabKey provides activeTabKey,
+        LocalBottomOverlayInset provides dockInset,
     ) {
-        // 不再铺整屏底色：页面栈的每一页自己画不透明底色，把整屏盖满（多铺一层，GPU 每帧多填一整屏）
         Box(Modifier.fillMaxSize()) {
             PageStack(
                 stack = stack,
@@ -201,17 +428,22 @@ fun ClearShell(
                 originOf = nav::originOf,
                 onDropOrigin = nav::pruneOrigin,
                 reduceMotion = reduceMotion,
+                originCornerRadiusOf = nav::originCornerRadiusDpOf,
                 base = if (single) null else { shown ->
                     CompositionLocalProvider(LocalTabReturns provides returns) {
                         TabBase(
                             tabs = tabs,
                             current = current,
                             shown = shown,
-                            inset = if (useRail) navBar else TabBarSize.space + navBar,
+                            inset = if (useRail) navBar else dynamicTabSpace + navBar,
                             navBar = navBar,
                             useRail = useRail,
+                            sizeClass = sizeClass,
+                            maxMediumContentWidth = maxMediumContentWidth,
+                            glassReady = glassReady,
                             scrollBudget = scrollBudget,
-                            onSelect = { current = it },
+                            reselectCountOf = { idx -> reselectCounts[idx] ?: 0 },
+                            onSelect = ::selectTab,
                         ) { t ->
                             saved.SaveableStateProvider("tab:${t.key}") { tab(t) }
                         }
@@ -219,13 +451,37 @@ fun ClearShell(
                 },
                 page = page,
             )
+            if (bottomDock != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(bottom = baseBottomInset)
+                        .consumeWindowInsets(WindowInsets.navigationBars)
+                        .onSizeChanged { dockHeightPx = it.height },
+                ) {
+                    bottomDock()
+                }
+            }
+            if (floatingOverlay != null) {
+                floatingOverlay()
+            }
             ClearToastHost(
-                state = toastState,
+                state = resolvedToast,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 bottomPadding = toastBottom,
             )
+            if (outerConfirm == null) {
+                ClearConfirmHost(controller = resolvedConfirm)
+            }
         }
     }
+}
+
+private fun findHostActivity(context: Context): Activity? {
+    var ctx = context
+    while (ctx is ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
+    return ctx as? Activity
 }
 
 /**
@@ -239,16 +495,17 @@ fun DropWindowBackground() {
     LaunchedEffect(view) {
         withFrameNanos { }
         withFrameNanos { }
-        var ctx = view.context
-        while (ctx is ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
-        (ctx as? Activity)?.window?.setBackgroundDrawable(null)
+        findHostActivity(view.context)?.window?.setBackgroundDrawable(null)
     }
 }
 
 /**
- * 页签那一层（页面栈的最底层）：当前页签和它上面浮着的液态玻璃底栏，压上二级页时一起左移、压暗。
- * 访问过的页签都留在组合里，不是当前的不摆放（不画、不接触摸）；切页签只是换一个摆放，不重新组合。
- * 玻璃底栏要取页签内容做背景：这一层画出来、且未处于高速滑动节流时才取。被二级页盖住停着时（透明度 0）不取。
+ * 页签那一层（页面栈的最底层）：当前页签和它上面浮着的液态玻璃底栏（或大屏侧边导航轨），压上二级页时一起退移、压暗。
+ * v2.5.0：
+ * - 非当前页签在有界约束下跳过离屏测量，旋转/弹软键盘不再同时全量测量 4 个页签；
+ * - 向下提供 [LocalTabVisible] 与 [LocalTabReselect]；
+ * - `MEDIUM` 折叠屏展开态自动居中限宽 [maxMediumContentWidth]；
+ * - `GlassNavRail` 同样接入实时 `LocalGlassBackdrop` 液态玻璃取景。
  */
 @Composable
 private fun TabBase(
@@ -258,58 +515,193 @@ private fun TabBase(
     inset: Dp,
     navBar: Dp,
     useRail: Boolean,
+    sizeClass: ClearWindowSizeClass,
+    maxMediumContentWidth: Dp,
+    glassReady: Boolean,
     scrollBudget: ScrollBackdropBudget,
+    reselectCountOf: (Int) -> Int,
     onSelect: (Int) -> Unit,
     tab: @Composable (ShellTab) -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
-    val capture = Clear.glass && Glass.supported && shown.value && LocalTabBackdropEnabled.current() && scrollBudget.backdropAllowed
+    val capture = glassReady && Clear.glass && Glass.supported && shown.value && LocalTabBackdropEnabled.current() && scrollBudget.backdropAllowed
     val visited = remember { mutableStateListOf(current) }
     LaunchedEffect(current) {
         if (current !in visited) visited += current
     }
     val renderIndices = if (current in visited) visited else visited + current
-    if (useRail) {
-        Row(Modifier.fillMaxSize().background(Clear.colors.ground)) {
-            CompositionLocalProvider(LocalGlassBackdrop provides null) {
-                GlassNavRail(tabs = tabs, selected = current, onSelect = onSelect)
-            }
-            Box(Modifier.weight(1f).fillMaxSize()) {
-                renderIndices.forEach { i ->
-                    key(i) {
-                        val isCurrent by rememberUpdatedState(i == current)
-                        Box(
-                            Modifier.fillMaxSize().layout { measurable, constraints ->
+
+    @Composable
+    fun RenderTabs(modifier: Modifier) {
+        Box(modifier) {
+            renderIndices.forEach { i ->
+                key(i) {
+                    val isCurrent by rememberUpdatedState(i == current)
+                    val tabVisible = isCurrent && shown.value
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .layout { measurable, constraints ->
+                                // 非当前页签跳过离屏测量（保留组合与滚动状态），有界约束下直接返回零摆放
+                                if (!isCurrent && constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
+                                    return@layout layout(constraints.maxWidth, constraints.maxHeight) { }
+                                }
                                 val p = measurable.measure(constraints)
                                 layout(p.width, p.height) { if (isCurrent) p.place(0, 0) }
                             },
+                    ) {
+                        CompositionLocalProvider(
+                            LocalTabBarInset provides inset,
+                            LocalTabVisible provides tabVisible,
+                            LocalTabReselect provides reselectCountOf(i),
                         ) {
-                            CompositionLocalProvider(LocalTabBarInset provides inset) { tab(tabs[i.coerceIn(0, tabs.lastIndex)]) }
+                            tab(tabs[i.coerceIn(0, tabs.lastIndex)])
                         }
                     }
                 }
             }
         }
+    }
+
+    if (useRail) {
+        Box(Modifier.fillMaxSize().background(Clear.colors.ground)) {
+            Row(Modifier.fillMaxSize().then(if (capture) Modifier.layerBackdrop(backdrop) else Modifier)) {
+                Spacer(Modifier.width(92.dp))
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    val contentMod = if (sizeClass == ClearWindowSizeClass.MEDIUM) {
+                        Modifier.widthIn(max = maxMediumContentWidth).fillMaxSize()
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                    RenderTabs(contentMod)
+                }
+            }
+            CompositionLocalProvider(LocalGlassBackdrop provides if (capture) backdrop else null) {
+                GlassNavRail(
+                    tabs = tabs,
+                    selected = current,
+                    onSelect = onSelect,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                )
+            }
+        }
         return
     }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (capture) Modifier.layerBackdrop(backdrop) else Modifier)) {
-            renderIndices.forEach { i ->
-                key(i) {
-                    val isCurrent by rememberUpdatedState(i == current)
-                    Box(
-                        Modifier.fillMaxSize().layout { measurable, constraints ->
-                            val p = measurable.measure(constraints)
-                            layout(p.width, p.height) { if (isCurrent) p.place(0, 0) }
-                        },
-                    ) {
-                        CompositionLocalProvider(LocalTabBarInset provides inset) { tab(tabs[i.coerceIn(0, tabs.lastIndex)]) }
-                    }
-                }
-            }
-        }
+        RenderTabs(Modifier.fillMaxSize().then(if (capture) Modifier.layerBackdrop(backdrop) else Modifier))
         CompositionLocalProvider(LocalGlassBackdrop provides if (capture) backdrop else null) {
             GlassTabBar(tabs, current, bottom = navBar, modifier = Modifier.align(Alignment.BottomCenter)) { onSelect(it) }
+        }
+    }
+}
+
+/** 根据列表滚动位置计算 [CollapsingPageHeader] 的收折比例 `[0f, 1f]`（纯函数，可 JVM 单测）。 */
+fun computeCollapseFraction(
+    firstVisibleItemIndex: Int,
+    firstVisibleItemScrollOffset: Int,
+    collapseRangePx: Float,
+): Float {
+    if (collapseRangePx <= 1f) return if (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0) 1f else 0f
+    if (firstVisibleItemIndex > 0) return 1f
+    return (firstVisibleItemScrollOffset.coerceAtLeast(0) / collapseRangePx).coerceIn(0f, 1f)
+}
+
+/** 根据 `ScrollState.value` 计算 [CollapsingPageHeader] 收折比例 `[0f, 1f]`（纯函数，可 JVM 单测）。 */
+fun computeScrollCollapseFraction(scrollOffsetPx: Int, collapseRangePx: Float): Float {
+    if (collapseRangePx <= 1f) return if (scrollOffsetPx > 0) 1f else 0f
+    return (scrollOffsetPx.coerceAtLeast(0) / collapseRangePx).coerceIn(0f, 1f)
+}
+
+/**
+ * 可平滑收折大标题页头（v2.5.0，对标 HyperOS / Miuix `TopAppBar`）：
+ * 列表在顶部时展示 26sp 舒展大标题与副标题；随列表向下滚动 [collapseFraction] 从 `0f` 推进到 `1f`，
+ * 在布局与图层阶段零重组平滑收折为 20sp 紧凑顶栏并渐显轻质磨砂底边。
+ */
+@Composable
+fun CollapsingPageHeader(
+    title: String,
+    collapseFraction: () -> Float,
+    modifier: Modifier = Modifier,
+    subtitle: String = "",
+    onBack: (() -> Unit)? = null,
+    statusBar: Boolean = true,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    val c = Clear.colors
+    val reduce = Clear.reduceMotion
+    val isScrolled by remember(collapseFraction) { derivedStateOf { collapseFraction() > 0.04f } }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .headerGlass(isScrolled)
+            .then(if (statusBar) Modifier.statusBarsPadding() else Modifier),
+    ) {
+        // 紧凑顶栏行：始终保留操作按钮与返回键，收折后渐显 20sp 紧凑标题
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = if (onBack != null) 4.dp else 20.dp, end = if (onBack != null) 10.dp else 16.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                IconButton(ClearIcons.Back, "返回", onBack)
+                Spacer(Modifier.width(2.dp))
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer {
+                        val p = collapseFraction().coerceIn(0f, 1f)
+                        alpha = if (reduce) {
+                            if (p >= 0.5f) 1f else 0f
+                        } else {
+                            ((p - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                        }
+                        translationY = if (reduce) 0f else (1f - p) * 6.dp.toPx()
+                    },
+            ) {
+                Text(title, style = Clear.type.title, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotEmpty()) {
+                    Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(if (onBack == null) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                actions()
+            }
+        }
+        // 大标题展开区：在 layout + graphicsLayer 阶段随 collapseFraction 平滑收拢高度与透明度，零重组
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val p = collapseFraction().coerceIn(0f, 1f)
+                    val visibleFactor = if (reduce) (if (p < 0.5f) 1f else 0f) else (1f - p)
+                    val h = (placeable.height * visibleFactor).roundToInt().coerceAtLeast(0)
+                    layout(placeable.width, h) {
+                        if (h > 0) {
+                            placeable.placeRelativeWithLayer(0, 0) {
+                                alpha = if (reduce) visibleFactor else (1f - p * 1.45f).coerceIn(0f, 1f)
+                                translationY = if (reduce) 0f else -p * 12.dp.toPx()
+                            }
+                        }
+                    }
+                }
+                .padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+        ) {
+            Text(title, style = Clear.type.pageTitle, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    style = Clear.type.body.copy(fontSize = Clear.type.label.fontSize, lineHeight = Clear.type.label.lineHeight),
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -347,15 +739,16 @@ fun PageHeader(
                 Text(subtitle, style = if (big) Clear.type.body.copy(fontSize = Clear.type.label.fontSize, lineHeight = Clear.type.label.lineHeight) else Clear.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(if (big) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+        Row(horizontalArrangement = Arrangement.spacedBy(if (big) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
     }
 }
 
 /**
- * 一页的骨架：页头、可滚动的内容、可选的底部按钮。页签页（[back] 为 false）没有返回键，底部让出悬浮底栏。
- * 内容里的行按顺序拼成卡片（见 [CardFlow]）；[flowKey] 变了重新开始拼。[top] 放在页头下、滚动区外（例如“示意图 / 列表”切换）。
- * 长列表 / 多区块页面优先使用虚拟化的 [LazyPageFrame]。
- * 不用 [ClearShell] 的模块（自己有导航）传 [onBack]、[bottomInset]（列表底部要让出的高度），[statusBar] 为 false 时页头不再让状态栏。
+ * 一页的骨架：页头、可滚动的内容、可选的底部按钮与可选浮层（[floatingOverlay]）。
+ * v2.5.0：
+ * - [enableGlassBackdrop] 或传入 [floatingOverlay] 时按需为二级页提供 `LocalGlassBackdrop`（复用滚动取景预算节流），让 `FloatingActionBar` 等浮层真正启用液态玻璃；
+ * - 自动避让 [LocalBottomOverlayInset]（外壳底部持久停靠栏）；
+ * - [bottom] 槽位内提供 `LocalBottomSlotManagesInsets = true` 并消费 `WindowInsets.navigationBars`，杜绝 `BottomActions` 双倍底距。
  */
 @Composable
 fun PageFrame(
@@ -370,10 +763,13 @@ fun PageFrame(
     onBack: (() -> Unit)? = null,
     statusBar: Boolean = true,
     bottomInset: Dp? = null,
+    enableGlassBackdrop: Boolean = false,
+    floatingOverlay: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val backAction: (() -> Unit)? = if (!back) null else onBack ?: LocalNavigator.current.let { nav -> { nav.back() } }
     val tabInset: Dp = bottomInset ?: if (back) 0.dp else LocalTabBarInset.current
+    val dockInset: Dp = if (bottomInset == null) LocalBottomOverlayInset.current else 0.dp
     val navBarInset: Dp = if (back && bottom == null && bottomInset == null) {
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     } else {
@@ -382,35 +778,60 @@ fun PageFrame(
     val scrollState = rememberScrollState()
     val scrolled by remember(scrollState) { derivedStateOf { scrollState.value > 0 } }
     val routeKey = LocalPageRoute.current ?: title
+    val needsLocalBackdrop = enableGlassBackdrop || floatingOverlay != null
+    val localBackdrop = if (needsLocalBackdrop) rememberLayerBackdrop() else null
+    val localBudget = if (needsLocalBackdrop) remember { ScrollBackdropBudget() } else null
     if (!back) {
         BindTabScrollBackdropBudget(key = "page:$routeKey") { scrollState.isScrollInProgress }
     }
-    // 在页面栈里时底色已经由页面栈画了，不再叠一层整屏底色
-    Column(Modifier.fillMaxSize().then(if (LocalPageGroundDrawn.current) Modifier else Modifier.background(Clear.colors.ground))) {
-        PageHeader(title, subtitle, onBack = backAction, statusBar = statusBar, scrolled = scrolled, actions = actions)
-        top?.invoke()
-        CompositionLocalProvider(
-            LocalCardFlow provides remember(flowKey) { CardFlow() },
-            LocalHideSectionLabels provides hideSectionLabels,
-        ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .then(if (bottom == null) Modifier.imePadding() else Modifier)
-                    .verticalScroll(scrollState)
-                    .padding(top = 4.dp),
+    if (localBudget != null) {
+        CompositionLocalProvider(LocalScrollBackdropBudget provides localBudget) {
+            BindScrollBackdropBudget(key = "local-page:$routeKey", isScrolling = { scrollState.isScrollInProgress }, onlyWhenTabVisible = false)
+        }
+    }
+    val captureLocal = localBackdrop != null && localBudget != null && Clear.glass && Glass.supported && localBudget.backdropAllowed
+
+    Box(Modifier.fillMaxSize().then(if (LocalPageGroundDrawn.current) Modifier else Modifier.background(Clear.colors.ground))) {
+        Column(Modifier.fillMaxSize()) {
+            PageHeader(title, subtitle, onBack = backAction, statusBar = statusBar, scrolled = scrolled, actions = actions)
+            top?.invoke()
+            CompositionLocalProvider(
+                LocalCardFlow provides remember(flowKey) { CardFlow() },
+                LocalHideSectionLabels provides hideSectionLabels,
             ) {
-                content()
-                CloseCard()
-                Spacer(Modifier.height(24.dp + tabInset + navBarInset))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .then(if (captureLocal) Modifier.layerBackdrop(localBackdrop) else Modifier)
+                        .then(if (bottom == null) Modifier.imePadding() else Modifier)
+                        .verticalScroll(scrollState)
+                        .padding(top = 4.dp),
+                ) {
+                    content()
+                    CloseCard()
+                    Spacer(Modifier.height(24.dp + tabInset + navBarInset + dockInset))
+                }
+            }
+            if (bottom != null) {
+                val bottomMod = when {
+                    back && bottomInset == null -> Modifier.navigationBarsPadding().imePadding().consumeWindowInsets(WindowInsets.navigationBars)
+                    !back && tabInset > 0.dp -> Modifier.padding(bottom = tabInset + dockInset).imePadding().consumeWindowInsets(WindowInsets.navigationBars)
+                    else -> Modifier.padding(bottom = dockInset).imePadding().consumeWindowInsets(WindowInsets.navigationBars)
+                }
+                CompositionLocalProvider(
+                    LocalBottomSlotManagesInsets provides true,
+                    LocalGlassBackdrop provides if (captureLocal) localBackdrop else LocalGlassBackdrop.current,
+                ) {
+                    Box(bottomMod) { bottom() }
+                }
             }
         }
-        if (bottom != null) {
-            when {
-                back && bottomInset == null -> Box(Modifier.navigationBarsPadding().imePadding()) { bottom() }
-                !back && tabInset > 0.dp -> Box(Modifier.padding(bottom = tabInset).imePadding()) { bottom() }
-                else -> Box(Modifier.imePadding()) { bottom() }
+        if (floatingOverlay != null) {
+            CompositionLocalProvider(
+                LocalGlassBackdrop provides if (captureLocal) localBackdrop else LocalGlassBackdrop.current,
+            ) {
+                floatingOverlay()
             }
         }
     }

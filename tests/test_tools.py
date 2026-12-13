@@ -27,6 +27,7 @@ def _load_module(name: str, path: Path):
 svg2vector = _load_module("svg2vector", KIT / "tools" / "svg2vector.py")
 new_module = _load_module("new_module", KIT / "tools" / "new_module.py")
 check_api = _load_module("check_api", KIT / "tools" / "check_api.py")
+check_docs = _load_module("check_docs", KIT / "tools" / "check_docs.py")
 
 
 class Svg2VectorTest(unittest.TestCase):
@@ -353,6 +354,77 @@ class CheckApiGuardTest(unittest.TestCase):
             "class SmoothRoundRectDrawable(",
         ]:
             self.assertIn(expected, view_api, f"clearkit-view.api 缺少关键签名：{expected}")
+
+    def test_semantic_annotations_retained_and_diff_classifies_breaking_vs_additive(self):
+        src_v1 = """
+        package demo.ui
+
+        @Immutable
+        data class DemoColors(val accent: Int)
+
+        @Stable
+        class DemoController
+
+        @Composable
+        fun DemoRow(title: String, checked: Boolean = false) {}
+
+        object DemoHelper {
+            @JvmOverloads
+            fun format(value: Int, unit: String = "") : String = ""
+        }
+        """
+        api_v1 = check_api.extract_source_api(src_v1)
+        self.assertTrue(any("@Immutable data class DemoColors(" in s for s in api_v1), api_v1)
+        self.assertTrue(any("@Stable class DemoController" in s for s in api_v1), api_v1)
+        self.assertTrue(any("@Composable fun DemoRow(" in s for s in api_v1), api_v1)
+        self.assertTrue(any("@JvmOverloads DemoHelper.fun format(" in s for s in api_v1), api_v1)
+
+        # 纯尾部追加默认参数 + 新增函数 -> ADDITIVE，0 BREAKING
+        src_additive = src_v1.replace(
+            "fun DemoRow(title: String, checked: Boolean = false) {}",
+            "fun DemoRow(title: String, checked: Boolean = false, enabled: Boolean = true) {}\n@Composable\nfun DemoBadge(text: String) {}",
+        )
+        breaking_add, additive_add = check_api.classify_api_diff(api_v1, check_api.extract_source_api(src_additive))
+        self.assertEqual(breaking_add, [], f"纯增量变更不应判定为 BREAKING：{breaking_add}")
+        self.assertEqual(len(additive_add), 2, additive_add)
+
+        # 删除 @Immutable 注解 -> BREAKING
+        src_drop_immutable = src_v1.replace("@Immutable\n", "")
+        breaking_ann, _ = check_api.classify_api_diff(api_v1, check_api.extract_source_api(src_drop_immutable))
+        self.assertEqual(len(breaking_ann), 1, "删除 @Immutable 必须被判定为 BREAKING")
+        self.assertIn("[BREAKING]", breaking_ann[0])
+
+        # 删除参数 -> BREAKING
+        src_drop_param = src_v1.replace("checked: Boolean = false", "")
+        breaking_param, _ = check_api.classify_api_diff(api_v1, check_api.extract_source_api(src_drop_param))
+        self.assertEqual(len(breaking_param), 1, breaking_param)
+
+    def test_check_docs_detects_drifted_named_params_in_kotlin_snippets(self):
+        api_index = check_docs.load_api_param_index()
+        bad_snippet = """
+        HostSheet.show(activity, title = "测试", colors = colors) { container ->
+            container.addView(sectionHeader("分组", trailing = "旧参数"))
+        }
+        HostSheet.edit(activity, title = "编辑", colors = colors, onSave = { true }) {
+            addView(textInput(value = "旧参数"))
+        }
+        """
+        errs = check_docs.check_kotlin_snippet(bad_snippet, api_index, "test.md#kotlin-1")
+        joined = "\n".join(errs)
+        self.assertIn("trailing", joined)
+        self.assertIn("onSave", joined)
+        self.assertIn("value", joined)
+
+        good_snippet = """
+        HostSheet.show(activity, title = "测试", colors = colors) { container ->
+            container.addView(sectionHeader("分组", actionLabel = "更多") {})
+        }
+        HostSheet.edit(activity, title = "编辑", colors = colors, onConfirm = { true }) {
+            addView(textInput(initial = "新参数"))
+        }
+        """
+        good_errs = check_docs.check_kotlin_snippet(good_snippet, api_index, "test.md#kotlin-2")
+        self.assertEqual(good_errs, [], f"合法文档示例不应报错：{good_errs}")
 
 
 class RepoGovernanceToolsTest(unittest.TestCase):

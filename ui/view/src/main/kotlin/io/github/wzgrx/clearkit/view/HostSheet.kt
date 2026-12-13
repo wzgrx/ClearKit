@@ -10,9 +10,13 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.SurfaceView
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
@@ -20,8 +24,18 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.abs
+
+/** 宿主端搜索选择抽屉的候选项数据模型（v2.5.0，与 Compose `PickerOption` 对齐）。 */
+data class HostPickerOption<T>(
+    val value: T,
+    val label: String,
+    val detail: String? = null,
+    val keywords: String = "",
+)
 
 /** 主线程按背景视图计数，只有第一层开启虚化，最后一层关闭虚化。 */
 internal class HostSheetBlurRefs<T : Any> {
@@ -42,26 +56,34 @@ internal class HostSheetBlurRefs<T : Any> {
         counts.remove(target)
         return true
     }
+
+    fun isTracked(target: T): Boolean = (counts[target] ?: 0) > 0
 }
 
 /**
- * 宿主进程零依赖底部可拖拽抽屉（规范 v2.2）：
- * - 直接挂入宿主 `Activity.window.decorView`，不依赖 `BottomSheetDialog` / Material / AndroidX，不受宿主 Theme 污染；
- * - 28dp 顶圆角、`colors.handle` 拖拽指示条、可选右上角 44dp 关闭按钮、固定页脚区与真正生效的 86% 视口封顶高度；
- * - 动态监听导航栏与软键盘 Insets 实时调整底距与可滚高度，并在关闭或宿主销毁时彻底释放监听与 Android 12+ 虚化；
- * - 支持 `cancelable`、`dismissGuard` 与便捷二次确认弹层 [confirm]。
+ * 宿主进程零依赖底部可拖拽抽屉（v2.5.0 生产加固版）：
+ * - 优先挂入 [HostOverlayStack.topOverlayFor]，脱离宿主 Theme 与 AndroidAutoSize 污染；
+ * - 接入 [HostBackDispatcherCompat]（API 33 `PRIORITY_OVERLAY` / API 34+ 预测性下拉跟手预览 + `KEYCODE_BACK` 防重复去重）；
+ * - 接入 [HostMotionPolicy]（减敏瞬达 + Android 12+ 跨窗口模糊动态降级与保护宿主原有 `RenderEffect`）；
+ * - 关闭动画期间 `closing = true` 吞触摸防连点卡死，并附 700ms 兜底完成移除；
+ * - 接入 API 30+ [HostInsets.installImeAnimation] 120Hz 软键盘跟手与大字体自适应两行标题栏；
+ * - 提供 `show` / `confirm` / `edit` / `picker` / `multiPicker`（内置顶部搜索栏 + 拼音实时过滤）。
  */
 class HostSheet private constructor(
-    private val overlayRoot: FrameLayout,
+    private val overlayRoot: SheetOverlayLayout,
     private val sheetContainer: LinearLayout,
     private val scrimView: View,
     private val dismissGuard: (() -> Boolean)?,
     private val onDismissCallback: (() -> Unit)?,
 ) {
+    private val main = Handler(Looper.getMainLooper())
     private var dismissed = false
+    private var finishDispatched = false
     private var cleanedUp = false
     private var blurredTarget: View? = null
     private var detachCleanup: (() -> Unit)? = null
+    private var finishFallback: Runnable? = null
+
     private val springY = HostViewSpring(stiffness = 460f, dampingRatio = 0.90f) { y ->
         sheetContainer.translationY = y
         val h = sheetContainer.height.coerceAtLeast(1).toFloat()
@@ -80,17 +102,34 @@ class HostSheet private constructor(
     fun dismiss() {
         if (dismissed) return
         dismissed = true
+        overlayRoot.closing = true
         cleanupResources()
+
+        fun completeDismiss() {
+            if (finishDispatched) return
+            finishDispatched = true
+            finishFallback?.let(main::removeCallbacks)
+            finishFallback = null
+            (overlayRoot.parent as? ViewGroup)?.removeView(overlayRoot)
+            onDismissCallback?.invoke()
+        }
+
+        if (HostMotionPolicy.isReduceMotion(overlayRoot.context) || !overlayRoot.isAttachedToWindow) {
+            completeDismiss()
+            return
+        }
+
+        val fallback = Runnable { completeDismiss() }
+        finishFallback = fallback
+        main.postDelayed(fallback, DISMISS_FALLBACK_MS)
+
         val h = sheetContainer.height.takeIf { it > 0 }?.toFloat() ?: 900f
         scrimView.animate().alpha(0f).setDuration(180L).start()
         sheetContainer.animate()
             .translationY(h)
             .setDuration(200L)
             .setInterpolator(HostSpringInterpolator(1f, 8f))
-            .withEndAction {
-                (overlayRoot.parent as? ViewGroup)?.removeView(overlayRoot)
-                onDismissCallback?.invoke()
-            }
+            .withEndAction { completeDismiss() }
             .start()
     }
 
@@ -107,6 +146,39 @@ class HostSheet private constructor(
         detachCleanup = null
     }
 
+    private fun applyBlur(target: View) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || cleanedUp) return
+        if (blurredTarget != null) return
+        // 保护视频 SurfaceView 与宿主原有 RenderEffect：若目标子树含可见 SurfaceView 或非本库所设的 RenderEffect，则不强行覆盖。
+        if (!blurRefs.isTracked(target) && (containsVisibleSurfaceView(target) || hasForeignRenderEffect(target))) {
+            return
+        }
+        blurredTarget = target
+        if (blurRefs.acquire(target)) {
+            target.setRenderEffect(RenderEffect.createBlurEffect(18f, 18f, Shader.TileMode.CLAMP))
+        }
+    }
+
+    private fun containsVisibleSurfaceView(root: View, depth: Int = 0): Boolean {
+        if (depth > 16 || root.visibility != View.VISIBLE) return false
+        if (root is SurfaceView) return true
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                if (containsVisibleSurfaceView(root.getChildAt(i), depth + 1)) return true
+            }
+        }
+        return false
+    }
+
+    @SuppressLint("DiscouragedPrivateApi")
+    private fun hasForeignRenderEffect(target: View): Boolean = try {
+        val field = View::class.java.getDeclaredField("mRenderEffect")
+        field.isAccessible = true
+        field.get(target) != null
+    } catch (_: Exception) {
+        false
+    }
+
     private fun clearBlur() {
         val target = blurredTarget ?: return
         blurredTarget = null
@@ -118,12 +190,22 @@ class HostSheet private constructor(
     @SuppressLint("ViewConstructor")
     private class SheetOverlayLayout(
         context: Context,
+        private val backDedup: HostBackDedup,
         private val onBackPressed: () -> Unit,
     ) : FrameLayout(context) {
+        var closing: Boolean = false
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            if (closing) return true
+            return super.onInterceptTouchEvent(ev)
+        }
+
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
-                    onBackPressed()
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !closing) {
+                    if (!backDedup.isRepeated(SystemClock.uptimeMillis())) {
+                        onBackPressed()
+                    }
                 }
                 return true
             }
@@ -209,17 +291,12 @@ class HostSheet private constructor(
         colors: ClearViewColors,
     ) : View(context) {
         private val badgeRadius = ui.dpF(14f)
-        private val crossHalf = ui.dpF(4.8f)
+        private val iconHalf = ui.dp(7)
         private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = colors.muted
         }
-        private val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = ui.dpF(1.8f)
-            strokeCap = Paint.Cap.ROUND
-            color = colors.textSecondary
-        }
+        private val closeVector = HostIcons.drawable(HostIcon.Close, colors.textSecondary, ui.metrics.density, strokeWidthDp = 2f)
 
         init {
             val rippleColor = if (colors.dark) 0x26FFFFFF else 0x1A000000
@@ -236,16 +313,20 @@ class HostSheet private constructor(
         }
 
         override fun onDraw(canvas: Canvas) {
-            val cx = width / 2f
-            val cy = height / 2f
-            canvas.drawCircle(cx, cy, badgeRadius, badgePaint)
-            canvas.drawLine(cx - crossHalf, cy - crossHalf, cx + crossHalf, cy + crossHalf, crossPaint)
-            canvas.drawLine(cx + crossHalf, cy - crossHalf, cx - crossHalf, cy + crossHalf, crossPaint)
+            val cx = width / 2
+            val cy = height / 2
+            canvas.drawCircle(cx.toFloat(), cy.toFloat(), badgeRadius, badgePaint)
+            closeVector.setBounds(cx - iconHalf, cy - iconHalf, cx + iconHalf, cy + iconHalf)
+            closeVector.draw(canvas)
         }
     }
 
     companion object {
+        private const val DISMISS_FALLBACK_MS = 700L
         private val blurRefs = HostSheetBlurRefs<View>()
+
+        private fun boostedScrimColor(colors: ClearViewColors): Int =
+            if (colors.dark) 0xB8000000.toInt() else 0x7A101112
 
         @SuppressLint("ClickableViewAccessibility")
         fun show(
@@ -264,11 +345,13 @@ class HostSheet private constructor(
             buildContent: HostUi.(LinearLayout) -> Unit,
         ): HostSheet? {
             if (activity.isFinishing || activity.isDestroyed) return null
-            val decor = activity.window?.decorView as? ViewGroup ?: return null
+            val targetOverlay = HostOverlayStack.topOverlayFor(activity) ?: return null
+            val decor = targetOverlay.decor
             val ui = HostUi(activity, colors)
+            val backDedup = HostBackDedup()
 
             var instanceRef: HostSheet? = null
-            val overlay = SheetOverlayLayout(activity) {
+            val overlay = SheetOverlayLayout(ui.viewContext, backDedup) {
                 if (cancelable) {
                     instanceRef?.requestDismiss()
                 }
@@ -278,11 +361,13 @@ class HostSheet private constructor(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
                 isFocusableInTouchMode = true
-                elevation = ui.dpF(18f)
+                elevation = ui.dpF(HostDecorLayers.ELEVATION_SHEET_DP)
             }
 
-            val scrim = View(activity).apply {
-                setBackgroundColor(colors.scrim)
+            val wantsBlur = blurBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val initialBlurAvailable = wantsBlur && HostMotionPolicy.canUseBlur(activity)
+            val scrim = View(ui.viewContext).apply {
+                setBackgroundColor(if (wantsBlur && !initialBlurAvailable) boostedScrimColor(colors) else colors.scrim)
                 alpha = 0f
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -295,7 +380,7 @@ class HostSheet private constructor(
             val topClearancePx = ui.dp(HostSheetMetrics.TOP_CLEARANCE_DP)
             val initialInsets = HostInsets.edgeInsets(decor, includeIme = true)
 
-            val sheet = MaxHeightSheetLayout(activity, ui.dp(HostSheetMetrics.MIN_SCROLL_HEIGHT_DP)).apply {
+            val sheet = MaxHeightSheetLayout(ui.viewContext, ui.dp(HostSheetMetrics.MIN_SCROLL_HEIGHT_DP)).apply {
                 orientation = LinearLayout.VERTICAL
                 background = ui.smoothTopRounded(colors.ground, ViewRadius.SHEET)
                 clipToOutline = true
@@ -304,9 +389,10 @@ class HostSheet private constructor(
             }
 
             var closeButtonView: View? = null
+            val stackExtraBelow = headerExtra != null && ui.metrics.fontScale >= 1.25f
 
-            // 顶部拖拽把手与标题栏
-            val header = LinearLayout(activity).apply {
+            // 顶部拖拽把手与大字体自适应标题栏（NativeSheetTitleLane 行为）
+            val header = LinearLayout(ui.viewContext).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 isClickable = true
@@ -317,7 +403,7 @@ class HostSheet private constructor(
                     ui.dp(10),
                 )
                 addView(
-                    View(activity).apply {
+                    View(ui.viewContext).apply {
                         background = ui.rounded(colors.handle, 999f)
                     },
                     LinearLayout.LayoutParams(ui.dp(36), ui.dp(4)).apply {
@@ -325,12 +411,12 @@ class HostSheet private constructor(
                         if (showCloseButton) marginEnd = ui.dp(10)
                     },
                 )
-                val titleRow = LinearLayout(activity).apply {
+                val titleRow = LinearLayout(ui.viewContext).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    val textCol = LinearLayout(activity).apply {
+                    val textCol = LinearLayout(ui.viewContext).apply {
                         orientation = LinearLayout.VERTICAL
-                        addView(ui.text(title, ViewType.SECTION, colors.text, bold = true, maxLines = 1))
+                        addView(ui.text(title, ViewType.SECTION, colors.text, bold = true, maxLines = 2))
                         if (!subtitle.isNullOrEmpty()) {
                             addView(ui.text(subtitle, ViewType.CAPTION, colors.textSecondary, maxLines = 2).apply {
                                 setPadding(0, ui.dp(2), 0, 0)
@@ -338,8 +424,8 @@ class HostSheet private constructor(
                         }
                     }
                     addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    if (headerExtra != null) {
-                        val extraBox = LinearLayout(activity).apply {
+                    if (headerExtra != null && !stackExtraBelow) {
+                        val extraBox = LinearLayout(ui.viewContext).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                         }
@@ -352,7 +438,7 @@ class HostSheet private constructor(
                         )
                     }
                     if (showCloseButton) {
-                        val closeBtn = CloseIconView(activity, ui, colors)
+                        val closeBtn = CloseIconView(ui.viewContext, ui, colors)
                         closeButtonView = closeBtn
                         addView(
                             closeBtn,
@@ -366,25 +452,37 @@ class HostSheet private constructor(
                     titleRow,
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
                 )
+                if (headerExtra != null && stackExtraBelow) {
+                    val stackedExtra = LinearLayout(ui.viewContext).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                        setPadding(0, ui.dp(6), ui.dp(10), 0)
+                    }
+                    ui.headerExtra(stackedExtra)
+                    addView(
+                        stackedExtra,
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+                    )
+                }
             }
             sheet.headerView = header
             sheet.addView(header)
 
-            val headerDivider = View(activity).apply {
+            val headerDivider = View(ui.viewContext).apply {
                 setBackgroundColor(colors.line)
                 alpha = 0f
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(0.5f).coerceAtLeast(1))
             }
             sheet.addView(headerDivider)
 
-            val contentContainer = LinearLayout(activity).apply {
+            val contentContainer = LinearLayout(ui.viewContext).apply {
                 orientation = LinearLayout.VERTICAL
                 isClickable = true
                 setPadding(ui.dp(ViewSpace.GUTTER), 0, ui.dp(ViewSpace.GUTTER), ui.dp(8))
             }
             ui.buildContent(contentContainer)
 
-            val scroll = MaxHeightScrollView(activity).apply {
+            val scroll = MaxHeightScrollView(ui.viewContext).apply {
                 isVerticalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 setOnScrollChangeListener { _, _, scrollY, _, _ ->
@@ -405,16 +503,16 @@ class HostSheet private constructor(
             )
 
             if (footer != null) {
-                val footerWrapper = LinearLayout(activity).apply {
+                val footerWrapper = LinearLayout(ui.viewContext).apply {
                     orientation = LinearLayout.VERTICAL
                     isClickable = true
                     addView(
-                        View(activity).apply {
+                        View(ui.viewContext).apply {
                             setBackgroundColor(colors.line)
                         },
                         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(0.5f).coerceAtLeast(1)),
                     )
-                    val footerBody = LinearLayout(activity).apply {
+                    val footerBody = LinearLayout(ui.viewContext).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(ui.dp(ViewSpace.GUTTER), ui.dp(12), ui.dp(ViewSpace.GUTTER), ui.dp(4))
                     }
@@ -441,10 +539,12 @@ class HostSheet private constructor(
             overlay.addView(sheet, sheetLp)
 
             var latestInsets = initialInsets
+            var imeAnimPx = 0
             fun applyViewportMetrics() {
-                val decorH = decor.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
+                val decorH = decor.height.takeIf { it > 0 } ?: HostInsets.safeViewport(activity, includeIme = false).height()
                 val safeTop = latestInsets.top
-                val desiredBottomPad = baseBottomPad + latestInsets.bottom
+                val effectiveBottom = maxOf(latestInsets.bottom, imeAnimPx)
+                val desiredBottomPad = baseBottomPad + effectiveBottom
                 var changed = false
                 if (sheet.paddingBottom != desiredBottomPad) {
                     sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, desiredBottomPad)
@@ -479,14 +579,69 @@ class HostSheet private constructor(
                 latestInsets = next
                 applyViewportMetrics()
             }
+            val unobserveImeAnim = HostInsets.installImeAnimation(overlay) { imeBottom ->
+                imeAnimPx = imeBottom
+                applyViewportMetrics()
+            }
             val decorLayoutListener = View.OnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
                 if ((bottom - top) != (oldBottom - oldTop)) {
                     applyViewportMetrics()
                 }
             }
             decor.addOnLayoutChangeListener(decorLayoutListener)
+
+            val unregisterBack = HostBackDispatcherCompat.register(
+                activity = activity,
+                dedup = backDedup,
+                onProgress = if (cancelable && !HostMotionPolicy.isReduceMotion(activity)) {
+                    { progress, _ ->
+                        if (!instance.dismissed) {
+                            val h = sheet.height.coerceAtLeast(1).toFloat()
+                            val previewY = minOf(h * 0.35f, ui.dpF(160f)) * progress
+                            sheet.translationY = previewY
+                            scrim.alpha = (1f - (previewY / h).coerceIn(0f, 0.45f))
+                        }
+                    }
+                } else {
+                    null
+                },
+                onCancel = if (cancelable) {
+                    {
+                        if (!instance.dismissed) {
+                            instance.springY.animate(sheet.translationY, 0f)
+                        }
+                    }
+                } else {
+                    null
+                },
+            ) {
+                if (cancelable) {
+                    instance.requestDismiss()
+                }
+            }
+
+            val blurTarget = if (wantsBlur) decor.getChildAt(0) else null
+            val unobserveBlur = if (wantsBlur && blurTarget != null) {
+                HostMotionPolicy.observeBlurAvailability(activity) { available ->
+                    if (!instance.cleanedUp) {
+                        if (available) {
+                            instance.applyBlur(blurTarget)
+                            scrim.setBackgroundColor(colors.scrim)
+                        } else {
+                            instance.clearBlur()
+                            scrim.setBackgroundColor(boostedScrimColor(colors))
+                        }
+                    }
+                }
+            } else {
+                {}
+            }
+
             instance.attachCleanup {
                 unobserveInsets()
+                unobserveImeAnim()
+                unregisterBack()
+                unobserveBlur()
                 decor.removeOnLayoutChangeListener(decorLayoutListener)
             }
 
@@ -506,12 +661,12 @@ class HostSheet private constructor(
                 instance.requestDismiss()
             }
 
-            // 顶部标题区拖拽手势：下拉跟手、上拉阻尼、松手按位移与速度投射决定关闭或回弹
             val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop.toFloat()
             var downY = 0f
             var dragging = false
             var vt: VelocityTracker? = null
             header.setOnTouchListener { _, ev ->
+                if (instance.dismissed) return@setOnTouchListener true
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         instance.springY.cancel()
@@ -560,24 +715,26 @@ class HostSheet private constructor(
                 }
             }
 
-            val blurTarget = if (blurBackdrop) decor.getChildAt(0) else null
             decor.addView(overlay)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurTarget != null && !instance.cleanedUp) {
-                instance.blurredTarget = blurTarget
-                if (blurRefs.acquire(blurTarget)) {
-                    blurTarget.setRenderEffect(RenderEffect.createBlurEffect(18f, 18f, Shader.TileMode.CLAMP))
-                }
+            if (initialBlurAvailable && blurTarget != null && !instance.cleanedUp) {
+                instance.applyBlur(blurTarget)
             }
             overlay.requestFocus()
-            sheet.post {
-                val h = sheet.height.takeIf { it > 0 }?.toFloat() ?: 600f
-                sheet.translationY = h
-                scrim.animate().alpha(1f).setDuration(220L).start()
-                sheet.animate()
-                    .translationY(0f)
-                    .setDuration(ViewMotion.PAGE_MS)
-                    .setInterpolator(ViewMotion.physic())
-                    .start()
+            if (HostMotionPolicy.isReduceMotion(activity)) {
+                scrim.alpha = 1f
+                sheet.translationY = 0f
+            } else {
+                sheet.post {
+                    if (instance.dismissed) return@post
+                    val h = sheet.height.takeIf { it > 0 }?.toFloat() ?: 600f
+                    sheet.translationY = h
+                    scrim.animate().alpha(1f).setDuration(220L).start()
+                    sheet.animate()
+                        .translationY(0f)
+                        .setDuration(ViewMotion.PAGE_MS)
+                        .setInterpolator(ViewMotion.physic())
+                        .start()
+                }
             }
             return instance
         }
@@ -614,7 +771,7 @@ class HostSheet private constructor(
                 showCloseButton = true,
                 cancelable = true,
                 footer = { bar ->
-                    val row = LinearLayout(activity).apply {
+                    val row = LinearLayout(viewContext).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                     }
@@ -737,7 +894,7 @@ class HostSheet private constructor(
                     }
                 } else null,
                 footer = { bar ->
-                    val normal = LinearLayout(activity).apply {
+                    val normal = LinearLayout(viewContext).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                     }
@@ -754,7 +911,7 @@ class HostSheet private constructor(
                     normal.addView(saveBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.58f))
                     normalFooter = normal
 
-                    val discard = LinearLayout(activity).apply {
+                    val discard = LinearLayout(viewContext).apply {
                         orientation = LinearLayout.VERTICAL
                         visibility = View.GONE
                         val warnMsg = text("有未保存的修改，确定放弃并关闭吗？", ViewType.LABEL, colors.onWarnSoft, bold = true).apply {
@@ -762,7 +919,7 @@ class HostSheet private constructor(
                             setPadding(dp(12), dp(8), dp(12), dp(8))
                         }
                         addView(warnMsg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
-                        val btnRow = LinearLayout(activity).apply {
+                        val btnRow = LinearLayout(viewContext).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                         }
@@ -786,6 +943,194 @@ class HostSheet private constructor(
                 buildContent = buildContent,
             )
             return sheetRef
+        }
+
+        /**
+         * 宿主端可搜索单选抽屉（v2.5.0，与 Compose `ClearSearchablePicker` 对齐）：
+         * 内置顶部搜索栏 + [HostPinyinMatcher] 实时拼音首字母/全拼过滤 + 底部关闭栏。
+         */
+        fun <T> picker(
+            activity: Activity,
+            title: String,
+            options: List<HostPickerOption<T>>,
+            selectedValue: T?,
+            colors: ClearViewColors,
+            subtitle: String? = null,
+            searchHint: String = "搜索选项（支持拼音首字母）…",
+            emptyText: String = "没有匹配的选项",
+            cancelLabel: String = "取消",
+            onDismiss: (() -> Unit)? = null,
+            onSelect: (T) -> Unit,
+        ): HostSheet? {
+            var sheetRef: HostSheet? = null
+            var listHost: LinearLayout? = null
+            var query = ""
+
+            fun renderList(ui: HostUi) {
+                val host = listHost ?: return
+                host.removeAllViews()
+                val filtered = filterHostPickerOptions(options, query)
+                if (filtered.isEmpty()) {
+                    host.addView(ui.emptyState(emptyText))
+                    return
+                }
+                val rows = filtered.map { opt ->
+                    ui.optionRow(
+                        label = opt.label,
+                        selected = opt.value == selectedValue,
+                        multi = false,
+                        detail = opt.detail,
+                    ) {
+                        sheetRef?.dismiss()
+                        onSelect(opt.value)
+                    }
+                }
+                host.addView(ui.card(rows))
+            }
+
+            sheetRef = show(
+                activity = activity,
+                title = title,
+                colors = colors,
+                subtitle = subtitle,
+                onDismiss = onDismiss,
+                footer = { bar ->
+                    val cancelBtn = pillButton(cancelLabel, primary = false, outline = true) {
+                        sheetRef?.dismiss()
+                    }
+                    bar.addView(cancelBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                },
+            ) { body ->
+                val search = searchBar(hint = searchHint) { next ->
+                    query = next
+                    renderList(this)
+                }
+                body.addView(
+                    search,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(10)
+                    },
+                )
+                val container = LinearLayout(viewContext).apply { orientation = LinearLayout.VERTICAL }
+                listHost = container
+                body.addView(container, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                renderList(this)
+            }
+            return sheetRef
+        }
+
+        /**
+         * 宿主端可搜索多选抽屉（v2.5.0，与 Compose `ClearMultiSearchablePicker` 对齐）：
+         * 内置顶部搜索栏 + [HostPinyinMatcher] 实时拼音过滤 + 底部实时计数确认栏。
+         */
+        fun <T> multiPicker(
+            activity: Activity,
+            title: String,
+            options: List<HostPickerOption<T>>,
+            selectedValues: Set<T>,
+            colors: ClearViewColors,
+            subtitle: String? = null,
+            searchHint: String = "搜索选项（支持拼音首字母）…",
+            confirmLabel: String = "完成",
+            cancelLabel: String = "取消",
+            emptyText: String = "没有匹配的选项",
+            onDismiss: (() -> Unit)? = null,
+            onConfirm: (Set<T>) -> Unit,
+        ): HostSheet? {
+            val selected = LinkedHashSet(selectedValues)
+            var sheetRef: HostSheet? = null
+            var listHost: LinearLayout? = null
+            var confirmBtnRef: TextView? = null
+            var query = ""
+
+            fun updateConfirmLabel() {
+                confirmBtnRef?.text = if (selected.isEmpty()) confirmLabel else "$confirmLabel (${selected.size})"
+            }
+
+            fun renderList(ui: HostUi) {
+                val host = listHost ?: return
+                host.removeAllViews()
+                val filtered = filterHostPickerOptions(options, query)
+                if (filtered.isEmpty()) {
+                    host.addView(ui.emptyState(emptyText))
+                    return
+                }
+                val rows = filtered.map { opt ->
+                    val checked = opt.value in selected
+                    ui.optionRow(
+                        label = opt.label,
+                        selected = checked,
+                        multi = true,
+                        detail = opt.detail,
+                    ) {
+                        if (opt.value in selected) selected.remove(opt.value) else selected.add(opt.value)
+                        updateConfirmLabel()
+                        renderList(ui)
+                    }
+                }
+                host.addView(ui.card(rows))
+            }
+
+            sheetRef = show(
+                activity = activity,
+                title = title,
+                colors = colors,
+                subtitle = subtitle,
+                onDismiss = onDismiss,
+                footer = { bar ->
+                    val row = LinearLayout(viewContext).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val cancelBtn = pillButton(cancelLabel, primary = false, outline = true) {
+                        sheetRef?.dismiss()
+                    }
+                    val okBtn = pillButton(confirmLabel, primary = true) {
+                        HostHaptics.perform(bar, HostHaptic.CONFIRM)
+                        sheetRef?.dismiss()
+                        onConfirm(selected.toSet())
+                    }
+                    confirmBtnRef = okBtn
+                    updateConfirmLabel()
+                    row.addView(cancelBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.42f).apply { marginEnd = dp(10) })
+                    row.addView(okBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.58f))
+                    bar.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                },
+            ) { body ->
+                val search = searchBar(hint = searchHint) { next ->
+                    query = next
+                    renderList(this)
+                }
+                body.addView(
+                    search,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(10)
+                    },
+                )
+                val container = LinearLayout(viewContext).apply { orientation = LinearLayout.VERTICAL }
+                listHost = container
+                body.addView(container, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                renderList(this)
+            }
+            return sheetRef
+        }
+
+        /** 按 [HostPinyinMatcher] 分层相关性过滤并排序候选项（纯函数，100% JVM 可单测）。 */
+        fun <T> filterHostPickerOptions(
+            options: List<HostPickerOption<T>>,
+            query: String,
+        ): List<HostPickerOption<T>> {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) return options
+            return options.mapNotNull { opt ->
+                val score = HostPinyinMatcher.scoreMatch(
+                    query = trimmed,
+                    title = opt.label,
+                    subtitle = opt.detail,
+                    keywords = opt.keywords,
+                )
+                if (score > 0) opt to score else null
+            }.sortedByDescending { it.second }.map { it.first }
         }
     }
 }

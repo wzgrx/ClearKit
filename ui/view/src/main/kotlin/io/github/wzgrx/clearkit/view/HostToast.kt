@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicLong
 
 /** 宿主提示条 / 徽标 / 提示框语义色调（与 Compose 端语义色 100% 对齐）。 */
 enum class HostToastTone {
@@ -27,6 +28,13 @@ enum class HostToastTone {
     WARN,
     DANGER,
 }
+
+/**
+ * 顶部进度胶囊所有权令牌（v2.5.0）：
+ * 由 [HostToast.progress] 同步返回并支持传入更新；调用 [HostToast.hideProgress] 时传入该令牌，
+ * 只有令牌匹配当前活跃胶囊时才会收起，彻底防止旧异步任务收尾误关新任务进度条。
+ */
+data class ProgressToken(val id: Long)
 
 /** 宿主提示队列与去重纯状态机（可 JVM 单测）：支持去重续期、有界排队与精准撤回。 */
 internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
@@ -49,7 +57,6 @@ internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
         preserveQueue: Boolean = false,
         currentClosing: Boolean = false,
     ): Outcome {
-        // 续播时 onDismissed 已选中当前条目，既不重复入队，也不清空后续条目。
         if (preserveQueue) return Outcome.SHOW_NOW
         val active = current
         if (!currentClosing && active != null && active.message == message && active.detail == detail && active.action == action) {
@@ -94,14 +101,15 @@ internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
 }
 
 /**
- * 宿主进程零依赖悬浮提示与进度胶囊（与 App 端 `ClearToastHost` 视觉同源，不依赖宿主 Theme）：
+ * 宿主进程零依赖悬浮提示与进度胶囊（v2.5.0 增强版，与 App 端 `ClearToastHost` 视觉同源）：
  * - 全入口内置主线程自动调度，可在任意后台 Hook / IO 线程安全调用；
- * - 支持语义色调 [HostToastTone]、可选 ≥44dp 动作按钮（「撤销」「查看」）、按住暂停计时、无障碍推荐超时与可选排队去重；
- * - 默认 `INFO` 态使用 `inverseSurface` / `onInverseSurface` / `inverseAccent`，彻底杜绝暗色前景贴暗底对比度不足；
- * - 支持顶部环形进度胶囊（如批量保存/适配中），零硬编码色值，再次调用原地刷新不闪烁。
+ * - 默认自动挂载至 [HostOverlayStack.topOverlayFor]（在宿主评论弹窗、模块 `HostDialog` 之上始终清晰可见）；
+ * - 自动登记到 [HostTouchGate] 防宿主高 Z 视图抢手势或点穿，遵守 [HostMotionPolicy.isReduceMotion]；
+ * - 顶部进度胶囊通过 [ProgressToken] 严格校验所有权，旧任务绝不误关新进度。
  */
 object HostToast {
     private val main = Handler(Looper.getMainLooper())
+    private val progressIds = AtomicLong(0L)
     private var activeSnack: WeakReference<SnackHolder>? = null
     private var activeProgress: WeakReference<ProgressHolder>? = null
 
@@ -162,10 +170,10 @@ object HostToast {
         preserveQueue: Boolean = false,
     ): Boolean {
         if (activity.isFinishing || activity.isDestroyed) return false
-        val decor = activity.window?.decorView as? ViewGroup ?: return false
+        val overlay = HostOverlayStack.topOverlayFor(activity) ?: return false
+        val decor = overlay.decor
 
         val current = activeSnack?.get()
-        // 队列随提示条持有，宿主离窗后全局弱引用不会留住动作回调。
         val pendingQueue = if (current != null && (preserveQueue || current.row.parent === decor)) {
             current.pendingQueue
         } else {
@@ -198,7 +206,7 @@ object HostToast {
         val style = resolveToastStyle(colors, tone)
         val subFg = withAlpha(style.fg, 0xCC)
 
-        val textCol = LinearLayout(activity).apply {
+        val textCol = LinearLayout(ui.viewContext).apply {
             orientation = LinearLayout.VERTICAL
             addView(ui.text(message, ViewType.BODY, style.fg, bold = true, maxLines = 2))
             if (!detail.isNullOrEmpty()) {
@@ -208,14 +216,19 @@ object HostToast {
             }
         }
 
-        val row = LinearLayout(activity).apply {
+        val row = LinearLayout(ui.viewContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = ui.smoothRounded(style.bg, ViewRadius.SMALL, style.stroke, 0.75f)
             clipToOutline = true
-            elevation = ui.dpF(8f)
+            elevation = ui.dpF(HostDecorLayers.ELEVATION_TOAST_DP)
             setPadding(ui.dp(16), ui.dp(10), ui.dp(if (action != null) 10 else 16), ui.dp(10))
             addView(textCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            accessibilityLiveRegion = if (tone == HostToastTone.DANGER) {
+                View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE
+            } else {
+                View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
         }
 
         val timeoutMs = HostToastTiming.timeout(
@@ -223,8 +236,8 @@ object HostToast {
             hasAction = action != null,
             accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
         )
-        val holder = SnackHolder(row, pendingQueue, timeoutMs) {
-            // 退出动画期间可能已有新提示接管，旧回调只处理自己的队列。
+        val reduceMotion = HostMotionPolicy.isReduceMotion(activity)
+        val holder = SnackHolder(row, pendingQueue, timeoutMs, reduceMotion) {
             if (activeSnack?.get()?.row === row) pendingQueue.dispatchNext { next ->
                 val item = next.payload
                 val act = item.activityRef.get() ?: return@dispatchNext false
@@ -270,6 +283,14 @@ object HostToast {
         }
         decor.addView(row, lp)
 
+        val touchTarget = HostOverlayTouchTarget(
+            view = row,
+            layer = HostDecorLayers.TOUCH_LAYER_TOAST,
+            onPress = { down -> holder.onHold(down) },
+        )
+        touchTarget.attach(overlay.window)
+        holder.touchTarget = touchTarget
+
         val unobserveInsets = HostInsets.observeInsets(row, includeIme = !top) { edge ->
             if (top) {
                 lp.setMargins(sideMargin + edge.left, edge.top + ui.dp(10), sideMargin + edge.right, 0)
@@ -278,7 +299,10 @@ object HostToast {
             }
             row.layoutParams = lp
         }
-        holder.onCleanup = unobserveInsets
+        holder.onCleanup = {
+            unobserveInsets()
+            touchTarget.detach()
+        }
 
         row.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
@@ -294,15 +318,24 @@ object HostToast {
             }
         })
 
-        row.alpha = 0f
-        row.translationY = ui.dpF(if (top) -24f else 24f)
-        row.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+        if (reduceMotion) {
+            row.alpha = 1f
+            row.translationY = 0f
+        } else {
+            row.alpha = 0f
+            row.translationY = ui.dpF(if (top) -24f else 24f)
+            row.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+        }
         holder.schedule(timeoutMs)
         activeSnack = WeakReference(holder)
         return true
     }
 
-    /** 顶部环形进度胶囊（主线程安全）：再次调用原地更新文案、进度与主题色调，调用 [hideProgress] 收起。 */
+    /**
+     * 顶部环形进度胶囊（主线程安全，v2.5.0 返回所有权令牌 [ProgressToken]）：
+     * 完整兼容旧版尾部 `onTap` Lambda 写法；需要原地刷新已有进度条时请调用带 `token` 重载。
+     */
+    @JvmOverloads
     fun progress(
         activity: Activity,
         colors: ClearViewColors,
@@ -310,10 +343,33 @@ object HostToast {
         fraction: Float,
         tone: HostToastTone = HostToastTone.INFO,
         onTap: (() -> Unit)? = null,
-    ) {
+    ): ProgressToken = progress(
+        activity = activity,
+        colors = colors,
+        label = label,
+        fraction = fraction,
+        token = null,
+        tone = tone,
+        onTap = onTap,
+    )
+
+    /**
+     * 顶部环形进度胶囊（携带所有权令牌 [token] 原地刷新不闪烁，调用 [hideProgress] 时传入同一令牌防止旧任务误关新进度）。
+     */
+    fun progress(
+        activity: Activity,
+        colors: ClearViewColors,
+        label: String,
+        fraction: Float,
+        token: ProgressToken?,
+        tone: HostToastTone = HostToastTone.INFO,
+        onTap: (() -> Unit)? = null,
+    ): ProgressToken {
+        val resolvedToken = token ?: ProgressToken(progressIds.incrementAndGet())
         runOnMain {
-            progressOnMain(activity, colors, label, fraction, tone, onTap)
+            progressOnMain(activity, colors, label, fraction, tone, onTap, resolvedToken)
         }
+        return resolvedToken
     }
 
     private fun progressOnMain(
@@ -323,13 +379,16 @@ object HostToast {
         fraction: Float,
         tone: HostToastTone,
         onTap: (() -> Unit)?,
+        token: ProgressToken,
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
-        val decor = activity.window?.decorView as? ViewGroup ?: return
+        val overlay = HostOverlayStack.topOverlayFor(activity) ?: return
+        val decor = overlay.decor
         val ui = HostUi(activity, colors)
         val style = resolveProgressStyle(colors, tone)
         val existing = activeProgress?.get()
         if (existing != null && existing.row.parent === decor && !existing.closing) {
+            existing.token = token
             existing.labelView.text = label
             existing.labelView.setTextColor(style.fg)
             existing.ringView.setColors(style.ringColor, style.trackColor)
@@ -341,16 +400,16 @@ object HostToast {
         }
         existing?.close()
 
-        val ring = ProgressRingView(activity, style.ringColor, style.trackColor, ui.dpF(3f)).apply {
+        val ring = ProgressRingView(ui.viewContext, style.ringColor, style.trackColor, ui.dpF(3f)).apply {
             this.fraction = fraction
         }
         val textView = ui.text(label, ViewType.LABEL, style.fg, bold = true, maxLines = 1)
-        val row = LinearLayout(activity).apply {
+        val row = LinearLayout(ui.viewContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = ui.rounded(style.bg, 999f, style.stroke, 0.75f)
             clipToOutline = true
-            elevation = ui.dpF(8f)
+            elevation = ui.dpF(HostDecorLayers.ELEVATION_TOAST_DP)
             minimumHeight = ui.dp(44)
             setPadding(ui.dp(10), ui.dp(8), ui.dp(16), ui.dp(8))
             addView(ring, LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)))
@@ -361,6 +420,7 @@ object HostToast {
             isFocusable = true
             if (onTap != null) setOnClickListener { onTap() }
             contentDescription = label
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
 
         val lp = FrameLayout.LayoutParams(
@@ -372,12 +432,20 @@ object HostToast {
         }
         decor.addView(row, lp)
 
-        val holder = ProgressHolder(row, ring, textView)
+        val reduceMotion = HostMotionPolicy.isReduceMotion(activity)
+        val holder = ProgressHolder(row, ring, textView, token, reduceMotion)
+        val touchTarget = HostOverlayTouchTarget(row, layer = HostDecorLayers.TOUCH_LAYER_TOAST)
+        touchTarget.attach(overlay.window)
+        holder.touchTarget = touchTarget
+
         val unobserveInsets = HostInsets.observeInsets(row, includeIme = false) { edge ->
             lp.topMargin = edge.top + ui.dp(16)
             row.layoutParams = lp
         }
-        holder.onCleanup = unobserveInsets
+        holder.onCleanup = {
+            unobserveInsets()
+            touchTarget.detach()
+        }
         row.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
@@ -385,14 +453,24 @@ object HostToast {
             }
         })
 
-        row.alpha = 0f
-        row.animate().alpha(1f).setDuration(160L).start()
+        if (reduceMotion) {
+            row.alpha = 1f
+        } else {
+            row.alpha = 0f
+            row.animate().alpha(1f).setDuration(160L).start()
+        }
         activeProgress = WeakReference(holder)
     }
 
-    fun hideProgress() {
+    /**
+     * 收起顶部进度胶囊：传入 [token] 时仅在令牌与当前活跃进度一致时才关闭；传 `null` 强制关闭当前进度。
+     */
+    @JvmOverloads
+    fun hideProgress(token: ProgressToken? = null) {
         runOnMain {
-            activeProgress?.get()?.close()
+            val holder = activeProgress?.get() ?: return@runOnMain
+            if (token != null && holder.token != token) return@runOnMain
+            holder.close()
             activeProgress = null
         }
     }
@@ -488,7 +566,8 @@ object HostToast {
     private class SnackHolder(
         val row: View,
         val pendingQueue: HostToastQueue<QueuedToast>,
-        private val initialTimeoutMs: Long,
+        initialTimeoutMs: Long,
+        private val reduceMotion: Boolean,
         private val onClosed: () -> Unit,
     ) {
         private val expire = Runnable { close() }
@@ -496,6 +575,7 @@ object HostToast {
         private var remaining = initialTimeoutMs
         private var holding = false
         var onCleanup: (() -> Unit)? = null
+        var touchTarget: HostOverlayTouchTarget? = null
         var closing = false
             private set
 
@@ -525,7 +605,13 @@ object HostToast {
         fun close(dispatchNext: Boolean = true) {
             if (closing) return
             closing = true
+            touchTarget?.closing = true
             cleanup()
+            if (reduceMotion || !row.isAttachedToWindow) {
+                (row.parent as? ViewGroup)?.removeView(row)
+                if (dispatchNext) onClosed()
+                return
+            }
             row.animate().alpha(0f).setDuration(150L).withEndAction {
                 (row.parent as? ViewGroup)?.removeView(row)
                 if (dispatchNext) onClosed()
@@ -537,8 +623,11 @@ object HostToast {
         val row: View,
         val ringView: ProgressRingView,
         val labelView: TextView,
+        var token: ProgressToken,
+        private val reduceMotion: Boolean,
     ) {
         var onCleanup: (() -> Unit)? = null
+        var touchTarget: HostOverlayTouchTarget? = null
         var closing = false
             private set
 
@@ -550,7 +639,12 @@ object HostToast {
         fun close() {
             if (closing) return
             closing = true
+            touchTarget?.closing = true
             cleanup()
+            if (reduceMotion || !row.isAttachedToWindow) {
+                (row.parent as? ViewGroup)?.removeView(row)
+                return
+            }
             row.animate().alpha(0f).setDuration(150L).withEndAction {
                 (row.parent as? ViewGroup)?.removeView(row)
             }.start()
