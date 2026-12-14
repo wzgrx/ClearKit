@@ -115,22 +115,34 @@ class RubberBandOverscroll : OverscrollEffect {
             val stretchedX = x != 0f
             val stretchedY = y != 0f
             if (stretchedX || stretchedY) {
-                // 边界轻拉后立刻反向拨回列表：立即清零拉伸并透传完整惯性速度，不吞掉 fling
-                val reversingY = stretchedY && velocity.y != 0f && sign(velocity.y) != sign(y)
+                // 按轴拆分：反向拨回的轴立即清零拉伸并转发速度；同向拉伸轴清零转发速度并弹簧回弹，
+                // 确保任何路径严格执行一次 performFling，不丢失垂直/水平另一轴惯性。
                 val reversingX = stretchedX && velocity.x != 0f && sign(velocity.x) != sign(x)
-                if (reversingY || reversingX) {
-                    if (reversingY) y = 0f
-                    if (reversingX) x = 0f
-                    val consumed = performFling(velocity)
-                    if (gesture != owner) return
-                    settleIfBoundary(owner, velocity - consumed)
-                    return
-                }
-                settle(
-                    owner = owner,
-                    vx = if (stretchedX) velocity.x * RELEASE_VELOCITY_FACTOR else 0f,
-                    vy = if (stretchedY) velocity.y * RELEASE_VELOCITY_FACTOR else 0f,
+                val reversingY = stretchedY && velocity.y != 0f && sign(velocity.y) != sign(y)
+                if (reversingX) x = 0f
+                if (reversingY) y = 0f
+
+                val forwarded = Velocity(
+                    x = if (stretchedX && !reversingX) 0f else velocity.x,
+                    y = if (stretchedY && !reversingY) 0f else velocity.y,
                 )
+                val consumed = performFling(forwarded)
+                if (gesture != owner) return
+
+                val left = forwarded - consumed
+                val vx = when {
+                    stretchedX && !reversingX -> velocity.x * RELEASE_VELOCITY_FACTOR
+                    abs(left.x) >= EDGE_MIN_VELOCITY -> left.x * EDGE_VELOCITY_FACTOR
+                    else -> 0f
+                }
+                val vy = when {
+                    stretchedY && !reversingY -> velocity.y * RELEASE_VELOCITY_FACTOR
+                    abs(left.y) >= EDGE_MIN_VELOCITY -> left.y * EDGE_VELOCITY_FACTOR
+                    else -> 0f
+                }
+                if (vx != 0f || vy != 0f || x != 0f || y != 0f) {
+                    settle(owner, vx, vy)
+                }
                 return
             }
 

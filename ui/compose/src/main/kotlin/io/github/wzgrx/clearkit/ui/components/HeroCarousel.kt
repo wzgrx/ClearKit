@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -482,5 +483,180 @@ fun HeroActionPill(label: String, onClick: () -> Unit, modifier: Modifier = Modi
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * 轮播状态卡内的排行进度条砖（v2.5.0）：
+ * 默认消费 [Clear.colors.heroLiveDotColor] 绘制底部胶囊进度条（在 `drawBehind` 阶段完成零重测），
+ * 可选序号徽章 [rankBadge] 与右侧箭头，适用于拦截榜/活跃目标排行展示。
+ */
+@Composable
+fun ClearHeroRankTile(
+    title: String,
+    valueText: String,
+    progress: Float,
+    modifier: Modifier = Modifier,
+    rankBadge: String? = null,
+    showChevron: Boolean = true,
+    barColor: Color = Clear.colors.heroLiveDotColor,
+    onClick: (() -> Unit)? = null,
+) {
+    val c = Clear.colors
+    val shape = Clear.shapes.rounded(HERO_TILE_RADIUS)
+    val clamped = progress.coerceIn(0f, 1f)
+    val trackColor = c.onHero.copy(alpha = 0.14f)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.onHero.copy(alpha = 0.09f))
+            .border(0.75.dp, c.onHero.copy(alpha = 0.14f), shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = buildString {
+                    if (!rankBadge.isNullOrBlank()) append("$rankBadge ")
+                    append("$title，$valueText")
+                }
+            }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (!rankBadge.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.onHero.copy(alpha = 0.16f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = rankBadge,
+                        color = c.onHero,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Text(
+                text = title,
+                color = c.onHero,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = valueText,
+                color = c.onHero,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+            if (showChevron && onClick != null) {
+                Text("›", color = c.onHeroSecondary.copy(alpha = 0.75f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .drawBehind {
+                    val cr = CornerRadius(size.height / 2f, size.height / 2f)
+                    drawRoundRect(color = trackColor, cornerRadius = cr)
+                    if (clamped > 0f) {
+                        val barW = (size.width * clamped).coerceIn(size.height.coerceAtMost(size.width), size.width)
+                        drawRoundRect(color = barColor, size = Size(barW, size.height), cornerRadius = cr)
+                    }
+                },
+        )
+    }
+}
+
+/**
+ * 轮播状态卡内的紧凑双/三列占比砖（v2.5.0）：
+ * 供 `HeroCarousel` 多列网格展示各模块或目标占比，采用 G² `HERO_TILE_RADIUS` 圆角与绘制期胶囊进度条。
+ */
+@Composable
+fun ClearHeroBarTile(
+    label: String,
+    valueText: String,
+    ratio: Float,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    barColor: Color = Clear.colors.heroLiveDotColor,
+    onClick: (() -> Unit)? = null,
+) {
+    val c = Clear.colors
+    val shape = Clear.shapes.rounded(HERO_TILE_RADIUS)
+    val clamped = ratio.coerceIn(0f, 1f)
+    val trackColor = c.onHero.copy(alpha = 0.14f)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(c.onHero.copy(alpha = 0.09f))
+            .border(0.75.dp, c.onHero.copy(alpha = 0.14f), shape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .semantics(mergeDescendants = true) {
+                contentDescription = buildString {
+                    append("$label，$valueText")
+                    if (!detail.isNullOrBlank()) append("，$detail")
+                }
+            }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                color = c.onHeroSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = valueText,
+                color = c.onHero,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .drawBehind {
+                    val cr = CornerRadius(size.height / 2f, size.height / 2f)
+                    drawRoundRect(color = trackColor, cornerRadius = cr)
+                    if (clamped > 0f) {
+                        val barW = (size.width * clamped).coerceIn(size.height.coerceAtMost(size.width), size.width)
+                        drawRoundRect(color = barColor, size = Size(barW, size.height), cornerRadius = cr)
+                    }
+                },
+        )
+        if (!detail.isNullOrBlank()) {
+            Text(
+                text = detail,
+                color = c.onHeroSecondary.copy(alpha = 0.88f),
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

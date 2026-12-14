@@ -35,7 +35,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> [2/3] 构建、单测、视觉渲染回归、Release Lint 与 Maven Local 发布"
+echo "==> [2/3] 构建、单测、视觉渲染回归、Release Lint、Compose 稳定性与二进制 ABI 守卫及 Maven Local 发布"
 "$REPO/gradlew" --console=plain \
   :clearkit-ui:testDebugUnitTest \
   :clearkit-view:testDebugUnitTest \
@@ -44,6 +44,8 @@ echo "==> [2/3] 构建、单测、视觉渲染回归、Release Lint 与 Maven Lo
   :clearkit-view:lintRelease \
   :catalog:lintRelease \
   :catalog:assembleRelease \
+  verifyComposeStability \
+  checkBinaryAbi \
   publishToMavenLocal
 
 lint_issues=0

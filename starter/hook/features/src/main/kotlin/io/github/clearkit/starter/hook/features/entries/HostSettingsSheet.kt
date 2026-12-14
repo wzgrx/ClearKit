@@ -4,10 +4,12 @@ import android.app.Activity
 import io.github.clearkit.starter.hook.runtime.FeatureRuntime
 import io.github.clearkit.starter.hook.runtime.ModuleLog
 import io.github.clearkit.starter.hook.runtime.SettingsWriter
-import io.github.clearkit.starter.hook.ui.HostToast
+import io.github.clearkit.starter.hook.ui.HostTheme
 import io.github.clearkit.starter.hook.ui.SettingsSheet
 import io.github.clearkit.starter.hook.ui.SettingsStore
 import io.github.clearkit.starter.model.settings.Setting
+import io.github.wzgrx.clearkit.view.HostToast
+import io.github.wzgrx.clearkit.view.HostToastTone
 
 /**
  * 打开【宿主】里的设置窗（[SettingsSheet]）：不用跳到 App 就能改设置。
@@ -16,8 +18,12 @@ import io.github.clearkit.starter.model.settings.Setting
 object HostSettingsSheet {
     fun open(activity: Activity, scene: String? = null) {
         val runtime = FeatureRuntime.current ?: return
-        runCatching { SettingsSheet(activity, Store(runtime), scene).show() }
-            .onFailure { ModuleLog.w("settings sheet failed", it); ModuleLauncher.open(activity, "home") }
+        try {
+            SettingsSheet(activity, Store(runtime), scene).show()
+        } catch (e: Exception) {
+            ModuleLog.w("settings sheet failed", e)
+            ModuleLauncher.open(activity, "home")
+        }
     }
 
     /** 设置窗的读写：读本进程的设置，写经桥接交给 App 校验保存。 */
@@ -42,7 +48,9 @@ object HostSettingsSheet {
         override val pendingRestart: Set<String> get() = SettingsWriter.pendingRestart
 
         override fun restart(activity: Activity) {
-            io.github.clearkit.starter.hook.runtime.HostRestart.restart(activity) { a -> HostToast.show(a, "请手动重开【宿主】", "从最近任务里关掉再打开") }
+            io.github.clearkit.starter.hook.runtime.HostRestart.restart(activity) { a ->
+                HostToast.show(a, HostTheme.colors(a), "请手动重开【宿主】", "从最近任务里关掉再打开", tone = HostToastTone.WARN)
+            }
         }
 
         override fun openApp(activity: Activity, route: String?) = ModuleLauncher.open(activity, route ?: "home")

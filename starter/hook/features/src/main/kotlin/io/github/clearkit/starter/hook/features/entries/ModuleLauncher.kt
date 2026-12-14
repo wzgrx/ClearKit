@@ -12,6 +12,10 @@ object ModuleLauncher {
     fun open(activity: Activity, route: String) {
         val intent = Intent().setComponent(ComponentName(BridgeClient.MODULE_PACKAGE, Bridge.ROUTE_ACTIVITY))
             .putExtra(Bridge.EXTRA_ROUTE, route)
-        runCatching { activity.startActivity(intent) }.onFailure { ModuleLog.w("module page $route not opened", it) }
+        try {
+            activity.startActivity(intent)
+        } catch (e: Exception) {
+            ModuleLog.w("module page $route not opened", e)
+        }
     }
 }

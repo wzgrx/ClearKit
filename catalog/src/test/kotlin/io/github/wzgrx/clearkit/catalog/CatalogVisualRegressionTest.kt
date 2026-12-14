@@ -6,6 +6,8 @@ import android.view.ViewGroup
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -65,7 +67,7 @@ class CatalogVisualRegressionTest {
         rule.onNodeWithText("已净化").assertExists()
         rule.onNodeWithText("已净化").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("原貌").assertExists()
+        rule.onAllNodesWithText("原貌").onFirst().assertExists()
         val prevBmp = rule.onRoot().captureToImage().asAndroidBitmap()
         assertRichRenderedBitmap("light_teal_preview_before", prevBmp, expectDark = false)
     }

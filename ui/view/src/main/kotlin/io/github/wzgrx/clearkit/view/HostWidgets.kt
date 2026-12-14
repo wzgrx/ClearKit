@@ -1472,6 +1472,77 @@ class HostUi @JvmOverloads constructor(
         }
     }
 
+    /** 可原地切换选中态的选项行句柄（内部用于多选弹窗/面板避免每次勾选重建整张列表）。 */
+    internal class SelectableOptionRow(
+        val view: LinearLayout,
+        private val updateSelection: (Boolean) -> Unit,
+    ) {
+        fun setSelectedState(selected: Boolean) {
+            updateSelection(selected)
+        }
+    }
+
+    /** 构造可原地刷新选中态的选项行（保留无障碍焦点与父容器结构）。 */
+    internal fun selectableOptionRow(
+        label: String,
+        selected: Boolean,
+        multi: Boolean = false,
+        detail: String? = null,
+        onClick: () -> Unit,
+    ): SelectableOptionRow {
+        var current = selected
+        val labelTv = text(label, ViewType.BODY, colors.text, bold = selected, maxLines = 2)
+        val checkMark: View = if (multi) {
+            icon(HostIcon.Check, colors.onAccent, sizeDp = 14, strokeWidthDp = 2.4f)
+        } else {
+            View(viewContext).apply { background = rounded(colors.onAccent, 999f) }
+        }
+        val indicator = FrameLayout(viewContext).apply {
+            val markSize = if (multi) dp(14) else dp(8)
+            addView(checkMark, FrameLayout.LayoutParams(markSize, markSize, Gravity.CENTER))
+        }
+        val role = if (multi) CheckBox::class.java.name else RadioButton::class.java.name
+        val row = LinearLayout(viewContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(dp(ViewSpace.GUTTER), dp(10), dp(ViewSpace.GUTTER), dp(10))
+            val rippleColor = if (colors.dark) 0x1AFFFFFF else 0x12000000
+            background = RippleDrawable(ColorStateList.valueOf(rippleColor), null, rounded(0xFFFFFFFF.toInt(), 0f))
+            val col = LinearLayout(viewContext).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(labelTv)
+                if (!detail.isNullOrBlank()) {
+                    addView(text(detail, ViewType.CAPTION, colors.textSecondary, maxLines = 2).apply { setPadding(0, dp(2), 0, 0) })
+                }
+            }
+            addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) })
+            addView(indicator, LinearLayout.LayoutParams(dp(22), dp(22)))
+            isClickable = true
+            isFocusable = true
+            accessibilityDelegate = checkableDelegate(role) { current }
+            setOnClickListener {
+                HostHaptics.perform(this, HostHaptic.TICK)
+                onClick()
+            }
+        }
+        fun applyVisual(next: Boolean) {
+            current = next
+            labelTv.typeface = if (next) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            indicator.background = rounded(
+                fillColor = if (next) colors.accent else colors.surface,
+                radiusDp = if (multi) 6f else 999f,
+                strokeColor = if (next) colors.accent else colors.outline,
+                strokeWidthDp = 1.8f,
+            )
+            checkMark.visibility = if (next) View.VISIBLE else View.INVISIBLE
+            row.isSelected = next
+            row.contentDescription = "$label ${if (next) "已选中" else "未选中"}"
+        }
+        applyVisual(selected)
+        return SelectableOptionRow(row, ::applyVisual)
+    }
+
     /** 宿主端单选/多选弹层选项行（v2.5.0 纯矢量图标 + API 36 无障碍状态）。 */
     fun optionRow(
         label: String,
@@ -1479,54 +1550,13 @@ class HostUi @JvmOverloads constructor(
         multi: Boolean = false,
         detail: String? = null,
         onClick: () -> Unit,
-    ): LinearLayout = LinearLayout(viewContext).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(52)
-        setPadding(dp(ViewSpace.GUTTER), dp(10), dp(ViewSpace.GUTTER), dp(10))
-        val rippleColor = if (colors.dark) 0x1AFFFFFF else 0x12000000
-        background = RippleDrawable(ColorStateList.valueOf(rippleColor), null, rounded(0xFFFFFFFF.toInt(), 0f))
-        val col = LinearLayout(viewContext).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(text(label, ViewType.BODY, colors.text, bold = selected, maxLines = 2))
-            if (!detail.isNullOrBlank()) {
-                addView(text(detail, ViewType.CAPTION, colors.textSecondary, maxLines = 2).apply { setPadding(0, dp(2), 0, 0) })
-            }
-        }
-        addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) })
-        val indicator = FrameLayout(viewContext).apply {
-            background = rounded(
-                fillColor = if (selected) colors.accent else colors.surface,
-                radiusDp = if (multi) 6f else 999f,
-                strokeColor = if (selected) colors.accent else colors.outline,
-                strokeWidthDp = 1.8f,
-            )
-            if (selected) {
-                if (multi) {
-                    addView(
-                        icon(HostIcon.Check, colors.onAccent, sizeDp = 14, strokeWidthDp = 2.4f),
-                        FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER),
-                    )
-                } else {
-                    addView(
-                        View(viewContext).apply { background = rounded(colors.onAccent, 999f) },
-                        FrameLayout.LayoutParams(dp(8), dp(8), Gravity.CENTER),
-                    )
-                }
-            }
-        }
-        addView(indicator, LinearLayout.LayoutParams(dp(22), dp(22)))
-        isClickable = true
-        isFocusable = true
-        isSelected = selected
-        contentDescription = "$label ${if (selected) "已选中" else "未选中"}"
-        val role = if (multi) CheckBox::class.java.name else RadioButton::class.java.name
-        accessibilityDelegate = checkableDelegate(role) { selected }
-        setOnClickListener {
-            HostHaptics.perform(this, HostHaptic.TICK)
-            onClick()
-        }
-    }
+    ): LinearLayout = selectableOptionRow(
+        label = label,
+        selected = selected,
+        multi = multi,
+        detail = detail,
+        onClick = onClick,
+    ).view
 
     /** 宿主端可折叠手风琴卡片（v2.5.0 纯矢量箭头 + 减敏感知，与 Compose `ExpandableCard` 对齐）。 */
     fun expandableCard(

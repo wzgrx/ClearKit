@@ -52,6 +52,8 @@ jobs:
             :clearkit-view:lintRelease \
             :catalog:lintRelease \
             :catalog:assembleRelease \
+            verifyComposeStability \
+            checkBinaryAbi \
             publishToMavenLocal \
             --console=plain
       - name: Assert Zero Release Lint Issues

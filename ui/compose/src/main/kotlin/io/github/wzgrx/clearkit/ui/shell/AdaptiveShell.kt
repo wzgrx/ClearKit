@@ -24,15 +24,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -43,19 +48,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.wzgrx.clearkit.ui.components.Text
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.ClearMotion
 import io.github.wzgrx.clearkit.ui.motion.liquidGlass
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** 窗口宽度分级（遵循 Material / Android 折叠屏与平板断点）。 */
 @Immutable
@@ -107,31 +118,65 @@ internal fun resolveTwoPaneSplitPx(
     primaryWeight: Float,
     defaultGapPx: Float,
     posture: ClearFoldPosture,
+    containerWindowLeftPx: Float = 0f,
+    isRtl: Boolean = false,
 ): TwoPaneSplitPx {
     val total = containerWidthPx.coerceAtLeast(1f)
+    val safeDefaultGap = defaultGapPx.coerceIn(0f, total)
     val hinge = posture.hingeBoundsPx
-    if (posture.isSeparating && !posture.isTabletop && hinge != null && hinge.left > 0f && hinge.right < total) {
-        val leftW = hinge.left.coerceAtLeast(0f)
-        val rightW = (total - hinge.right).coerceAtLeast(0f)
-        val hingeGap = (hinge.right - hinge.left).coerceAtLeast(defaultGapPx)
-        if (leftW >= total * 0.22f && rightW >= total * 0.22f) {
-            return TwoPaneSplitPx(
-                primaryWidthPx = leftW,
-                gapPx = hingeGap,
-                secondaryWidthPx = rightW,
-                usedHingeAvoidance = true,
-            )
+    if (posture.isSeparating && !posture.isTabletop && hinge != null) {
+        val localLeft = hinge.left - containerWindowLeftPx
+        val localRight = hinge.right - containerWindowLeftPx
+        if (localLeft > 0f && localRight < total && localRight >= localLeft) {
+            val gap = maxOf(localRight - localLeft, safeDefaultGap).coerceAtMost(total)
+            val center = (localLeft + localRight) / 2f
+            val physicalLeft = (center - gap / 2f).coerceIn(0f, (total - gap).coerceAtLeast(0f))
+            val physicalRight = (total - physicalLeft - gap).coerceAtLeast(0f)
+            if (physicalLeft >= total * 0.22f && physicalRight >= total * 0.22f) {
+                val primary = if (isRtl) physicalRight else physicalLeft
+                val secondary = if (isRtl) physicalLeft else physicalRight
+                return TwoPaneSplitPx(
+                    primaryWidthPx = primary,
+                    gapPx = gap,
+                    secondaryWidthPx = secondary,
+                    usedHingeAvoidance = true,
+                )
+            }
         }
     }
     val w1 = primaryWeight.coerceIn(0.25f, 0.75f)
-    val usable = (total - defaultGapPx).coerceAtLeast(0f)
+    val usable = (total - safeDefaultGap).coerceAtLeast(0f)
     val leftW = usable * w1
     return TwoPaneSplitPx(
         primaryWidthPx = leftW,
-        gapPx = defaultGapPx,
+        gapPx = safeDefaultGap,
         secondaryWidthPx = (usable - leftW).coerceAtLeast(0f),
         usedHingeAvoidance = false,
     )
+}
+
+/** 详情页 LRU 键表的可保存序列化器，确保配置重建后继续严格执行 16 项淘汰上限。 */
+internal val DetailStateKeyLruSaver = listSaver<LinkedHashSet<String>, String>(
+    save = { it.toList() },
+    restore = { LinkedHashSet(it) },
+)
+
+/** 维护详情页保存状态的有界 LRU 键表，超限时返回需要从 `SaveableStateHolder` 淘汰的旧键列表。 */
+internal fun recordDetailStateKey(
+    recentKeys: LinkedHashSet<String>,
+    stateKey: String,
+    maxEntries: Int = 16,
+): List<String> {
+    recentKeys.remove(stateKey)
+    recentKeys.add(stateKey)
+    val evicted = ArrayList<String>()
+    val cap = maxEntries.coerceAtLeast(1)
+    while (recentKeys.size > cap) {
+        val oldest = recentKeys.first()
+        recentKeys.remove(oldest)
+        evicted += oldest
+    }
+    return evicted
 }
 
 /**
@@ -160,6 +205,24 @@ fun GlassNavRail(
 
     val itemHeight = 60.dp
     val itemGap = 8.dp
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+    LaunchedEffect(clamped, tabs.size) {
+        val stepPx = with(density) { (itemHeight + itemGap).toPx() }
+        val itemTop = (clamped * stepPx).roundToInt()
+        val itemBottom = itemTop + with(density) { itemHeight.toPx() }.roundToInt()
+        val viewport = scrollState.viewportSize
+        if (viewport > 0) {
+            val targetScroll = when {
+                itemTop < scrollState.value -> itemTop
+                itemBottom > scrollState.value + viewport -> itemBottom - viewport
+                else -> scrollState.value
+            }
+            if (targetScroll != scrollState.value) {
+                if (reduce) scrollState.scrollTo(targetScroll) else scrollState.animateScrollTo(targetScroll)
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -172,7 +235,11 @@ fun GlassNavRail(
             .padding(vertical = 12.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+        ) {
             // 纵向弹簧滑块：与 GlassTabBar 水滴同源，仅在 graphicsLayer 阶段读动画值
             Box(
                 Modifier
@@ -244,6 +311,8 @@ fun AdaptiveTwoPane(
 ) {
     val posture = LocalFoldingPosture.current
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    var rowWindowLeftPx by remember { mutableFloatStateOf(0f) }
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= twoPaneBreakpoint || (posture.isSeparating && !posture.isTabletop && maxWidth >= 560.dp)
         if (wide) {
@@ -254,6 +323,8 @@ fun AdaptiveTwoPane(
                 primaryWeight = primaryWeight,
                 defaultGapPx = with(density) { 8.dp.toPx() },
                 posture = posture,
+                containerWindowLeftPx = rowWindowLeftPx,
+                isRtl = isRtl,
             )
             if (split.usedHingeAvoidance) {
                 val leftDp = with(density) { split.primaryWidthPx.toDp() }
@@ -263,7 +334,8 @@ fun AdaptiveTwoPane(
                     Modifier
                         .widthIn(max = maxContentWidth)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 8.dp)
+                        .onGloballyPositioned { rowWindowLeftPx = it.positionInWindow().x },
                 ) {
                     Box(Modifier.width(leftDp)) { primary() }
                     Spacer(Modifier.width(gapDp))
@@ -275,7 +347,8 @@ fun AdaptiveTwoPane(
                     Modifier
                         .widthIn(max = maxContentWidth)
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 8.dp)
+                        .onGloballyPositioned { rowWindowLeftPx = it.positionInWindow().x },
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Box(Modifier.weight(w1)) { primary() }
@@ -318,39 +391,57 @@ fun AdaptiveListDetail(
     val c = Clear.colors
     val reduce = Clear.reduceMotion
     val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val posture = LocalFoldingPosture.current
-    val widthDp = with(density) {
-        LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
-    }.let { if (it > 0) it else 360 }
-    val wide = AdaptiveListDetailRules.isWide(widthDp, minTwoPaneWidthDp) ||
-        (posture.isSeparating && !posture.isTabletop && widthDp >= 560)
+    val tabVisible = LocalTabVisible.current
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     var selected by rememberSaveable(id) { mutableStateOf<String?>(null) }
-
-    if (!wide) {
-        LaunchedEffect(selected) {
-            selected?.let { key ->
-                selected = null
-                openFull(key)
-            }
-        }
-    }
-
-    BackHandler(enabled = wide && selected != null) {
-        selected = null
-    }
-
     val holder = rememberSaveableStateHolder()
-    val listFraction = AdaptiveListDetailRules.listFraction(widthDp)
+    // 与 holder 同作用域持久化保存 LRU 键表，避免配置重建或 id 切换后旧状态永久绕过 16 项淘汰上限
+    val recentKeys = rememberSaveable(saver = DetailStateKeyLruSaver) { LinkedHashSet<String>() }
+    var rowWindowLeftPx by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(id, selected) {
+        val key = selected ?: return@LaunchedEffect
+        val evicted = recordDetailStateKey(recentKeys, "$id:$key", maxEntries = 16)
+        evicted.forEach { holder.removeState(it) }
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val widthDp = maxWidth.value.toInt().let { if (it > 0) it else 360 }
+        val wide = AdaptiveListDetailRules.isWide(widthDp, minTwoPaneWidthDp) ||
+            (posture.isSeparating && !posture.isTabletop && widthDp >= 560)
+        val listFraction = AdaptiveListDetailRules.listFraction(widthDp)
+
+        if (!wide) {
+            LaunchedEffect(selected) {
+                selected?.let { key ->
+                    selected = null
+                    openFull(key)
+                }
+            }
+        }
+
+        BackHandler(
+            enabled = tabVisible && lifecycleState == Lifecycle.State.RESUMED && wide && selected != null,
+        ) {
+            selected = null
+        }
+
         val containerPx = with(density) { maxWidth.toPx() }
         val split = resolveTwoPaneSplitPx(
             containerWidthPx = containerPx,
             primaryWeight = listFraction,
             defaultGapPx = with(density) { 1.dp.toPx() },
             posture = posture,
+            containerWindowLeftPx = rowWindowLeftPx,
+            isRtl = isRtl,
         )
-        Row(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { rowWindowLeftPx = it.positionInWindow().x },
+        ) {
             val leftModifier = when {
                 !wide -> Modifier.weight(1f).fillMaxHeight()
                 split.usedHingeAvoidance -> Modifier.width(with(density) { split.primaryWidthPx.toDp() }).fillMaxHeight()

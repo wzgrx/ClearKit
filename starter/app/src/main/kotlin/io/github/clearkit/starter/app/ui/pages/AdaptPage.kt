@@ -1,33 +1,43 @@
 package io.github.clearkit.starter.app.ui.pages
 
-import kotlinx.coroutines.launch
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import io.github.clearkit.starter.app.ModuleApp
 import io.github.clearkit.starter.app.adapt.HostAdapter
+import io.github.clearkit.starter.app.data.HostControl
 import io.github.clearkit.starter.app.ui.PageScaffold
-import io.github.clearkit.starter.app.ui.components.BottomActions
-import io.github.clearkit.starter.app.ui.components.NavRow
-import io.github.clearkit.starter.app.ui.components.Notice
-import io.github.clearkit.starter.app.ui.components.SectionLabel
-import io.github.clearkit.starter.app.ui.components.Tone
-import io.github.clearkit.starter.app.ui.components.ValueRow
-import io.github.clearkit.starter.app.ui.theme.Bc
 import io.github.clearkit.starter.model.HostBuild
+import io.github.clearkit.starter.model.adapt.AdaptCardText
+import io.github.clearkit.starter.model.adapt.AdaptReport
 import io.github.clearkit.starter.symbols.SymbolCatalog
+import io.github.wzgrx.clearkit.ui.components.BottomActions
+import io.github.wzgrx.clearkit.ui.components.NavRow
+import io.github.wzgrx.clearkit.ui.components.Notice
+import io.github.wzgrx.clearkit.ui.components.SectionLabel
+import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.components.ValueRow
+import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
+import io.github.wzgrx.clearkit.ui.theme.Clear
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/** 适配与运行状态（设计“适配与运行状态详情”）：每个客户端用哪张表、上次扫描、手动重扫和自检。 */
+/** 适配与运行状态：每个客户端用哪张表、上次扫描、手动重扫和自检。 */
 @Composable
 fun AdaptPage() {
     val adapter = ModuleApp.instance.hostAdapter
     val context = LocalContext.current
     val hosts by collect(adapter.statuses)
-    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { adapter.refresh() } }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { adapter.refresh() } }
     PageScaffold(
         "适配与运行状态", "每个渠道分别适配",
         bottom = {
@@ -53,13 +63,12 @@ private fun HostSection(st: HostAdapter.Status) {
     ValueRow("版本", st.packageName, "${st.versionName}（${st.versionCode}）")
     ValueRow(
         "适配来源", if (st.bundled) "这个版本有内置适配" else "这个版本没有内置适配", st.source,
-        valueColor = if (st.ready) Bc.colors.ok else Bc.colors.warn,
+        valueColor = if (st.ready) Clear.colors.ok else Clear.colors.warn,
     )
-    // 【宿主】这次运行报来的适配报告（和【宿主】里的卡片说的一样）
     val reports by collect(ModuleApp.instance.status.all)
     reports[st.packageName]?.takeIf { it.hostVersionCode == st.versionCode }?.report?.let { ReportRows(it, st.packageName) }
     st.lastScan?.let { r ->
-        val at = java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA).format(java.util.Date(r.at))
+        val at = SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(r.at))
         ValueRow("上次扫描", "$at · ${r.reason}", if (r.ok) "找到 ${r.found} / ${r.total}" else "失败")
     }
     when (st.phase) {
@@ -76,14 +85,19 @@ private fun HostSection(st: HostAdapter.Status) {
 
 /** 一份适配报告：找到几处、几项生效、要重开的（带“立即重开”）、用不了的和原因、先观察的。 */
 @Composable
-private fun ReportRows(r: io.github.clearkit.starter.model.adapt.AdaptReport, pkg: String) {
-    val nav = io.github.clearkit.starter.app.ui.LocalNavigator.current
+private fun ReportRows(r: AdaptReport, pkg: String) {
+    val nav = LocalNavigator.current
     val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    ValueRow("这次运行", io.github.clearkit.starter.model.adapt.AdaptCardText.foundLine(r), "${r.active} 项生效", valueColor = if (r.tier == io.github.clearkit.starter.model.adapt.AdaptReport.Tier.OK) Bc.colors.ok else Bc.colors.warn)
+    val scope = rememberCoroutineScope()
+    ValueRow(
+        "这次运行",
+        AdaptCardText.foundLine(r),
+        "${r.active} 项生效",
+        valueColor = if (r.tier == AdaptReport.Tier.OK) Clear.colors.ok else Clear.colors.warn,
+    )
     if (r.restart.isNotEmpty()) {
         Notice("重开【宿主】后 ${r.restart.size} 项生效：${r.restart.joinToString("、")}", Tone.WARN, "立即重开") {
-            scope.launch { io.github.clearkit.starter.app.data.HostControl.restart(context, pkg) }
+            scope.launch { HostControl.restart(context, pkg) }
         }
     }
     if (r.unavailable.isNotEmpty()) {

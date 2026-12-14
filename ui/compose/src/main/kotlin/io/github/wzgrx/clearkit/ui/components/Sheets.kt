@@ -37,6 +37,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -145,16 +147,20 @@ fun ClearSheet(
                     }
                 },
             )
-            if (scrolled) {
-                ClearDivider(startIndent = 0.dp, endIndent = 0.dp)
-            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .graphicsLayer { alpha = if (scrolled) 1f else 0f }
+                    .background(c.line),
+            )
             Column(
                 Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
                     .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier)
                     .padding(horizontal = PageGutter)
-                    .padding(top = if (scrolled) 8.dp else 2.dp, bottom = if (footer != null) 14.dp else 18.dp),
+                    .padding(top = 6.dp, bottom = if (footer != null) 14.dp else 18.dp),
             ) {
                 CompositionLocalProvider(LocalHorizontalGutter provides 0.dp) {
                     if (cardWrap) {
@@ -287,9 +293,13 @@ fun ClearLazySheet(
                     }
                 }
             }
-            if (scrolled) {
-                ClearDivider(startIndent = 0.dp, endIndent = 0.dp)
-            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .graphicsLayer { alpha = if (scrolled) 1f else 0f }
+                    .background(c.line),
+            )
             CompositionLocalProvider(LocalHorizontalGutter provides 0.dp) {
                 LazyColumn(
                     state = listState,
@@ -299,7 +309,7 @@ fun ClearLazySheet(
                     contentPadding = PaddingValues(
                         start = PageGutter,
                         end = PageGutter,
-                        top = if (scrolled) 8.dp else 2.dp,
+                        top = 6.dp,
                         bottom = if (footer != null) 14.dp else 18.dp,
                     ),
                     verticalArrangement = verticalArrangement,
@@ -371,9 +381,36 @@ private fun SheetHeaderRow(
     }
 }
 
+/** 编辑抽屉脏态关闭决策结果（纯逻辑，供 Compose / View 同源单测验证）。 */
+internal data class EditDismissDecision(
+    val allowDismiss: Boolean,
+    val showDiscardConfirm: Boolean,
+    val shouldPulseRejectHaptic: Boolean,
+)
+
+/**
+ * 编辑抽屉脏态关闭规则：只要处于脏态（[dirty] == true），所有普通关闭入口（关闭键/下滑/遮罩/取消/返回）
+ * 均持续拒绝并维持内联放弃确认栏，绝不把第二次关闭当作已同意放弃；仅首次拦截触发警示触觉。
+ */
+internal fun evaluateEditDismiss(dirty: Boolean, alreadyConfirming: Boolean): EditDismissDecision =
+    if (dirty) {
+        EditDismissDecision(
+            allowDismiss = false,
+            showDiscardConfirm = true,
+            shouldPulseRejectHaptic = !alreadyConfirming,
+        )
+    } else {
+        EditDismissDecision(
+            allowDismiss = true,
+            showDiscardConfirm = false,
+            shouldPulseRejectHaptic = false,
+        )
+    }
+
 /**
  * 表单/参数编辑弹层（规范 v2.2 / v2.5）：顶部标题 + 可选“恢复默认”胶囊 + 关闭键，中间表单自动避让键盘，
- * 底部固定“取消 / 保存”双胶囊按钮；开启 [dirty] 时，无论下拉手势、返回键、遮罩点击还是点取消/关闭均统一拦截并原地弹出内联未保存确认。
+ * 底部固定“取消 / 保存”双胶囊按钮；开启 [dirty] 时，无论下拉手势、返回键、遮罩点击还是点取消/关闭均统一拦截并原地弹出内联未保存确认，
+ * 只有明确点击“放弃修改”才执行 [onDiscard] 并关闭。
  */
 @Composable
 fun ClearEditSheet(
@@ -394,32 +431,30 @@ fun ClearEditSheet(
     val c = Clear.colors
     val haptics = Clear.haptics
     var confirmingDiscard by remember { mutableStateOf(false) }
-    val completeDismiss: () -> Unit = {
-        val wasConfirming = confirmingDiscard
-        confirmingDiscard = false
-        if (wasConfirming) {
-            onDiscard?.invoke()
-        }
-        onDismiss()
+    LaunchedEffect(dirty) {
+        if (!dirty) confirmingDiscard = false
     }
     val tryAllowDismiss: () -> Boolean = {
-        if (dirty && !confirmingDiscard) {
+        val decision = evaluateEditDismiss(dirty = dirty, alreadyConfirming = confirmingDiscard)
+        if (decision.shouldPulseRejectHaptic) {
             haptics.perform(ClearHaptic.REJECT)
-            confirmingDiscard = true
-            false
-        } else {
-            true
         }
+        confirmingDiscard = decision.showDiscardConfirm
+        decision.allowDismiss
+    }
+    val finishNormalDismiss: () -> Unit = {
+        confirmingDiscard = false
+        onDismiss()
     }
     val requestDismiss = {
         if (tryAllowDismiss()) {
-            completeDismiss()
+            finishNormalDismiss()
         }
     }
     ClearSheet(
         title = title,
         subtitle = subtitle,
-        onDismiss = completeDismiss,
+        onDismiss = finishNormalDismiss,
         showClose = true,
         cardWrap = cardWrap,
         confirmDismiss = tryAllowDismiss,

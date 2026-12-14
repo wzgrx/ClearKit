@@ -7,14 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -124,9 +126,17 @@ fun LazyPageFrame(
             }
             if (bottom != null) {
                 val bottomMod = when {
-                    back && bottomInset == null -> Modifier.navigationBarsPadding().imePadding().consumeWindowInsets(WindowInsets.navigationBars)
-                    !back && tabInset > 0.dp -> Modifier.padding(bottom = tabInset + dockInset).imePadding().consumeWindowInsets(WindowInsets.navigationBars)
-                    else -> Modifier.padding(bottom = dockInset).imePadding().consumeWindowInsets(WindowInsets.navigationBars)
+                    back && bottomInset == null -> Modifier
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.add(WindowInsets(bottom = dockInset)).union(WindowInsets.ime),
+                        )
+                        .consumeWindowInsets(WindowInsets.navigationBars)
+                    !back && tabInset > 0.dp -> Modifier
+                        .windowInsetsPadding(WindowInsets(bottom = tabInset + dockInset).union(WindowInsets.ime))
+                        .consumeWindowInsets(WindowInsets.navigationBars)
+                    else -> Modifier
+                        .windowInsetsPadding(WindowInsets(bottom = dockInset).union(WindowInsets.ime))
+                        .consumeWindowInsets(WindowInsets.navigationBars)
                 }
                 CompositionLocalProvider(
                     LocalBottomSlotManagesInsets provides true,

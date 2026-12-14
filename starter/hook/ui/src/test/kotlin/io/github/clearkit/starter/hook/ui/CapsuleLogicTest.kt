@@ -1,5 +1,9 @@
 package io.github.clearkit.starter.hook.ui
 
+import io.github.wzgrx.clearkit.view.HostCapsuleMetrics
+import io.github.wzgrx.clearkit.view.HostCapsuleSize
+import io.github.wzgrx.clearkit.view.HostPanelPlacement
+import io.github.wzgrx.clearkit.view.HostTouchBox
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,22 +12,58 @@ import org.junit.Test
 class CapsuleLogicTest {
     @Test
     fun touchAreaNeverBelowMinimum() {
-        listOf("small", "medium", "large").forEach { s ->
-            val (w, h) = CapsuleLogic.touchDp(s, collapsed = false)
-            val (vw, vh) = CapsuleLogic.visualDp(s)
-            assertTrue(w >= 48 && h >= 56 && w > vw && h > vh)
+        for (size in HostCapsuleSize.entries) {
+            val (w, h) = HostCapsuleMetrics.touchDp(size, collapsed = false)
+            val (vw, vh) = HostCapsuleMetrics.visualDp(size, collapsed = false)
+            assertTrue(w >= HostCapsuleMetrics.TOUCH_MIN_DP && h >= HostCapsuleMetrics.TOUCH_MIN_DP && w >= vw && h >= vh)
+            val (cw, ch) = HostCapsuleMetrics.touchDp(size, collapsed = true)
+            assertTrue(cw >= HostCapsuleMetrics.TOUCH_MIN_DP && ch >= HostCapsuleMetrics.TOUCH_MIN_DP)
         }
-        assertEquals(48 to 56, CapsuleLogic.touchDp("large", collapsed = true))
     }
 
     @Test
-    fun hideZoneHitTest() {
-        val zone = CapsuleLogic.hideZone(parentWidth = 1080, safeBottom = 2300, zoneWidth = 400, zoneHeight = 120, bottomGap = 60)
-        assertEquals(TouchBox(340f, 2120f, 740f, 2240f), zone)
-        assertTrue(CapsuleLogic.inHideZone(540f, 2180f, zone, 0f))
-        assertTrue(CapsuleLogic.inHideZone(330f, 2180f, zone, 20f))
-        assertFalse(CapsuleLogic.inHideZone(540f, 1800f, zone, 20f))
-        assertEquals("landscape", CapsuleLogic.orientationKey(2400, 1080))
-        assertEquals("portrait", CapsuleLogic.orientationKey(1080, 2400))
+    fun edgeSnapAndPanelPlacementDelegateToClearKitView() {
+        assertTrue(HostCapsuleMetrics.snapToRightEdge(centerX = 430f, velocityX = 2400f, containerWidth = 1080f))
+        assertFalse(HostCapsuleMetrics.snapToRightEdge(centerX = 650f, velocityX = -2400f, containerWidth = 1080f))
+
+        val anchor = HostTouchBox(left = 960f, top = 500f, right = 1080f, bottom = 620f)
+        val (x, y) = HostPanelPlacement.place(
+            anchor = anchor,
+            anchorOnRight = true,
+            width = 300,
+            height = 400,
+            screenWidth = 1080,
+            safeTop = 100,
+            safeBottom = 2000,
+            gap = 16,
+            margin = 20,
+        )
+        assertEquals(960 - 16 - 300, x)
+        assertEquals(560 - 200, y)
+    }
+
+    @Test
+    fun hostThemePreservesDefaultAccentInjectionPoint() {
+        assertEquals("#0B6E69", HostTheme.DEFAULT_ACCENT_HEX)
+        assertTrue(TextSize.SECTION > TextSize.BODY)
+        assertTrue(TextSize.BODY > TextSize.CAPTION)
+    }
+
+    @Test
+    fun zhTextModesAndAsciiConversionAreStable() {
+        val prev = ZhText.mode
+        try {
+            ZhText.mode = "hans"
+            assertFalse(ZhText.traditional)
+            assertEquals("设置页面", ZhText.convert("设置页面"))
+            assertEquals("ClearKit", ZhText.convert("ClearKit"))
+
+            ZhText.mode = "hant"
+            assertTrue(ZhText.traditional)
+            assertEquals("", ZhText.convert(""))
+            assertEquals("ClearKit 123", ZhText.convert("ClearKit 123"))
+        } finally {
+            ZhText.mode = prev
+        }
     }
 }

@@ -9,7 +9,6 @@ import android.os.Build
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
-import io.github.clearkit.starter.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,26 +18,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import io.github.clearkit.starter.BuildConfig
 import io.github.clearkit.starter.app.ModuleApp
-import io.github.clearkit.starter.app.ui.LocalNavigator
+import io.github.clearkit.starter.app.data.Root
 import io.github.clearkit.starter.app.ui.PageScaffold
-import io.github.clearkit.starter.app.ui.components.BottomActions
 import io.github.clearkit.starter.app.ui.components.ChipsPicker
-import io.github.clearkit.starter.app.ui.components.NavRow
-import io.github.clearkit.starter.app.ui.components.Notice
-import io.github.clearkit.starter.app.ui.components.PageGutter
-import io.github.clearkit.starter.app.ui.components.SectionLabel
-import io.github.clearkit.starter.app.ui.components.SwitchRow
-import io.github.clearkit.starter.app.ui.components.Tone
-import io.github.clearkit.starter.app.ui.components.ValueRow
-import io.github.clearkit.starter.app.ui.theme.Bc
 import io.github.clearkit.starter.model.HostBuild
 import io.github.clearkit.starter.model.bridge.FeatureStatus
 import io.github.clearkit.starter.model.diag.Diagnostics
 import io.github.clearkit.starter.model.settings.ConfigScope
 import io.github.clearkit.starter.model.settings.MapSettingsReader
 import io.github.clearkit.starter.model.settings.Settings
+import io.github.wzgrx.clearkit.ui.components.BottomActions
+import io.github.wzgrx.clearkit.ui.components.ClearTextField
+import io.github.wzgrx.clearkit.ui.components.NavRow
+import io.github.wzgrx.clearkit.ui.components.Notice
+import io.github.wzgrx.clearkit.ui.components.SectionLabel
+import io.github.wzgrx.clearkit.ui.components.SwitchRow
+import io.github.wzgrx.clearkit.ui.components.Text
+import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.components.ValueRow
+import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
+import io.github.wzgrx.clearkit.ui.theme.Clear
+import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import java.io.File
 import java.security.MessageDigest
 
@@ -56,7 +60,7 @@ private fun stateColorTone(s: FeatureStatus.State) = when (s) {
     else -> Tone.DANGER
 }
 
-/** 生成脱敏报告（设计 033、086、135）：功能状态、检查结果、改过的设置（凭据、地址隐藏，名单只写数量）。 */
+/** 生成脱敏报告：功能状态、检查结果、改过的设置（凭据、地址隐藏，名单只写数量）。 */
 private fun buildReport(context: Context): String {
     val app = ModuleApp.instance
     val stored = app.settings.stored()
@@ -64,15 +68,12 @@ private fun buildReport(context: Context): String {
     val status = app.status.all.value.values
     val issues = Diagnostics.issues(reader, stored.keys, status, installedConflicts(context))
     return Diagnostics.report(
-        Diagnostics.Device(Build.VERSION.RELEASE, Build.VERSION.SDK_INT, "${Build.MANUFACTURER} ${Build.MODEL}", "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）", io.github.clearkit.starter.app.data.Root.state.value.label),
+        Diagnostics.Device(Build.VERSION.RELEASE, Build.VERSION.SDK_INT, "${Build.MANUFACTURER} ${Build.MODEL}", "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）", Root.state.value.label),
         stored, status, issues, System.currentTimeMillis(),
     )
 }
 
-/**
- * 诊断中心（设计 033、135）：按名字搜、按状态筛全部功能记录；冲突检查、兼容性、全部配置详情的入口；
- * 脱敏的诊断报告先全文预览，再复制或分享。默认只读，不触发任何检测。
- */
+/** 诊断中心：按名字搜、按状态筛全部功能记录；冲突检查、兼容性、全部配置详情与脱敏诊断报告。 */
 @Composable
 fun DiagnosticsPage() {
     val app = ModuleApp.instance
@@ -96,7 +97,7 @@ fun DiagnosticsPage() {
                 runCatching {
                     val dir = File(context.cacheDir, "share").apply { mkdirs() }
                     val f = File(dir, "clearstarter-report.txt").apply { writeText(r) }
-                    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", f)
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
                     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "分享诊断报告"))
                 }.onFailure { message = "分享失败：${it.message}" to Tone.DANGER }
             }
@@ -105,7 +106,7 @@ fun DiagnosticsPage() {
         message?.let { (t, tone) -> Notice(t, tone) }
         if (r != null) {
             Notice("报告里没有账号、登录信息、访问密钥和服务器地址；名单类设置只写数量。")
-            SelectionContainer { Text(r, style = Bc.type.caption, color = Bc.colors.text, modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) }
+            SelectionContainer { Text(r, style = Clear.type.monoCaption, color = Clear.colors.text, modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) }
             NavRow("返回诊断中心", null, divider = false) { report = null }
             return@PageScaffold
         }
@@ -116,7 +117,7 @@ fun DiagnosticsPage() {
         NavRow("维护模式", "临时停用指定功能，找出引起问题的那个", "设置") { nav.open("maintenance") }
         NavRow("日志与复现信息", "生成脱敏的诊断报告，先预览再复制或分享", divider = false) { report = buildReport(context) }
         SectionLabel("功能记录")
-        io.github.clearkit.starter.app.ui.components.BcTextField(query, { query = it }, label = { Text("搜索功能名、标识或原因") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
+        ClearTextField(query, { query = it }, label = { Text("搜索功能名、标识或原因") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
         ChipsPicker("状态", Diagnostics.Filter.entries.map { it.name to it.label }, setOf(filter.name)) { filter = Diagnostics.Filter.valueOf(it) }
         if (all.isEmpty()) Notice("还没收到【宿主】的报告。启用模块后打开一次【宿主】，这里就会显示各功能的状态。")
         for ((pkg, s) in all.toSortedMap()) {
@@ -125,14 +126,19 @@ fun DiagnosticsPage() {
             if (shown.isEmpty()) ValueRow("没有符合条件的功能", null, "")
             shown.forEachIndexed { i, f ->
                 val tone = stateColorTone(f.state)
-                val color = when (tone) { Tone.OK -> Bc.colors.ok; Tone.WARN -> Bc.colors.warn; Tone.DANGER -> Bc.colors.danger; Tone.INFO -> Bc.colors.textSecondary }
+                val color = when (tone) {
+                    Tone.OK -> Clear.colors.ok
+                    Tone.WARN -> Clear.colors.warn
+                    Tone.DANGER -> Clear.colors.danger
+                    Tone.INFO -> Clear.colors.textSecondary
+                }
                 ValueRow(f.title, listOfNotNull(f.id, f.detail).joinToString(" · "), Diagnostics.stateLabel(f.state), divider = i < shown.lastIndex, valueColor = color)
             }
         }
     }
 }
 
-/** 全部配置详情（设计 033）：按分组列出每项设置的当前值、来源（默认 / 已改 / 分层覆盖），凭据和地址隐藏。 */
+/** 全部配置详情：按分组列出每项设置的当前值、来源（默认 / 已改 / 分层覆盖），凭据和地址隐藏。 */
 @Composable
 fun SettingsDetailPage() {
     val app = ModuleApp.instance
@@ -146,22 +152,19 @@ fun SettingsDetailPage() {
             (query.isBlank() || s.title.contains(query, true) || s.key.contains(query, true))
     }
     PageScaffold("全部配置详情", "诊断中心") {
-        io.github.clearkit.starter.app.ui.components.BcTextField(query, { query = it }, label = { Text("搜索设置名或键") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
+        ClearTextField(query, { query = it }, label = { Text("搜索设置名或键") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
         SwitchRow("只看改过的", "共 ${Settings.all.size} 项设置", changedOnly) { changedOnly = it }
         SectionLabel("${items.size} 项")
         items.take(limit).forEachIndexed { i, s ->
             val layers = ConfigScope.LAYERS.drop(1).mapNotNull { (l, label) -> stored[ConfigScope.key(l, s.key)]?.let { "$label：${Diagnostics.reportValue(s, it)}" } }
-            val source = when {
-                stored.containsKey(s.key) -> "已改"
-                else -> "默认"
-            }
+            val source = if (stored.containsKey(s.key)) "已改" else "默认"
             ValueRow(s.title, (listOf(s.key, "全局$source：${Diagnostics.reportValue(s, stored[s.key])}") + layers).joinToString(" · "), "", divider = i < minOf(limit, items.size) - 1)
         }
         if (items.size > limit) NavRow("再显示 ${minOf(80, items.size - limit)} 项", null, divider = false) { limit += 80 }
     }
 }
 
-/** 客户端兼容性（设计 032）：每个客户端的包名、版本名和版本码、签名指纹（展开才显示）、适配和功能证据分层。 */
+/** 客户端兼容性：每个客户端的包名、版本名和版本码、签名指纹、适配和功能证据分层。 */
 @Composable
 fun CompatPage() {
     val app = ModuleApp.instance
@@ -177,7 +180,7 @@ fun CompatPage() {
             if (info == null) { ValueRow("没有安装", pkg, ""); continue }
             ValueRow("包名", "从系统读取", pkg)
             ValueRow("版本名称", null, info.versionName.orEmpty())
-            ValueRow("版本码", null, androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info).toString())
+            ValueRow("版本码", null, PackageInfoCompat.getLongVersionCode(info).toString())
             if (showSig) {
                 val sig = info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
                 val digest = sig?.let { MessageDigest.getInstance("SHA-256").digest(it).joinToString(":") { b -> "%02X".format(b) } } ?: "读不到"
@@ -196,7 +199,7 @@ fun CompatPage() {
     }
 }
 
-/** 冲突与前置条件检查（设计 034）：只看本模块的设置和报告，加上是否装了冲突的模块；点问题去对应设置页。 */
+/** 冲突与前置条件检查。 */
 @Composable
 fun ConflictPage() {
     val app = ModuleApp.instance
@@ -213,7 +216,7 @@ fun ConflictPage() {
     val shown = issues.filter { (level == null || it.level == level) && (query.isBlank() || it.title.contains(query, true) || it.detail.contains(query, true)) }
     PageScaffold("冲突检查", "诊断中心") {
         Notice("只检查本模块的设置和【宿主】报来的状态，不扫描别的模块，也不改根权限、框架或其他模块。")
-        io.github.clearkit.starter.app.ui.components.BcTextField(query, { query = it }, label = { Text("搜索") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
+        ClearTextField(query, { query = it }, label = { Text("搜索") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
         ChipsPicker("等级", listOf("" to "全部") + Diagnostics.Level.entries.map { it.name to it.label }, setOf(level?.name ?: "")) { id -> level = Diagnostics.Level.entries.firstOrNull { it.name == id } }
         SectionLabel("结果（${shown.size} 项）")
         if (shown.isEmpty()) ValueRow("没有发现问题", if (issues.isEmpty()) "所有检查都通过了" else "当前筛选下没有", "")
@@ -226,10 +229,7 @@ fun ConflictPage() {
     }
 }
 
-/**
- * 维护模式（设计 086）：临时停用指定功能（下次打开【宿主】生效），找出引起问题的那个；复现材料用诊断报告。
- * 温度保护、性能采样暂不提供，照实说明。
- */
+/** 维护模式：临时停用指定功能（下次打开【宿主】生效）。 */
 @Composable
 fun MaintenancePage() {
     val app = ModuleApp.instance
@@ -239,14 +239,13 @@ fun MaintenancePage() {
     @Suppress("UNCHECKED_CAST")
     val disabled = values[Settings.Module.disabledFeatures.key] as? Set<String> ?: emptySet()
     var query by remember { mutableStateOf("") }
-    // 功能目录：【宿主】报来的全部功能（两个客户端合并），加上已停用但这次没报到的
     val features = (all.values.flatMap { s -> s.features.map { it.id to it.title } } + disabled.map { it to it }).distinctBy { it.first }.sortedBy { it.second }
     val shown = features.filter { query.isBlank() || it.second.contains(query, true) || it.first.contains(query, true) }
     PageScaffold("维护模式", "诊断中心") {
         Notice(if (disabled.isEmpty()) "正常模式：所有开着的功能都生效。" else "已停用 ${disabled.size} 个功能（下次打开【宿主】生效）。排查完记得恢复。", if (disabled.isEmpty()) Tone.INFO else Tone.WARN)
         if (disabled.isNotEmpty()) NavRow("全部恢复", "清空停用名单", divider = false) { app.settings.reset(Settings.Module.disabledFeatures) }
         SectionLabel("停用的功能")
-        io.github.clearkit.starter.app.ui.components.BcTextField(query, { query = it }, label = { Text("搜索功能") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
+        ClearTextField(query, { query = it }, label = { Text("搜索功能") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
         if (features.isEmpty()) Notice("还没收到【宿主】的功能列表：启用模块后打开一次【宿主】。")
         shown.forEachIndexed { i, (id, title) ->
             SwitchRow(title, if (id in disabled) "已停用 · $id" else id, id in disabled, divider = i < shown.lastIndex) { on ->

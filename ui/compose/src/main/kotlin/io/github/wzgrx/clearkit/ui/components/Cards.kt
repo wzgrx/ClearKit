@@ -20,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -475,6 +476,7 @@ internal fun resolveClearCardGroupDividers(showDividerFlags: List<Boolean>): Lis
  */
 @Stable
 class ClearCardGroupScope internal constructor() {
+    @Immutable
     internal data class Entry(
         val key: Any?,
         val showDivider: Boolean,

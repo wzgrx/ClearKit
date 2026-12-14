@@ -61,6 +61,41 @@ internal class HostSheetBlurRefs<T : Any> {
 }
 
 /**
+ * 编辑抽屉未保存修改关闭守卫状态机（纯 JVM 可单测）：
+ * 脏态期间无论连续触发多少次普通关闭/遮罩点击/系统返回均持续拦截，绝不因确认条已显示而二次放行；
+ * 仅由明确的「放弃修改」按钮执行放弃与关闭，或重置后自动清除确认态。
+ */
+internal class HostEditDiscardGuard(
+    private val isDirty: () -> Boolean,
+) {
+    var confirmingDiscard: Boolean = false
+        private set
+
+    /** 返回 `(allowDismiss, shouldRejectHaptic)`。 */
+    fun onRequestDismiss(): Pair<Boolean, Boolean> {
+        if (isDirty()) {
+            val firstTrigger = !confirmingDiscard
+            confirmingDiscard = true
+            return false to firstTrigger
+        }
+        confirmingDiscard = false
+        return true to false
+    }
+
+    fun onKeepEditing() {
+        confirmingDiscard = false
+    }
+
+    fun onReset() {
+        confirmingDiscard = false
+    }
+
+    fun onExplicitDiscard() {
+        confirmingDiscard = false
+    }
+}
+
+/**
  * 宿主进程零依赖底部可拖拽抽屉（v2.5.0 生产加固版）：
  * - 优先挂入 [HostOverlayStack.topOverlayFor]，脱离宿主 Theme 与 AndroidAutoSize 污染；
  * - 接入 [HostBackDispatcherCompat]（API 33 `PRIORITY_OVERLAY` / API 34+ 预测性下拉跟手预览 + `KEYCODE_BACK` 防重复去重）；
@@ -195,10 +230,18 @@ class HostSheet private constructor(
     ) : FrameLayout(context) {
         var closing: Boolean = false
 
+        init {
+            isClickable = true
+        }
+
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
             if (closing) return true
             return super.onInterceptTouchEvent(ev)
         }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean =
+            closing || super.onTouchEvent(event)
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -215,10 +258,11 @@ class HostSheet private constructor(
 
     @SuppressLint("ViewConstructor")
     private class MaxHeightScrollView(context: Context) : ScrollView(context) {
-        var maxHeightPx: Int = 0
+        /** 负值表示不限制最大高度；`>= 0`（含 0）时严格按上限裁切，避免零剩余高度时反向撑爆 Footer。 */
+        var maxHeightPx: Int = -1
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val capped = if (maxHeightPx > 0) {
+            val capped = if (maxHeightPx >= 0) {
                 val mode = MeasureSpec.getMode(heightMeasureSpec)
                 val size = MeasureSpec.getSize(heightMeasureSpec)
                 val limit = if (mode == MeasureSpec.UNSPECIFIED) maxHeightPx else minOf(size, maxHeightPx)
@@ -237,6 +281,7 @@ class HostSheet private constructor(
     ) : LinearLayout(context) {
         var maxHeightPx: Int = 0
         var headerView: View? = null
+        var headerDividerView: View? = null
         var scrollView: MaxHeightScrollView? = null
         var footerView: View? = null
 
@@ -259,6 +304,19 @@ class HostSheet private constructor(
                 )
                 val atMostCap = MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST)
                 header.measure(childWidthSpec, atMostCap)
+                val divider = headerDividerView
+                val dividerH = if (divider != null && divider.visibility != View.GONE) {
+                    val lpH = divider.layoutParams?.height ?: 0
+                    val divHeightSpec = if (lpH >= 0) {
+                        MeasureSpec.makeMeasureSpec(lpH, MeasureSpec.EXACTLY)
+                    } else {
+                        atMostCap
+                    }
+                    divider.measure(childWidthSpec, divHeightSpec)
+                    divider.measuredHeight
+                } else {
+                    0
+                }
                 val footer = footerView
                 val footerH = if (footer != null && footer.visibility != View.GONE) {
                     footer.measure(childWidthSpec, atMostCap)
@@ -266,11 +324,12 @@ class HostSheet private constructor(
                 } else {
                     0
                 }
+                val fixedHeaderH = header.measuredHeight + dividerH
                 val verticalPad = paddingTop + paddingBottom
-                val rawAvail = (cap - header.measuredHeight - footerH - verticalPad).coerceAtLeast(0)
+                val rawAvail = (cap - fixedHeaderH - footerH - verticalPad).coerceAtLeast(0)
                 val maxBody = HostSheetMetrics.maxScrollBodyHeightPx(
                     maxSheetHeightPx = cap,
-                    headerHeightPx = header.measuredHeight,
+                    headerHeightPx = fixedHeaderH,
                     footerHeightPx = footerH,
                     verticalPaddingPx = verticalPad,
                     minBodyHeightPx = minOf(minScrollHeightPx, rawAvail),
@@ -278,7 +337,7 @@ class HostSheet private constructor(
                 scroll.maxHeightPx = maxBody
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
             } else {
-                scroll?.maxHeightPx = 0
+                scroll?.maxHeightPx = -1
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }
@@ -473,6 +532,7 @@ class HostSheet private constructor(
                 alpha = 0f
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(0.5f).coerceAtLeast(1))
             }
+            sheet.headerDividerView = headerDivider
             sheet.addView(headerDivider)
 
             val contentContainer = LinearLayout(ui.viewContext).apply {
@@ -590,7 +650,19 @@ class HostSheet private constructor(
             }
             decor.addOnLayoutChangeListener(decorLayoutListener)
 
+            fun restorePredictivePosition() {
+                if (instance.dismissed) return
+                if (HostMotionPolicy.isReduceMotion(activity)) {
+                    instance.springY.cancel()
+                    sheet.translationY = 0f
+                    scrim.alpha = 1f
+                } else {
+                    instance.springY.animate(sheet.translationY, 0f)
+                }
+            }
+
             val unregisterBack = HostBackDispatcherCompat.register(
+                targetView = decor,
                 activity = activity,
                 dedup = backDedup,
                 onProgress = if (cancelable && !HostMotionPolicy.isReduceMotion(activity)) {
@@ -606,17 +678,13 @@ class HostSheet private constructor(
                     null
                 },
                 onCancel = if (cancelable) {
-                    {
-                        if (!instance.dismissed) {
-                            instance.springY.animate(sheet.translationY, 0f)
-                        }
-                    }
+                    { restorePredictivePosition() }
                 } else {
                     null
                 },
             ) {
-                if (cancelable) {
-                    instance.requestDismiss()
+                if (cancelable && !instance.requestDismiss()) {
+                    restorePredictivePosition()
                 }
             }
 
@@ -849,12 +917,11 @@ class HostSheet private constructor(
             buildContent: HostUi.(LinearLayout) -> Unit,
         ): HostSheet? {
             var sheetRef: HostSheet? = null
-            var confirmingDiscard = false
+            val guard = HostEditDiscardGuard(isDirty)
             var normalFooter: LinearLayout? = null
             var discardFooter: LinearLayout? = null
 
             fun setDiscardBanner(visible: Boolean) {
-                confirmingDiscard = visible
                 normalFooter?.visibility = if (visible) View.GONE else View.VISIBLE
                 discardFooter?.visibility = if (visible) View.VISIBLE else View.GONE
             }
@@ -868,11 +935,15 @@ class HostSheet private constructor(
                 showCloseButton = true,
                 cancelable = true,
                 dismissGuard = {
-                    if (isDirty() && !confirmingDiscard) {
-                        HostHaptics.perform(normalFooter, HostHaptic.REJECT)
+                    val (allow, rejectHaptic) = guard.onRequestDismiss()
+                    if (!allow) {
+                        if (rejectHaptic) {
+                            HostHaptics.perform(normalFooter, HostHaptic.REJECT)
+                        }
                         setDiscardBanner(true)
                         false
                     } else {
+                        setDiscardBanner(false)
                         true
                     }
                 },
@@ -888,6 +959,8 @@ class HostSheet private constructor(
                             setOnClickListener {
                                 HostHaptics.perform(this, HostHaptic.TICK)
                                 onReset()
+                                guard.onReset()
+                                setDiscardBanner(false)
                             }
                         }
                         extra.addView(resetPill)
@@ -924,10 +997,12 @@ class HostSheet private constructor(
                             gravity = Gravity.CENTER_VERTICAL
                         }
                         val keepBtn = pillButton("继续编辑", primary = false, outline = true) {
+                            guard.onKeepEditing()
                             setDiscardBanner(false)
                         }
                         val dropBtn = pillButton("放弃修改", primary = false, danger = true) {
-                            confirmingDiscard = false
+                            guard.onExplicitDiscard()
+                            setDiscardBanner(false)
                             onDiscard?.invoke()
                             sheetRef?.dismiss()
                         }
@@ -1056,17 +1131,25 @@ class HostSheet private constructor(
                     return
                 }
                 val rows = filtered.map { opt ->
-                    val checked = opt.value in selected
-                    ui.optionRow(
+                    var rowHandle: HostUi.SelectableOptionRow? = null
+                    val handle = ui.selectableOptionRow(
                         label = opt.label,
-                        selected = checked,
+                        selected = opt.value in selected,
                         multi = true,
                         detail = opt.detail,
                     ) {
-                        if (opt.value in selected) selected.remove(opt.value) else selected.add(opt.value)
+                        val nowChecked = if (opt.value in selected) {
+                            selected.remove(opt.value)
+                            false
+                        } else {
+                            selected.add(opt.value)
+                            true
+                        }
+                        rowHandle?.setSelectedState(nowChecked)
                         updateConfirmLabel()
-                        renderList(ui)
                     }
+                    rowHandle = handle
+                    handle.view
                 }
                 host.addView(ui.card(rows))
             }

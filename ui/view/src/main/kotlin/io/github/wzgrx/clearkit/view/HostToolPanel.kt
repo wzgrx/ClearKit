@@ -111,8 +111,8 @@ object HostToolPanelMath {
  * - 接入 [HostTouchGate] + [HostTapObserver]（点外部自动收起）与 [HostBackDispatcherCompat]。
  */
 class HostToolPanel private constructor(
-    private val overlayRoot: FrameLayout,
-    private val cardRoot: FrameLayout,
+    private val overlayRoot: PanelOverlayLayout,
+    private val cardRoot: PanelCardLayout,
     private val cleanup: () -> Unit,
     private val onDismissCallback: (() -> Unit)?,
 ) {
@@ -120,10 +120,13 @@ class HostToolPanel private constructor(
     private var finished = false
 
     val isShowing: Boolean get() = !dismissed && overlayRoot.parent != null
+    internal val isDismissed: Boolean get() = dismissed
 
     fun dismiss() {
         if (dismissed) return
         dismissed = true
+        overlayRoot.closing = true
+        cardRoot.closing = true
         cleanup()
 
         fun finish() {
@@ -148,8 +151,113 @@ class HostToolPanel private constructor(
             .start()
     }
 
-    companion object {
+    @SuppressLint("ViewConstructor")
+    private class PanelOverlayLayout(
+        context: android.content.Context,
+        private val backDedup: HostBackDedup,
+        private val onBack: () -> Unit,
+    ) : FrameLayout(context) {
+        var closing: Boolean = false
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
+            closing || super.onInterceptTouchEvent(ev)
+
         @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean =
+            closing || super.onTouchEvent(event)
+
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !closing && !backDedup.isRepeated(SystemClock.uptimeMillis())) {
+                    onBack()
+                }
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+    }
+
+    @SuppressLint("ViewConstructor")
+    private class PanelCardLayout(context: android.content.Context) : FrameLayout(context) {
+        var closing: Boolean = false
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
+            closing || super.onInterceptTouchEvent(ev)
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean =
+            closing || super.onTouchEvent(event)
+    }
+
+    @SuppressLint("ViewConstructor")
+    private class ToolPanelScrollView(context: android.content.Context) : ScrollView(context) {
+        /** 负值表示不限制；`>= 0`（含 0）按父级约束与上限取较小值，确保 Footer 永不被裁剪。 */
+        var maxHeightPx: Int = -1
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val spec = if (maxHeightPx >= 0) {
+                val mode = MeasureSpec.getMode(heightMeasureSpec)
+                val size = MeasureSpec.getSize(heightMeasureSpec)
+                val limit = if (mode == MeasureSpec.UNSPECIFIED) maxHeightPx else minOf(size, maxHeightPx)
+                MeasureSpec.makeMeasureSpec(limit.coerceAtLeast(0), MeasureSpec.AT_MOST)
+            } else {
+                heightMeasureSpec
+            }
+            super.onMeasure(widthMeasureSpec, spec)
+        }
+    }
+
+    @SuppressLint("ViewConstructor")
+    private class ToolPanelBodyLayout(
+        context: android.content.Context,
+        private val configMaxScrollPx: Int,
+    ) : LinearLayout(context) {
+        var maxPanelHeightPx: Int = 0
+        var headerView: View? = null
+        var scrollView: ToolPanelScrollView? = null
+        var footerView: View? = null
+        var extraFixedHeightPx: Int = 0
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val scroll = scrollView
+            if (scroll != null) {
+                val parentMode = MeasureSpec.getMode(heightMeasureSpec)
+                val parentSize = MeasureSpec.getSize(heightMeasureSpec)
+                val panelCap = when {
+                    maxPanelHeightPx > 0 && parentMode != MeasureSpec.UNSPECIFIED -> minOf(parentSize, maxPanelHeightPx)
+                    maxPanelHeightPx > 0 -> maxPanelHeightPx
+                    parentMode != MeasureSpec.UNSPECIFIED -> parentSize
+                    else -> 0
+                }
+                if (panelCap > 0) {
+                    val childWidthSpec = getChildMeasureSpec(
+                        widthMeasureSpec,
+                        paddingLeft + paddingRight,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    val atMostCap = MeasureSpec.makeMeasureSpec(panelCap, MeasureSpec.AT_MOST)
+                    val headerH = headerView?.takeIf { it.visibility != View.GONE }?.let {
+                        it.measure(childWidthSpec, atMostCap)
+                        it.measuredHeight
+                    } ?: 0
+                    val footerH = footerView?.takeIf { it.visibility != View.GONE }?.let {
+                        it.measure(childWidthSpec, atMostCap)
+                        it.measuredHeight
+                    } ?: 0
+                    val availScroll = (panelCap - headerH - footerH - extraFixedHeightPx - paddingTop - paddingBottom).coerceAtLeast(0)
+                    scroll.maxHeightPx = if (configMaxScrollPx > 0) minOf(availScroll, configMaxScrollPx) else availScroll
+                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(panelCap, MeasureSpec.AT_MOST))
+                    return
+                } else {
+                    scroll.maxHeightPx = if (configMaxScrollPx > 0) configMaxScrollPx else -1
+                }
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
+    companion object {
+        @SuppressLint("ClickableViewAccessibility", "RtlHardcoded")
         fun show(
             activity: Activity,
             anchor: HostTouchBox,
@@ -177,16 +285,16 @@ class HostToolPanel private constructor(
             )
 
             var instanceRef: HostToolPanel? = null
-            val overlay = object : FrameLayout(ui.viewContext) {
-                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                    if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled && !backDedup.isRepeated(SystemClock.uptimeMillis())) {
-                            instanceRef?.dismiss()
-                        }
-                        return true
-                    }
-                    return super.dispatchKeyEvent(event)
-                }
+            var actionCommitted = false
+            fun commitAction(action: () -> Unit) {
+                if (actionCommitted || instanceRef?.isDismissed == true) return
+                actionCommitted = true
+                instanceRef?.dismiss()
+                action()
+            }
+
+            val overlay = PanelOverlayLayout(ui.viewContext, backDedup) {
+                instanceRef?.dismiss()
             }.apply {
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -208,7 +316,7 @@ class HostToolPanel private constructor(
                 }
             }
 
-            val cardRoot = FrameLayout(ui.viewContext).apply {
+            val cardRoot = PanelCardLayout(ui.viewContext).apply {
                 background = ui.smoothRounded(colors.surface, ViewRadius.CARD, colors.line, 0.75f)
                 clipToOutline = true
                 isClickable = true
@@ -216,7 +324,8 @@ class HostToolPanel private constructor(
                 alpha = safeOpacity / 100f
             }
 
-            val bodyCol = LinearLayout(ui.viewContext).apply {
+            val dividerPx = ui.dp(0.5f).coerceAtLeast(1)
+            val bodyCol = ToolPanelBodyLayout(ui.viewContext, configMaxScrollPx = ui.dp(config.maxHeightDp)).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -258,8 +367,10 @@ class HostToolPanel private constructor(
                 }
                 addView(closeBtn, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)))
             }
+            bodyCol.headerView = header
             bodyCol.addView(header)
             bodyCol.addView(ui.divider(0f))
+            bodyCol.extraFixedHeightPx += dividerPx
 
             val gridHost = LinearLayout(ui.viewContext).apply {
                 orientation = LinearLayout.VERTICAL
@@ -275,9 +386,7 @@ class HostToolPanel private constructor(
                 if (columns <= 1) {
                     items.forEachIndexed { idx, item ->
                         gridHost.addView(
-                            buildSingleColItem(activity, ui, colors, item, switchStates) {
-                                instanceRef?.dismiss()
-                            },
+                            buildSingleColItem(activity, ui, colors, item, switchStates, ::commitAction),
                             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                                 if (idx < items.lastIndex) bottomMargin = ui.dp(6)
                             },
@@ -292,9 +401,7 @@ class HostToolPanel private constructor(
                         for (c in 0 until columns) {
                             val idx = i + c
                             if (idx < items.size) {
-                                val tile = buildGridTile(activity, ui, colors, items[idx], switchStates) {
-                                    instanceRef?.dismiss()
-                                }
+                                val tile = buildGridTile(activity, ui, colors, items[idx], switchStates, ::commitAction)
                                 row.addView(
                                     tile,
                                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
@@ -319,22 +426,18 @@ class HostToolPanel private constructor(
             var renderedCols = HostToolPanelMath.resolveColumns(currentWidthDp, config.columnMode)
             renderItems(renderedCols)
 
-            val scroll = object : ScrollView(ui.viewContext) {
-                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                    val cap = ui.dp(config.maxHeightDp)
-                    val spec = if (cap > 0) MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST) else heightMeasureSpec
-                    super.onMeasure(widthMeasureSpec, spec)
-                }
-            }.apply {
+            val scroll = ToolPanelScrollView(ui.viewContext).apply {
                 isVerticalScrollBarEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER
                 addView(gridHost, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
+            bodyCol.scrollView = scroll
             bodyCol.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
             // 固定底部操作栏（Sticky Footer）
             if (!config.footerPrimaryLabel.isNullOrBlank() || !config.footerSecondaryLabel.isNullOrBlank()) {
                 bodyCol.addView(ui.divider(0f))
+                bodyCol.extraFixedHeightPx += dividerPx
                 val footerRow = LinearLayout(ui.viewContext).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -342,8 +445,7 @@ class HostToolPanel private constructor(
                     if (!config.footerSecondaryLabel.isNullOrBlank()) {
                         val secBtn = ui.pillButton(config.footerSecondaryLabel, primary = false, outline = true) {
                             HostHaptics.perform(this, HostHaptic.TICK)
-                            instanceRef?.dismiss()
-                            onFooterSecondary?.invoke()
+                            commitAction { onFooterSecondary?.invoke() }
                         }
                         addView(
                             secBtn,
@@ -355,32 +457,38 @@ class HostToolPanel private constructor(
                     if (!config.footerPrimaryLabel.isNullOrBlank()) {
                         val priBtn = ui.pillButton(config.footerPrimaryLabel, primary = true) {
                             HostHaptics.perform(this, HostHaptic.CONFIRM)
-                            instanceRef?.dismiss()
-                            onFooterPrimary?.invoke()
+                            commitAction { onFooterPrimary?.invoke() }
                         }
                         addView(priBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f))
                     }
                 }
+                bodyCol.footerView = footerRow
                 bodyCol.addView(footerRow)
             }
 
             cardRoot.addView(bodyCol)
 
             val initWidthPx = ui.dp(currentWidthDp)
-            val cardLp = FrameLayout.LayoutParams(initWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
+            val cardLp = FrameLayout.LayoutParams(initWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT)
 
             fun placeCard(widthPx: Int, estHeightPx: Int) {
                 val safeVp = HostInsets.safeViewport(activity, includeIme = true)
                 val marginPx = ui.dp(10)
                 val gapPx = ui.dp(10)
+                val availH = (safeVp.height() - marginPx * 2).coerceAtLeast(ui.dp(120))
+                if (bodyCol.maxPanelHeightPx != availH) {
+                    bodyCol.maxPanelHeightPx = availH
+                    bodyCol.requestLayout()
+                }
                 val minWPx = ui.dp(safeMinWidthDp)
                 val maxW = (safeVp.width() - marginPx * 2).coerceAtLeast(minWPx)
                 val clampedW = widthPx.coerceIn(minWPx, minOf(ui.dp(safeMaxWidthDp), maxW))
+                val clampedEstH = estHeightPx.coerceIn(ui.dp(120), availH)
                 val (rawPx, py) = HostPanelPlacement.place(
                     anchor = anchor,
                     anchorOnRight = anchorOnRight,
                     width = clampedW,
-                    height = estHeightPx.coerceAtLeast(ui.dp(120)),
+                    height = clampedEstH,
                     screenWidth = safeVp.right,
                     safeTop = safeVp.top + marginPx,
                     safeBottom = safeVp.bottom - marginPx,
@@ -397,7 +505,7 @@ class HostToolPanel private constructor(
 
             if (config.resizable) {
                 fun addResizeCorner(leftCorner: Boolean) {
-                    val cornerGravity = Gravity.BOTTOM or if (leftCorner) Gravity.START else Gravity.END
+                    val cornerGravity = Gravity.BOTTOM or if (leftCorner) Gravity.LEFT else Gravity.RIGHT
                     val badge = FrameLayout(ui.viewContext).apply {
                         background = GradientDrawable().apply {
                             setColor((colors.accentSoft and 0x00FFFFFF) or 0xD9000000.toInt())
@@ -522,7 +630,11 @@ class HostToolPanel private constructor(
                 }
             }
             val gate = targetOverlay.window?.let { HostTouchGate.observe(it, outsideObserver) }
-            val unregisterBack = HostBackDispatcherCompat.register(activity, dedup = backDedup) {
+            val unregisterBack = HostBackDispatcherCompat.register(
+                targetView = decor,
+                activity = activity,
+                dedup = backDedup,
+            ) {
                 instanceRef?.dismiss()
             }
             val unobserveInsets = HostInsets.observeInsets(overlay, includeIme = true) { _ ->
@@ -587,7 +699,7 @@ class HostToolPanel private constructor(
             colors: ClearViewColors,
             item: HostToolItem,
             switchStates: MutableMap<String, Boolean>,
-            onClosePanel: () -> Unit,
+            onCommitAction: (() -> Unit) -> Unit,
         ): View = when (item) {
             is HostToolItem.QuickSwitch -> {
                 val checked = switchStates[item.id] ?: item.checked
@@ -656,8 +768,7 @@ class HostToolPanel private constructor(
                             notifyDisabled(activity, colors, item.disabledReason)
                         } else {
                             HostHaptics.perform(this, HostHaptic.TICK)
-                            onClosePanel()
-                            item.onClick()
+                            onCommitAction(item.onClick)
                         }
                     }
                 }
@@ -670,7 +781,7 @@ class HostToolPanel private constructor(
             colors: ClearViewColors,
             item: HostToolItem,
             switchStates: MutableMap<String, Boolean>,
-            onClosePanel: () -> Unit,
+            onCommitAction: (() -> Unit) -> Unit,
         ): View {
             val isSwitch = item is HostToolItem.QuickSwitch
             var checked = if (item is HostToolItem.QuickSwitch) switchStates[item.id] ?: item.checked else false
@@ -749,8 +860,7 @@ class HostToolPanel private constructor(
                         }
                         is HostToolItem.Action -> {
                             HostHaptics.perform(this, HostHaptic.TICK)
-                            onClosePanel()
-                            item.onClick()
+                            onCommitAction(item.onClick)
                         }
                     }
                 }

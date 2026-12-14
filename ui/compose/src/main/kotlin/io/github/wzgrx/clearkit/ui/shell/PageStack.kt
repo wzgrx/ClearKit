@@ -1,5 +1,8 @@
 package io.github.wzgrx.clearkit.ui.shell
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.view.RoundedCorner
 import android.view.View
@@ -31,9 +34,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -71,8 +74,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.wzgrx.clearkit.ui.theme.Clear
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -239,6 +241,11 @@ internal class PageStores : ViewModel() {
     private val stores = HashMap<String, ViewModelStore>()
     fun of(key: String): ViewModelStore = stores.getOrPut(key) { ViewModelStore() }
     fun clear(key: String) { stores.remove(key)?.clear() }
+    fun clearNamespace(namespace: String) {
+        val prefix = "$namespace:"
+        val doomed = stores.keys.filter { it.startsWith(prefix) }
+        doomed.forEach { stores.remove(it)?.clear() }
+    }
     override fun onCleared() {
         stores.values.forEach { it.clear() }
         stores.clear()
@@ -246,9 +253,38 @@ internal class PageStores : ViewModel() {
 }
 
 /** 一页自己的生命周期（到位的栈顶 RESUMED，见 [PageMotion.SETTLED]；其余留在组合里的 STARTED，不超过 Activity 的）和 ViewModel 存储。 */
-private class PageOwner(override val viewModelStore: ViewModelStore) : LifecycleOwner, ViewModelStoreOwner {
-    val registry = LifecycleRegistry(this)
+internal class PageOwner(
+    override val viewModelStore: ViewModelStore,
+    registryFactory: (LifecycleOwner) -> LifecycleRegistry = ::LifecycleRegistry,
+) : LifecycleOwner, ViewModelStoreOwner {
+    val registry = registryFactory(this)
     override val lifecycle: Lifecycle get() = registry
+
+    /**
+     * 安全迁移生命周期状态：
+     * - 已处于 `DESTROYED` 或目标与当前一致时直接忽略，并阻止逆向退回 `INITIALIZED`；
+     * - 若在 `INITIALIZED` 阶段提前销毁，确定性地经 `CREATED -> DESTROYED` 完结生命周期，
+     *   确保提前注册的观察者与 `lifecycleScope` 协程全部收到销毁通知并释放，同时不触发 `IllegalStateException`。
+     */
+    fun moveTo(next: Lifecycle.State) {
+        val current = registry.currentState
+        if (current == Lifecycle.State.DESTROYED || current == next) return
+        if (next == Lifecycle.State.INITIALIZED) return
+        if (current == Lifecycle.State.INITIALIZED && next == Lifecycle.State.DESTROYED) {
+            registry.currentState = Lifecycle.State.CREATED
+            if (registry.currentState != Lifecycle.State.DESTROYED) {
+                registry.currentState = Lifecycle.State.DESTROYED
+            }
+            return
+        }
+        registry.currentState = next
+    }
+}
+
+private fun findActivity(context: Context): Activity? {
+    var ctx = context
+    while (ctx is ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
+    return ctx as? Activity
 }
 
 /**
@@ -288,16 +324,28 @@ fun PageStack(
     val targetState = rememberUpdatedState(target)
     var gesture by remember { mutableStateOf(false) }
     var release by remember { mutableStateOf<Float?>(null) }
-    val scope = rememberCoroutineScope()
+    var settleEpoch by remember { mutableIntStateOf(0) }
     val corner = rememberScreenCorner()
     val stores: PageStores = viewModel()
     val parent = LocalLifecycleOwner.current
     val parentState = parent.lifecycle.currentStateFlow.collectAsState()
+    val hostView = LocalView.current
+    val autoNamespace = rememberSaveable { "stack-${UUID.randomUUID()}" }
+    val effectiveNamespace = if (storeNamespace == "default") autoNamespace else storeNamespace
     val at = remember { mutableStateOf(Offset.Zero) }
     val width = remember { mutableIntStateOf(0) }
 
-    fun namespacedKey(pageKey: String): String =
-        if (storeNamespace == "default") pageKey else "$storeNamespace:$pageKey"
+    fun namespacedKey(pageKey: String): String = "$effectiveNamespace:$pageKey"
+
+    // 页面栈永久离开组合时按私有命名空间清理残留 ViewModelStore；配置变更（转屏）期间保留。
+    DisposableEffect(stores, effectiveNamespace, storeNamespace) {
+        onDispose {
+            val changingConfig = findActivity(hostView.context)?.isChangingConfigurations == true
+            if (storeNamespace == "default" && !changingConfig) {
+                stores.clearNamespace(effectiveNamespace)
+            }
+        }
+    }
 
     fun dropLeaving() {
         val current = holder.committed ?: return
@@ -311,7 +359,9 @@ fun PageStack(
         version++
     }
 
-    LaunchedEffect(target, entries) {
+    // 统一动画写入入口：将 gesture、reduceMotion 与单调递增 settleEpoch 纳入键集，
+    // 即使预测式返回在同帧内开始并取消导致布尔状态合并，仍能可靠重新归位到最新 target，杜绝半滑锁死。
+    LaunchedEffect(target, entries, gesture, reduceMotion, settleEpoch) {
         if (gesture) return@LaunchedEffect
         val snapFrom = holder.committed?.snapFrom
         if (snapFrom != null) {
@@ -337,6 +387,7 @@ fun PageStack(
         var lastT = 0L
         var velocity = 0f
         var startX = Float.NaN
+        var committed = false
         try {
             events.collect { e ->
                 if (startX.isNaN()) startX = e.touchX
@@ -356,18 +407,14 @@ fun PageStack(
                 lastT = now
                 top.snapTo(if (reduceMotion) start else start - p)
             }
-            // 松手提交：把手指的速度交给弹簧（栈顶位置在减小）；没拖过（返回键、三键导航）按整步走
-            release = if (lastT == 0L) null else -velocity.coerceAtLeast(0f)
+            committed = true
+        } finally {
+            // 无论正常提交、手势取消还是后续 onBack 被拦截，均清空手势态并递增 settleEpoch 唤醒统一归位 Effect
+            release = if (committed && lastT != 0L) -velocity.coerceAtLeast(0f) else null
             gesture = false
-            onBack()
-        } catch (e: CancellationException) {
-            gesture = false
-            scope.launch {
-                top.animateTo(start, if (reduceMotion) snap() else PageMotion.Settle)
-                dropLeaving()
-            }
-            throw e
+            settleEpoch++
         }
+        onBack()
     }
 
     // 哪些位置上的页是从卡片打开的：它下面那一页被盖住时不平移
@@ -378,6 +425,7 @@ fun PageStack(
                 val (placed, shown) = rememberLayerState(0, top, targetState) { gesture }
                 PageHost(
                     index = 0,
+                    leaving = false,
                     storeKey = namespacedKey("base"),
                     origin = null,
                     originCornerRadiusDp = 20f,
@@ -403,6 +451,7 @@ fun PageStack(
                     val (placed, shown) = rememberLayerState(entry.index, top, targetState) { gesture }
                     PageHost(
                         index = entry.index,
+                        leaving = entry.leaving,
                         storeKey = scopedKey,
                         origin = entry.origin,
                         originCornerRadiusDp = entry.cornerRadiusDp,
@@ -457,6 +506,7 @@ private fun rememberLayerState(index: Int, top: Animatable<Float, *>, target: St
 @Composable
 private fun PageHost(
     index: Int,
+    leaving: Boolean,
     storeKey: String,
     origin: Rect?,
     originCornerRadiusDp: Float,
@@ -476,14 +526,24 @@ private fun PageHost(
     val owner = remember(storeKey) { PageOwner(stores.of(storeKey)) }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val dirSign = if (isRtl) -1f else 1f
-    val isShown = shown.value
-    LaunchedEffect(owner) {
-        snapshotFlow {
-            val settledTop = !gesture() && index.toFloat() == target.value && abs(top.value - target.value) < PageMotion.SETTLED
-            minOf(parentState.value, if (settledTop) Lifecycle.State.RESUMED else Lifecycle.State.STARTED)
-        }.collect { owner.registry.currentState = it }
+    val interactive by remember(index, leaving) {
+        derivedStateOf {
+            !leaving &&
+                !gesture() &&
+                target.value == index.toFloat() &&
+                abs(top.value - target.value) < PageMotion.SETTLED
+        }
     }
-    DisposableEffect(owner) { onDispose { owner.registry.currentState = Lifecycle.State.DESTROYED } }
+    LaunchedEffect(owner, index, leaving, parentState) {
+        snapshotFlow {
+            val settledTop = !leaving &&
+                !gesture() &&
+                index.toFloat() == target.value &&
+                abs(top.value - target.value) < PageMotion.SETTLED
+            minOf(parentState.value, if (settledTop) Lifecycle.State.RESUMED else Lifecycle.State.STARTED)
+        }.collect { owner.moveTo(it) }
+    }
+    DisposableEffect(owner) { onDispose { owner.moveTo(Lifecycle.State.DESTROYED) } }
     val slideDensity = LocalDensity.current
     val slideShapes = Clear.shapes
     val slide = remember(corner, slideDensity, slideShapes) {
@@ -540,11 +600,10 @@ private fun PageHost(
                     }
                 }
             }
-            .then(if (!isShown) Modifier.semantics { hideFromAccessibility() } else Modifier)
-            // 活跃页通过满屏 PointerInputModifierNode 阻断向底层兄弟页的点穿（不调用 consume，避免取消子 clickable/selectable 的 Final 校验）；
-            // 隐身下层页在 Initial 阶段主动拦截并消费所有触摸，彻底杜绝转场期误触。
-            .pointerInput(isShown) {
-                if (!isShown) {
+            .then(if (!interactive) Modifier.semantics { hideFromAccessibility() } else Modifier)
+            // 仅当前稳定栈顶页可交互；转场中的下层/离场页在 Initial 阶段主动拦截并消费全部触摸且隐藏无障碍语义，彻底杜绝背景页误触。
+            .pointerInput(interactive) {
+                if (!interactive) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)

@@ -157,9 +157,11 @@ data class Page(val route: String, val title: String, val blocks: List<Block>, v
 
 ## 参考实现（ClearKit `SchematicKit` 与家族示范）
 
-- ClearKit 内置复用层（`:clearkit-ui` `preview/`）：
+- ClearKit 内置复用层（`:clearkit-ui` `preview/` 与 `components/`）：
   - `LivePreview.kt`：`LivePreviewCanvas`、`LivePreviewController`、`PreviewHotspotChip`、`PreviewMediaStage`、`PreviewSectionBox`、`PreviewDiffToggle`
-  - `SchematicKit.kt`（v2.3.0 新增）：`rememberPreviewPulseState`、`Modifier.clearPreviewHotspot`（G² 裁切内脉冲高亮）、`PreviewControlBar`、`PreviewSceneTabs`、`PreviewStageFrame`、`PreviewPagerStage`、`PreviewCompactCard`
+  - `SchematicKit.kt`：`rememberPreviewPulseState`、`Modifier.clearPreviewHotspot`（G² 裁切内脉冲高亮）、`PreviewControlBar`、`PreviewSceneTabs`、`PreviewStageFrame`、`PreviewPagerStage`、`PreviewCompactCard`、`PhonePreviewFrame`、`PreviewCompareModeBar`、`PreviewEvidenceGrid`
+  - `EvidenceCards.kt` / `CapsulePreviewBox.kt`（v2.5.0 新增）：`ClearDiffHighlightCard`、`ClearBeforeAfterCard`、`ClearEvidenceBarCard`、`ClearTimelineCard`、`ClearCapsulePreviewBox`
+  - 宿主端纯 View 预览渲染（`:clearkit-view`）：`HostPreviewView`（直接消费 `ClearViewPreviewPalette`，零 Compose / 零 AndroidX 渲染交互式示意图块）
 - 家族模块业务参考（BiliClear）：
   - 模型：`core/model/.../model/preview/PagePreviews.kt`
   - App 渲染：`app/.../ui/components/PagePreview.kt`（示意图卡、`PreviewMode`、`LocalDiagramKeys`）

@@ -35,19 +35,28 @@ import io.github.wzgrx.clearkit.ui.components.CardSurface
 import io.github.wzgrx.clearkit.ui.components.CategoryRow
 import io.github.wzgrx.clearkit.ui.components.CheckboxRow
 import io.github.wzgrx.clearkit.ui.components.ChipOption
+import io.github.wzgrx.clearkit.ui.components.ClearBeforeAfterCard
 import io.github.wzgrx.clearkit.ui.components.ClearCardGroup
 import io.github.wzgrx.clearkit.ui.components.ClearChipGroup
 import io.github.wzgrx.clearkit.ui.components.ClearCodeBlock
+import io.github.wzgrx.clearkit.ui.components.ClearColorPicker
 import io.github.wzgrx.clearkit.ui.components.ClearCompactField
 import io.github.wzgrx.clearkit.ui.components.ClearConfirmSheet
+import io.github.wzgrx.clearkit.ui.components.ClearDiffHighlightCard
 import io.github.wzgrx.clearkit.ui.components.ClearEditSheet
+import io.github.wzgrx.clearkit.ui.components.ClearEvidenceBarCard
+import io.github.wzgrx.clearkit.ui.components.ClearHeroBarTile
+import io.github.wzgrx.clearkit.ui.components.ClearHeroRankTile
 import io.github.wzgrx.clearkit.ui.components.ClearHideTiles
 import io.github.wzgrx.clearkit.ui.components.ClearIncidentCard
 import io.github.wzgrx.clearkit.ui.components.ClearIncidentKind
 import io.github.wzgrx.clearkit.ui.components.ClearLazySheet
 import io.github.wzgrx.clearkit.ui.components.ClearLogRow
 import io.github.wzgrx.clearkit.ui.components.ClearLogViewer
+import io.github.wzgrx.clearkit.ui.components.ClearOrderChipPicker
+import io.github.wzgrx.clearkit.ui.components.ClearProblemHeroCard
 import io.github.wzgrx.clearkit.ui.components.ClearPullToRefresh
+import io.github.wzgrx.clearkit.ui.components.ClearReorderableActionCard
 import io.github.wzgrx.clearkit.ui.components.ClearRestartBar
 import io.github.wzgrx.clearkit.ui.components.ClearSearchField
 import io.github.wzgrx.clearkit.ui.components.ClearSearchablePicker
@@ -55,9 +64,12 @@ import io.github.wzgrx.clearkit.ui.components.ClearSecureTextField
 import io.github.wzgrx.clearkit.ui.components.ClearSheet
 import io.github.wzgrx.clearkit.ui.components.ClearStackTraceCard
 import io.github.wzgrx.clearkit.ui.components.ClearStepper
+import io.github.wzgrx.clearkit.ui.components.ClearTimelineCard
 import io.github.wzgrx.clearkit.ui.components.ConfirmDialog
+import io.github.wzgrx.clearkit.ui.components.DiffTextSegment
 import io.github.wzgrx.clearkit.ui.components.EmptyStateCard
 import io.github.wzgrx.clearkit.ui.components.ErrorStateCard
+import io.github.wzgrx.clearkit.ui.components.EvidenceBarItem
 import io.github.wzgrx.clearkit.ui.components.ExpandableCard
 import io.github.wzgrx.clearkit.ui.components.FilterPills
 import io.github.wzgrx.clearkit.ui.components.FloatingActionBar
@@ -73,6 +85,7 @@ import io.github.wzgrx.clearkit.ui.components.MetricSegment
 import io.github.wzgrx.clearkit.ui.components.MetricTile
 import io.github.wzgrx.clearkit.ui.components.NavRow
 import io.github.wzgrx.clearkit.ui.components.Notice
+import io.github.wzgrx.clearkit.ui.components.OrderOption
 import io.github.wzgrx.clearkit.ui.components.PickerOption
 import io.github.wzgrx.clearkit.ui.components.PillButton
 import io.github.wzgrx.clearkit.ui.components.PillStyle
@@ -80,6 +93,7 @@ import io.github.wzgrx.clearkit.ui.components.ProgressCard
 import io.github.wzgrx.clearkit.ui.components.ProgressRow
 import io.github.wzgrx.clearkit.ui.components.QuickEntry
 import io.github.wzgrx.clearkit.ui.components.QuickGrid
+import io.github.wzgrx.clearkit.ui.components.ReorderOp
 import io.github.wzgrx.clearkit.ui.components.SectionLabel
 import io.github.wzgrx.clearkit.ui.components.Segmented
 import io.github.wzgrx.clearkit.ui.components.SeverityBadge
@@ -97,12 +111,16 @@ import io.github.wzgrx.clearkit.ui.components.SummaryBannerCard
 import io.github.wzgrx.clearkit.ui.components.SwitchRow
 import io.github.wzgrx.clearkit.ui.components.Text
 import io.github.wzgrx.clearkit.ui.components.TileGrid
+import io.github.wzgrx.clearkit.ui.components.TimelineStep
 import io.github.wzgrx.clearkit.ui.components.ToggleTile
 import io.github.wzgrx.clearkit.ui.components.Tone
 import io.github.wzgrx.clearkit.ui.components.ValueRow
+import io.github.wzgrx.clearkit.ui.components.applyReorderOp
 import io.github.wzgrx.clearkit.ui.components.clearCardItems
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme
+import io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape
+import io.github.wzgrx.clearkit.ui.preview.ClearCapsulePreviewBox
 import io.github.wzgrx.clearkit.ui.preview.LivePreviewCanvas
 import io.github.wzgrx.clearkit.ui.preview.PhonePreviewFrame
 import io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode
@@ -149,6 +167,11 @@ import io.github.wzgrx.clearkit.view.HostNavController
 import io.github.wzgrx.clearkit.view.HostNavPage
 import io.github.wzgrx.clearkit.view.HostNavPanel
 import io.github.wzgrx.clearkit.view.HostPickerOption
+import io.github.wzgrx.clearkit.view.HostPreviewBlock
+import io.github.wzgrx.clearkit.view.HostPreviewEffect
+import io.github.wzgrx.clearkit.view.HostPreviewPage
+import io.github.wzgrx.clearkit.view.HostPreviewStyle
+import io.github.wzgrx.clearkit.view.HostPreviewView
 import io.github.wzgrx.clearkit.view.HostSheet
 import io.github.wzgrx.clearkit.view.HostToast
 import io.github.wzgrx.clearkit.view.HostToastTone
@@ -335,6 +358,25 @@ private fun HomeCatalogTab(
                             modifier = Modifier.weight(1f),
                         )
                     },
+                    HeroCarouselPage(
+                        title = "拦截排行与模块占比",
+                        badge = "TOP",
+                        action = "详情",
+                        onAction = { toast?.show("ClearHeroRankTile / ClearHeroBarTile", tone = Tone.INFO) },
+                    ) { _ ->
+                        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ClearHeroRankTile(
+                                title = "开屏与信息流广告",
+                                valueText = "128 次",
+                                progress = 0.82f,
+                                rankBadge = "1",
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                ClearHeroBarTile("Compose", "64%", 0.64f, modifier = Modifier.weight(1f))
+                                ClearHeroBarTile("HostView", "36%", 0.36f, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    },
                 ),
             )
         }
@@ -411,6 +453,10 @@ private fun ComponentsCatalogTab() {
     var searchQuery by remember { mutableStateOf("") }
     var selectedChips by remember { mutableStateOf(setOf("regex", "ad")) }
     var hiddenTiles by remember { mutableStateOf(setOf("ad_banner", "hot_search")) }
+    var customColorHex by remember { mutableStateOf("#0B6E69") }
+    var selectedOrder by remember { mutableStateOf(listOf("feed", "splash")) }
+    var actionOrder by remember { mutableStateOf(listOf("purify", "clean_url", "copy_diag")) }
+    var hiddenActions by remember { mutableStateOf(emptySet<String>()) }
     val secretState = rememberTextFieldState("ck_live_demo_token_250")
     var restartCount by remember { mutableIntStateOf(3) }
     var restartWaiting by remember { mutableStateOf(false) }
@@ -522,6 +568,67 @@ private fun ComponentsCatalogTab() {
                                     hiddenTiles = if (id in hiddenTiles) hiddenTiles - id else hiddenTiles + id
                                 },
                                 onRestoreAll = { hiddenTiles = emptySet() },
+                            )
+                        }
+                        item {
+                            ClearOrderChipPicker(
+                                title = "标签顺序编号排序（ClearOrderChipPicker）",
+                                options = listOf(
+                                    OrderOption("feed", "推荐流"),
+                                    OrderOption("splash", "开屏页"),
+                                    OrderOption("detail", "详情页"),
+                                    OrderOption("search", "搜索页", hidden = true),
+                                ),
+                                selectedOrder = selectedOrder,
+                                onOrderChange = { selectedOrder = it },
+                            )
+                        }
+                    }
+                }
+                item(key = "v25_color_picker_and_hero") {
+                    ClearProblemHeroCard(
+                        tone = Tone.WARN,
+                        label = "异常态大卡 · ClearProblemHeroCard",
+                        title = "示例：宿主新版本尚未完成本机适配",
+                        body = "采用 G² 28dp 连续圆角与语义柔底色，统一承载模块未激活、宿主升级或配置冲突提示。",
+                        action = "立即验证",
+                        onAction = { toast?.show("已触发问题卡主操作", tone = Tone.OK) },
+                        secondaryAction = "查看说明",
+                        onSecondaryAction = { toast?.show("次级说明动作", tone = Tone.INFO) },
+                    )
+                    CardSurface(applyGutter = true, modifier = Modifier.padding(bottom = 12.dp)) {
+                        Text("强调色选择器（ClearColorPicker）", style = Clear.type.itemStrong, color = Clear.colors.text)
+                        Spacer(Modifier.height(8.dp))
+                        ClearColorPicker(
+                            valueHex = customColorHex,
+                            onValueChange = { customColorHex = it },
+                            allowAlpha = false,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val actionTitles = mapOf(
+                            "purify" to ("信息流净化" to "过滤推广卡片与横幅"),
+                            "clean_url" to ("链接参数净化" to "剥离追踪参数与短链重定向"),
+                            "copy_diag" to ("导出诊断快照" to "一键复制脱敏状态报告"),
+                        )
+                        actionOrder.forEachIndexed { idx, id ->
+                            val (label, desc) = actionTitles[id] ?: (id to null)
+                            ClearReorderableActionCard(
+                                title = label,
+                                summary = desc,
+                                index = idx,
+                                total = actionOrder.size,
+                                hidden = id in hiddenActions,
+                                showHideToggle = true,
+                                onToggleHidden = {
+                                    hiddenActions = if (id in hiddenActions) hiddenActions - id else hiddenActions + id
+                                },
+                                onPinTop = { actionOrder = applyReorderOp(actionOrder, id, ReorderOp.PIN_TOP) },
+                                onMoveUp = { actionOrder = applyReorderOp(actionOrder, id, ReorderOp.MOVE_UP) },
+                                onMoveDown = { actionOrder = applyReorderOp(actionOrder, id, ReorderOp.MOVE_DOWN) },
                             )
                         }
                     }
@@ -984,6 +1091,54 @@ private fun PreviewCatalogTab() {
                             ),
                         )
                         Spacer(Modifier.height(12.dp))
+                        ClearDiffHighlightCard(
+                            title = "链接追踪参数净化（ClearDiffHighlightCard）",
+                            segments = listOf(
+                                DiffTextSegment("https://example.invalid/item/1024"),
+                                DiffTextSegment("?spm_id_from=333.1007&vd_source=9f2a", removed = true),
+                            ),
+                            active = !controller.showBeforePurify,
+                            caption = "原貌：包含追踪参数",
+                            activeCaption = "已剥离 2 项追踪参数，保留干净短链",
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ClearBeforeAfterCard(
+                            title = "净化前后对照（ClearBeforeAfterCard）",
+                            beforeText = "分享给你一个内容 https://example.invalid/s/abc?utm_source=app",
+                            afterText = "https://example.invalid/item/1024",
+                            active = !controller.showBeforePurify,
+                            caption = "点击顶部对比开关可切换原貌视图",
+                            activeCaption = "自动去冗余口令并保留纯净链接",
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ClearEvidenceBarCard(
+                            title = "近 7 日生效证据（ClearEvidenceBarCard）",
+                            totalLabel = "共 162 次",
+                            items = listOf(
+                                EvidenceBarItem("开屏广告跳过", 68),
+                                EvidenceBarItem("信息流推广过滤", 54),
+                                EvidenceBarItem("追踪参数清理", 40),
+                            ),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ClearTimelineCard(
+                            title = "宿主适配与净化链路（ClearTimelineCard）",
+                            steps = listOf(
+                                TimelineStep("捕获宿主版本", "校验 Split APK 摘要并读取本地缓存", badge = "完成"),
+                                TimelineStep("注入净化规则", "应用当前已启用的 $modified 项页面规则", emphasized = true, badge = "当前"),
+                                TimelineStep("记录脱敏统计", "按类别累加本地生效次数，不记录账号", badge = "本地"),
+                            ),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        CardSurface(applyGutter = true) {
+                            Text("悬浮胶囊交互沙盒（ClearCapsulePreviewBox）", style = Clear.type.itemStrong, color = Clear.colors.text)
+                            Spacer(Modifier.height(8.dp))
+                            ClearCapsulePreviewBox(
+                                shape = CapsulePreviewShape.CIRCLE,
+                                snapToEdge = true,
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
                         PreviewStageFrame(
                             title = "SchematicKit G² 热区示例",
                             subtitle = "点击热区切换 · 脉冲光环严丝合缝贴合 G² 边界",
@@ -1037,6 +1192,9 @@ private fun HostViewCatalogTab(
     var blurSheet by remember { mutableStateOf(true) }
     var latestProgressToken by remember { mutableStateOf<ProgressToken?>(null) }
     var adaptCardRef by remember { mutableStateOf<HostAdaptCard?>(null) }
+    var hostHideSplash by remember { mutableStateOf(true) }
+    var hostHideFeedAd by remember { mutableStateOf(true) }
+    var hostAddSave by remember { mutableStateOf(false) }
 
     LazyPageFrame(
         title = "宿主 View 套件",
@@ -1080,6 +1238,77 @@ private fun HostViewCatalogTab(
                             )
                         }
                         hsv.addView(row)
+                    },
+                )
+            }
+        }
+        item(key = "host_preview_view") {
+            CardSurface(applyGutter = true, modifier = Modifier.padding(bottom = 12.dp)) {
+                Text("纯 View 实物预览组件（HostPreviewView · 零 Compose）", style = Clear.type.itemStrong, color = Clear.colors.text)
+                Spacer(Modifier.height(8.dp))
+                val changedCount = listOf(hostHideSplash, hostHideFeedAd, hostAddSave).count { it }
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth(),
+                    factory = { ctx -> HostPreviewView(ctx, hostColors) },
+                    update = { view ->
+                        view.updateColors(hostColors)
+                        view.render(
+                            page = HostPreviewPage(
+                                title = "宿主首页示意图",
+                                note = "直接消费 ClearViewPreviewPalette，点击图块实时切换",
+                                changedCount = changedCount,
+                                blocks = listOf(
+                                    HostPreviewBlock(
+                                        id = "stage",
+                                        label = "焦点媒体区",
+                                        style = HostPreviewStyle.MEDIA,
+                                        effect = HostPreviewEffect.CONTEXT,
+                                        children = listOf(
+                                            HostPreviewBlock(
+                                                id = "splash",
+                                                label = "开屏广告",
+                                                style = HostPreviewStyle.OVERLAY,
+                                                effect = HostPreviewEffect.HIDE,
+                                                active = hostHideSplash,
+                                            ),
+                                            HostPreviewBlock(
+                                                id = "save",
+                                                label = "保存原图",
+                                                style = HostPreviewStyle.OVERLAY,
+                                                effect = HostPreviewEffect.ADD,
+                                                active = hostAddSave,
+                                            ),
+                                        ),
+                                    ),
+                                    HostPreviewBlock(
+                                        id = "feed_group",
+                                        label = "信息流",
+                                        style = HostPreviewStyle.GROUP,
+                                        effect = HostPreviewEffect.CONTEXT,
+                                        children = listOf(
+                                            HostPreviewBlock(
+                                                id = "ctx",
+                                                label = "正文内容",
+                                                effect = HostPreviewEffect.CONTEXT,
+                                            ),
+                                            HostPreviewBlock(
+                                                id = "feed_ad",
+                                                label = "推广横幅",
+                                                effect = HostPreviewEffect.HIDE,
+                                                active = hostHideFeedAd,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                            onTapBlock = { block ->
+                                when (block.id) {
+                                    "splash" -> hostHideSplash = !hostHideSplash
+                                    "feed_ad" -> hostHideFeedAd = !hostHideFeedAd
+                                    "save" -> hostAddSave = !hostAddSave
+                                }
+                            },
+                        )
                     },
                 )
             }

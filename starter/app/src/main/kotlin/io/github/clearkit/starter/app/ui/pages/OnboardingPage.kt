@@ -18,14 +18,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import io.github.clearkit.starter.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,16 +34,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.clearkit.starter.app.ModuleApp
 import io.github.clearkit.starter.app.data.ModuleService
-import io.github.clearkit.starter.app.ui.LocalNavigator
-import io.github.clearkit.starter.app.ui.components.BcIcons
-import io.github.clearkit.starter.app.ui.components.HueTile
-import io.github.clearkit.starter.app.ui.components.PageGutter
-import io.github.clearkit.starter.app.ui.components.PillButton
-import io.github.clearkit.starter.app.ui.components.PillStyle
-import io.github.clearkit.starter.app.ui.theme.Bc
-import io.github.clearkit.starter.app.ui.theme.Hue
+import io.github.clearkit.starter.model.settings.BoolSetting
+import io.github.clearkit.starter.model.settings.FeatureCatalog
 import io.github.clearkit.starter.model.settings.Setting
 import io.github.clearkit.starter.model.settings.Settings
+import io.github.wzgrx.clearkit.ui.components.HueTile
+import io.github.wzgrx.clearkit.ui.components.PillButton
+import io.github.wzgrx.clearkit.ui.components.PillStyle
+import io.github.wzgrx.clearkit.ui.components.Text
+import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
+import io.github.wzgrx.clearkit.ui.theme.Clear
+import io.github.wzgrx.clearkit.ui.theme.ClearHue
+import io.github.wzgrx.clearkit.ui.theme.PageGutter
 
 /** 第一次打开要不要引导：没看过、也几乎没改过设置（从旧版升级上来的不打扰）。 */
 fun needsOnboarding(): Boolean {
@@ -54,36 +55,38 @@ fun needsOnboarding(): Boolean {
     return app.settings.stored().keys.count { !it.startsWith("module.") } < 3
 }
 
-/**
- * 起点方案：推荐（默认值）、全部关闭。加了新功能后，想让“推荐”多开几项，在第一个 Map 里写 `设置 to 值`。
- */
+private val FeatureCatalogGroups by lazy { FeatureCatalog.pages.map { it.group }.toSet() }
+
 private val STARTS: List<Triple<String, String, Map<Setting<*>, Any>>> by lazy {
-    val off = Settings.groups.filter { FeatureCatalogGroups.contains(it) }.flatMap { it.all }.filterIsInstance<io.github.clearkit.starter.model.settings.BoolSetting>().associate<io.github.clearkit.starter.model.settings.BoolSetting, Setting<*>, Any> { it to false }
+    val off = Settings.groups.filter { FeatureCatalogGroups.contains(it) }.flatMap { it.all }.filterIsInstance<BoolSetting>().associate<BoolSetting, Setting<*>, Any> { it to false }
     listOf(
         Triple("推荐", "用默认设置：去广告类开着，其它关着", emptyMap()),
         Triple("全部关闭", "自己一项一项开", off),
     )
 }
 
-private val FeatureCatalogGroups by lazy { io.github.clearkit.starter.model.settings.FeatureCatalog.pages.map { it.group }.toSet() }
-
-/** 首次打开（设计“首次打开”）：三步检查 + 选一个起点方案。 */
+/** 首次打开：三步检查 + 选一个起点方案（全 G² 连续曲率）。 */
 @Composable
 fun OnboardingPage() {
     val app = ModuleApp.instance
     val nav = LocalNavigator.current
-    val c = Bc.colors
+    val c = Clear.colors
+    val s = Clear.shapes
     val module by collect(ModuleService.state)
     val hosts by collect(app.hostAdapter.statuses)
     val reports by collect(app.status.all)
-    var pick by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    var pick by rememberSaveable { mutableIntStateOf(0) }
     val active = module as? ModuleService.State.Active
     val installed = hosts.values.filter { it.installed }
     fun finish(apply: Boolean) {
         if (apply) {
             val values = STARTS[pick].third
             if (values.isNotEmpty()) {
-                runCatching { app.configHistory.save(app.settings.stored(), "首次引导前") }
+                try {
+                    app.configHistory.save(app.settings.stored(), "首次引导前")
+                } catch (_: RuntimeException) {
+                    // 忽略首次历史备份失败
+                }
                 app.journal.paused { app.settings.setAll(*values.map { it.key to it.value }.toTypedArray()) }
             }
         }
@@ -92,12 +95,12 @@ fun OnboardingPage() {
     }
     Column(Modifier.fillMaxSize().background(c.ground).statusBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = PageGutter + 4.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(c.accent), contentAlignment = Alignment.Center) {
-                Icon(BcIcons.Shield, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(30.dp))
+            Box(Modifier.size(56.dp).clip(s.small).background(c.accent), contentAlignment = Alignment.Center) {
+                Icon(ClearIcons.Shield, contentDescription = null, tint = c.onAccent, modifier = Modifier.size(30.dp))
             }
-            Text("欢迎使用【模块】", style = Bc.type.pageTitle.copy(fontSize = Bc.type.pageTitle.fontSize * 1.15f), color = c.text)
-            Text("三步准备好。设置都存在本机，不登录、不上传。", style = Bc.type.body, color = c.textSecondary)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface).padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text("欢迎使用【模块】", style = Clear.type.pageTitle, color = c.text)
+            Text("三步准备好。设置都存在本机，不登录、不上传。", style = Clear.type.body, color = c.textSecondary)
+            Column(Modifier.fillMaxWidth().clip(s.card).background(c.surface).padding(horizontal = 16.dp, vertical = 6.dp)) {
                 val patched = active == null && patchedRecently(reports.values)
                 Step(
                     1, "在 LSPosed 里启用模块并勾选【宿主】",
@@ -124,19 +127,23 @@ fun OnboardingPage() {
             }
             STARTS.forEachIndexed { i, (title, summary, _) ->
                 val on = i == pick
-                val shape = RoundedCornerShape(18.dp)
                 Row(
-                    Modifier.fillMaxWidth().clip(shape).background(if (on) c.accentSoft else c.surface).border(if (on) 2.dp else 1.dp, if (on) c.accent else c.line, shape)
-                        .clickable(role = Role.RadioButton) { pick = i }.padding(14.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(s.card)
+                        .background(if (on) c.accentSoft else c.surface)
+                        .border(if (on) 2.dp else 1.dp, if (on) c.accent else c.line, s.card)
+                        .clickable(role = Role.RadioButton) { pick = i }
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HueTile(listOf(BcIcons.Star, BcIcons.AdOff, BcIcons.Power)[i], if (i == 0) Hue.HOME else Hue.GRAY)
+                    HueTile(listOf(ClearIcons.Star, ClearIcons.AdOff, ClearIcons.Power)[i], if (i == 0) ClearHue.TEAL else ClearHue.GRAY)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(title, style = Bc.type.itemTitle, fontWeight = FontWeight.Bold, color = c.text)
-                        Text(summary, style = Bc.type.caption, color = c.textSecondary)
+                        Text(title, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.text)
+                        Text(summary, style = Clear.type.caption, color = c.textSecondary)
                     }
-                    if (on) Icon(BcIcons.Check, contentDescription = "已选", tint = c.accent, modifier = Modifier.size(22.dp))
+                    if (on) Icon(ClearIcons.Check, contentDescription = "已选", tint = c.accent, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -147,27 +154,26 @@ fun OnboardingPage() {
     }
 }
 
-/** 引导的一步：完成（对勾）、进行中（转圈）、没开始（序号）。[state] 0/1/2。 */
 @Composable
 private fun Step(n: Int, title: String, summary: String, state: Int) {
-    val c = Bc.colors
+    val c = Clear.colors
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
             when (state) {
                 2 -> Box(Modifier.size(28.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-                    Icon(BcIcons.Check, contentDescription = "完成", tint = c.onAccent, modifier = Modifier.size(16.dp))
+                    Icon(ClearIcons.Check, contentDescription = "完成", tint = c.onAccent, modifier = Modifier.size(16.dp))
                 }
                 1 -> CircularProgressIndicator(Modifier.size(24.dp), color = c.accent, trackColor = c.seg, strokeWidth = 3.dp)
                 else -> Box(Modifier.size(28.dp).clip(CircleShape).border(2.dp, c.outline, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("$n", style = Bc.type.caption, color = c.textSecondary)
+                    Text("$n", style = Clear.type.caption, color = c.textSecondary)
                 }
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = Bc.type.itemTitle, color = c.text)
+            Text(title, style = Clear.type.item, color = c.text)
             Spacer(Modifier.height(2.dp))
-            Text(summary, style = Bc.type.caption, color = c.textSecondary)
+            Text(summary, style = Clear.type.caption, color = c.textSecondary)
         }
     }
 }

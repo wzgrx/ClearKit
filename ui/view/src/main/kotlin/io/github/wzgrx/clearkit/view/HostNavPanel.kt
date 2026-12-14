@@ -57,49 +57,53 @@ interface HostNavController {
 }
 
 /**
- * 多级路由栈与按页 `scrollY` 记忆状态机（v2.5.0，100% JVM 可单测）。
+ * 多级路由栈与按栈条目绑定的 `scrollY` 记忆状态机（v2.5.0，100% JVM 可单测）：
+ * 每个入栈实例独立保存自身 `scrollY`，同路由多次压栈时出栈/替换互不覆盖串味。
  */
 class HostNavRouteStack<T : Any>(root: T, private val routeOf: (T) -> String) {
-    private val stack = ArrayList<T>().apply { add(root) }
-    private val savedScrollY = HashMap<String, Int>()
+    private data class Entry<T>(
+        val page: T,
+        var scrollY: Int = 0,
+    )
+
+    private val stack = ArrayList<Entry<T>>().apply { add(Entry(root)) }
 
     val depth: Int get() = stack.size
-    val current: T get() = stack.last()
+    val current: T get() = stack.last().page
+    val currentScrollY: Int get() = stack.last().scrollY
     val canPop: Boolean get() = stack.size > 1
 
     fun push(page: T, currentScrollY: Int = 0) {
-        savedScrollY[routeOf(current)] = currentScrollY.coerceAtLeast(0)
-        stack.add(page)
+        stack.last().scrollY = currentScrollY.coerceAtLeast(0)
+        stack.add(Entry(page))
     }
 
     fun pop(): T? {
         if (stack.size <= 1) return null
-        val removed = stack.removeAt(stack.lastIndex)
-        savedScrollY.remove(routeOf(removed))
-        return removed
+        return stack.removeAt(stack.lastIndex).page
     }
 
     fun popToRoot(): Int {
         val dropped = (stack.size - 1).coerceAtLeast(0)
         while (stack.size > 1) {
-            val removed = stack.removeAt(stack.lastIndex)
-            savedScrollY.remove(routeOf(removed))
+            stack.removeAt(stack.lastIndex)
         }
         return dropped
     }
 
     fun replaceTop(page: T) {
         if (stack.isEmpty()) {
-            stack.add(page)
+            stack.add(Entry(page))
         } else {
-            stack[stack.lastIndex] = page
+            stack[stack.lastIndex] = Entry(page)
         }
     }
 
-    fun savedScrollYOf(route: String): Int = savedScrollY[route] ?: 0
+    fun savedScrollYOf(route: String): Int =
+        stack.lastOrNull { routeOf(it.page) == route }?.scrollY ?: 0
 
     fun saveScrollY(route: String, y: Int) {
-        savedScrollY[route] = y.coerceAtLeast(0)
+        stack.lastOrNull { routeOf(it.page) == route }?.scrollY = y.coerceAtLeast(0)
     }
 }
 
@@ -397,11 +401,14 @@ class HostNavPanel private constructor(
             )
 
             val safeVp = HostInsets.safeViewport(activity, includeIme = false)
-            val maxPanelH = (safeVp.height() * maxHeightFraction.coerceIn(0.5f, 0.94f)).toInt().coerceAtLeast(ui.dp(320))
+            val clampedFraction = maxHeightFraction.coerceIn(0.5f, 0.94f)
+            val initialAvailH = safeVp.height().coerceAtLeast(0)
+            val maxPanelH = (initialAvailH * clampedFraction).toInt()
+                .coerceIn(minOf(ui.dp(320), initialAvailH), initialAvailH)
             val shellLp = if (asBottomSheet) {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxPanelH, Gravity.BOTTOM)
             } else {
-                val cardW = minOf((safeVp.width() - ui.dp(32)).coerceAtLeast(ui.dp(280)), ui.dp(440))
+                val cardW = minOf((safeVp.width() - ui.dp(32)).coerceAtLeast(minOf(ui.dp(280), safeVp.width())), ui.dp(440))
                 FrameLayout.LayoutParams(cardW, minOf(maxPanelH, ui.dp(560)), Gravity.CENTER)
             }
             rootOverlay.addView(panelShell, shellLp)
@@ -562,7 +569,7 @@ class HostNavPanel private constructor(
                     if (!routeStack.canPop) return false
                     routeStack.pop()
                     val target = routeStack.current
-                    val savedY = routeStack.savedScrollYOf(target.route)
+                    val savedY = routeStack.currentScrollY
                     transitionTo(target, direction = -1, restoreScrollY = savedY)
                     return true
                 }
@@ -571,7 +578,7 @@ class HostNavPanel private constructor(
                     closeInlineDialog()
                     if (routeStack.popToRoot() > 0) {
                         val root = routeStack.current
-                        transitionTo(root, direction = -1, restoreScrollY = routeStack.savedScrollYOf(root.route))
+                        transitionTo(root, direction = -1, restoreScrollY = routeStack.currentScrollY)
                     }
                 }
 
@@ -643,8 +650,18 @@ class HostNavPanel private constructor(
             }
             controllerImpl = ctrl
 
+            fun resetPredictiveTransform() {
+                panelShell.animate().cancel()
+                panelShell.translationY = 0f
+                currentScroll?.animate()?.cancel()
+                currentScroll?.translationX = 0f
+            }
+
             fun handleBackOrDismiss() {
-                if (closeInlineDialog()) return
+                if (closeInlineDialog()) {
+                    resetPredictiveTransform()
+                    return
+                }
                 if (searchOpen) {
                     searchOpen = false
                     activeQuery = ""
@@ -653,10 +670,13 @@ class HostNavPanel private constructor(
                     stageHost.removeAllViews()
                     stageHost.addView(rebuilt, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                     currentScroll = rebuilt
+                    resetPredictiveTransform()
                     return
                 }
                 if (!ctrl.pop()) {
                     dismissAction?.invoke()
+                } else {
+                    panelShell.translationY = 0f
                 }
             }
 
@@ -688,28 +708,78 @@ class HostNavPanel private constructor(
             var dialogHost: Dialog? = null
             var untrackOwnDialog: (() -> Unit)? = null
             var unregisterDialogBack: (() -> Unit)? = null
+            var unwatchDestroy: (() -> Unit)? = null
+            var latestEdge = HostEdgeInsets()
+
+            fun syncShellSize() {
+                val containerH = rootOverlay.height.takeIf { it > 0 } ?: safeVp.height()
+                val containerW = rootOverlay.width.takeIf { it > 0 } ?: safeVp.width()
+                val availableH = (containerH - latestEdge.top).coerceAtLeast(0)
+                val minH = minOf(ui.dp(320), availableH)
+                val desiredH = (availableH * clampedFraction).toInt().coerceIn(minH, availableH)
+                var lpChanged = false
+                if (asBottomSheet) {
+                    if (shellLp.height != desiredH) {
+                        shellLp.height = desiredH
+                        lpChanged = true
+                    }
+                } else {
+                    val availW = (containerW - latestEdge.left - latestEdge.right).coerceAtLeast(0)
+                    val minW = minOf(ui.dp(280), availW)
+                    val cardW = minOf((availW - ui.dp(32)).coerceAtLeast(minW), ui.dp(440))
+                    val cardH = minOf(desiredH, ui.dp(560))
+                    if (shellLp.width != cardW || shellLp.height != cardH) {
+                        shellLp.width = cardW
+                        shellLp.height = cardH
+                        lpChanged = true
+                    }
+                }
+                if (panelShell.paddingBottom != latestEdge.bottom) {
+                    panelShell.setPadding(0, 0, 0, latestEdge.bottom)
+                }
+                if (lpChanged) {
+                    panelShell.layoutParams = shellLp
+                }
+            }
+
+            val overlayLayoutListener = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                if ((r - l) != (or - ol) || (b - t) != (ob - ot)) {
+                    syncShellSize()
+                }
+            }
+            rootOverlay.addOnLayoutChangeListener(overlayLayoutListener)
+
             val unobserveInsets = HostInsets.observeInsets(rootOverlay, includeIme = true) { edge ->
-                panelShell.setPadding(0, 0, 0, edge.bottom)
+                latestEdge = edge
+                syncShellSize()
             }
             val unregisterBack = if (!useDialogHost) {
                 HostBackDispatcherCompat.register(
+                    targetView = rootOverlay,
                     activity = activity,
                     dedup = backDedup,
                     onProgress = if (!HostMotionPolicy.isReduceMotion(activity)) {
                         { progress, swipeEdge ->
-                            if (routeStack.canPop) {
-                                val sign = if (swipeEdge == HostBackDispatcherCompat.EDGE_RIGHT) -1f else 1f
-                                currentScroll?.translationX = sign * ui.dpF(48f) * progress
-                            } else if (asBottomSheet) {
-                                panelShell.translationY = ui.dpF(96f) * progress
+                            val handlesLocalState = searchOpen || dialogLayer.visibility == View.VISIBLE
+                            if (!handlesLocalState) {
+                                if (routeStack.canPop) {
+                                    val sign = if (swipeEdge == HostBackDispatcherCompat.EDGE_RIGHT) -1f else 1f
+                                    currentScroll?.translationX = sign * ui.dpF(48f) * progress
+                                } else if (asBottomSheet) {
+                                    panelShell.translationY = ui.dpF(96f) * progress
+                                }
                             }
                         }
                     } else {
                         null
                     },
                     onCancel = {
-                        currentScroll?.animate()?.translationX(0f)?.setDuration(140L)?.start()
-                        panelShell.animate().translationY(0f).setDuration(140L).start()
+                        if (HostMotionPolicy.isReduceMotion(activity)) {
+                            resetPredictiveTransform()
+                        } else {
+                            currentScroll?.animate()?.translationX(0f)?.setDuration(140L)?.start()
+                            panelShell.animate().translationY(0f).setDuration(140L).start()
+                        }
                     },
                 ) {
                     handleBackOrDismiss()
@@ -724,12 +794,15 @@ class HostNavPanel private constructor(
                 if (cleaned) return
                 cleaned = true
                 panelRef?.markClosed()
+                rootOverlay.removeOnLayoutChangeListener(overlayLayoutListener)
                 unobserveInsets()
                 unregisterBack()
                 unregisterDialogBack?.invoke()
                 unregisterDialogBack = null
                 untrackOwnDialog?.invoke()
                 untrackOwnDialog = null
+                unwatchDestroy?.invoke()
+                unwatchDestroy = null
             }
 
             fun notifyDismissOnce() {
@@ -789,6 +862,9 @@ class HostNavPanel private constructor(
                     }
                 }
                 dlg.window?.let { win -> untrackOwnDialog = HostOverlayStack.trackOwnWindow(activity, win) }
+                unwatchDestroy = HostActivityDestroyWatcher.watch(activity) {
+                    dismissAction.invoke()
+                }
             } else {
                 val decor = activity.window?.decorView as? ViewGroup
                 if (decor == null) {

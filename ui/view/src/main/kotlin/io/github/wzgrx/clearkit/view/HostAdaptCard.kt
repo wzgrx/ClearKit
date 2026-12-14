@@ -98,6 +98,7 @@ class HostAdaptCard(private var colors: ClearViewColors) {
     val isShowing: Boolean get() = cardHolder?.view?.isAttachedToWindow == true
     val isCollapsedToPill: Boolean get() = collapsedPillText != null
     val state: HostAdaptCardState? get() = currentState
+    internal fun restorableState(): HostAdaptCardState? = currentState ?: collapsedOriginState
 
     /** 更新配色并热刷当前可见卡片。 */
     fun updateColors(newColors: ClearViewColors) {
@@ -115,7 +116,7 @@ class HostAdaptCard(private var colors: ClearViewColors) {
         }
     }
 
-    /** 展示或原地更新顶部浮卡；若当前处于横屏/分屏/PiP/开屏则先记下状态，待 [moveTo] 进入常规页后自动浮现。 */
+    /** 展示或原地更新顶部浮卡；若当前处于横屏/分屏/PiP/开屏则先卸除旧浮卡并记下状态，待 [moveTo] 进入常规页后自动浮现。 */
     @JvmOverloads
     fun show(
         activity: Activity?,
@@ -129,7 +130,11 @@ class HostAdaptCard(private var colors: ClearViewColors) {
         currentState = state
         main.removeCallbacks(autoCloseTask)
 
-        if (activity != null && HostAdaptSuppressionPolicy.isSuitable(activity, splashActive)) {
+        if (activity == null || !HostAdaptSuppressionPolicy.isSuitable(activity, splashActive)) {
+            cardHolder?.detach()
+            cardHolder = null
+            removePill()
+        } else {
             val existing = cardHolder
             if (existing != null && existing.activityRef.get() === activity && existing.view.isAttachedToWindow) {
                 existing.render(state, animateProgress = true)
@@ -144,14 +149,14 @@ class HostAdaptCard(private var colors: ClearViewColors) {
         }
     }
 
-    /** 原地平滑更新当前进度（卡片已后台收起时仅更新内存状态，不打断用户）。 */
+    /** 原地平滑更新当前进度（折叠成胶囊或后台收起时同步保留最新进度，可见时仅原地更新进度条与计数而不打断按钮点击）。 */
     @JvmOverloads
     fun updateProgress(
         fraction: Float,
         counterLeft: String? = null,
         counterRight: String? = null,
     ) {
-        val s = currentState ?: return
+        val s = currentState ?: collapsedOriginState ?: return
         val safeFraction = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
         val next = s.copy(
             progress = safeFraction,
@@ -159,17 +164,23 @@ class HostAdaptCard(private var colors: ClearViewColors) {
             counterLeft = counterLeft ?: s.counterLeft,
             counterRight = counterRight ?: s.counterRight,
         )
-        currentState = next
-        cardHolder?.render(next, animateProgress = true)
+        if (collapsedPillText != null && currentState == null) {
+            collapsedOriginState = next
+        } else {
+            currentState = next
+            cardHolder?.updateProgress(next)
+        }
     }
 
-    /** 将卡片收折为右侧可上下拖拽的边沿小胶囊（如 `"重开生效 3"`）；点击小胶囊重新展开原卡片。 */
+    /** 将卡片收折为右侧可上下拖拽的边沿小胶囊（如 `"重开生效 3"`）；重复折叠时清理旧胶囊并保留原状态。 */
     fun collapseToEdgePill(activity: Activity?, pillLabel: String) {
         if (pillLabel.isBlank()) {
             dismiss(animate = true)
             return
         }
-        collapsedOriginState = currentState
+        val origin = currentState ?: collapsedOriginState
+        removePill()
+        collapsedOriginState = origin
         collapsedPillText = pillLabel
         dismiss(animate = true, keepCollapsedPill = true)
         if (activity != null && HostAdaptSuppressionPolicy.isSuitable(activity)) {
@@ -177,10 +188,15 @@ class HostAdaptCard(private var colors: ClearViewColors) {
         }
     }
 
-    /** 跨 Activity 迁移当前展示中的卡片或边沿小胶囊（如宿主开屏 → 首页）。 */
+    /** 跨 Activity 迁移当前展示中的卡片或边沿小胶囊；进入禁止展示场景时主动清理旧卡片与旧胶囊并保留待恢复状态。 */
     @JvmOverloads
     fun moveTo(activity: Activity, splashActive: Boolean = false) {
-        if (!HostAdaptSuppressionPolicy.isSuitable(activity, splashActive)) return
+        if (!HostAdaptSuppressionPolicy.isSuitable(activity, splashActive)) {
+            cardHolder?.detach()
+            cardHolder = null
+            removePill()
+            return
+        }
         val pillText = collapsedPillText
         if (pillText != null && currentState == null) {
             val curPill = pillHolder
@@ -273,7 +289,9 @@ class HostAdaptCard(private var colors: ClearViewColors) {
         }
     }
 
+    @SuppressLint("RtlHardcoded")
     private fun attachPill(activity: Activity, label: String) {
+        removePill()
         val overlay = HostOverlayStack.topOverlayFor(activity) ?: return
         val ui = HostUi(activity, colors)
         val actRef = WeakReference(activity)
@@ -292,7 +310,7 @@ class HostAdaptCard(private var colors: ClearViewColors) {
         val lp = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.END,
+            Gravity.TOP or Gravity.RIGHT,
         ).apply {
             setMargins(0, topMarginPx, 0, 0)
         }
@@ -326,10 +344,33 @@ class HostAdaptCard(private var colors: ClearViewColors) {
         private var unobserveInsets: (() -> Unit)? = null
         private var attachListener: View.OnAttachStateChangeListener? = null
         private var cleaned = false
+        private var progressBarAttached = false
+        private var counterRowView: LinearLayout? = null
+        private var counterLeftView: TextView? = null
+        private var counterRightView: TextView? = null
+
+        /** 仅原地更新进度条与左右计数器，不执行 `removeAllViews()`，避免打断正在进行的按钮点击手势。 */
+        fun updateProgress(state: HostAdaptCardState) {
+            if (!progressBarAttached) {
+                render(state, animateProgress = true)
+                return
+            }
+            progressBarView.setTone(state.tone)
+            val target = if (state.indeterminate) 0.35f else (state.progress ?: 0f)
+            progressBarView.setProgress(target, animate = true)
+            val hasCounters = !state.counterLeft.isNullOrBlank() || !state.counterRight.isNullOrBlank()
+            counterLeftView?.text = state.counterLeft.orEmpty()
+            counterRightView?.text = state.counterRight.orEmpty()
+            counterRowView?.visibility = if (hasCounters) View.VISIBLE else View.GONE
+        }
 
         fun render(state: HostAdaptCardState, animateProgress: Boolean) {
             view.removeAllViews()
             (progressBarView.parent as? ViewGroup)?.removeView(progressBarView)
+            progressBarAttached = false
+            counterRowView = null
+            counterLeftView = null
+            counterRightView = null
 
             // 头部行：矢量状态徽章 + 标题/副标题 + 状态标签/顶部操作按钮
             val header = LinearLayout(ui.viewContext).apply {
@@ -408,7 +449,8 @@ class HostAdaptCard(private var colors: ClearViewColors) {
             view.addView(header)
 
             // 进度条
-            if (state.progress != null || state.indeterminate) {
+            val showProgress = state.progress != null || state.indeterminate
+            if (showProgress) {
                 progressBarView.setTone(state.tone)
                 val target = if (state.indeterminate) 0.35f else (state.progress ?: 0f)
                 progressBarView.setProgress(target, animate = animateProgress)
@@ -418,17 +460,22 @@ class HostAdaptCard(private var colors: ClearViewColors) {
                         topMargin = ui.dp(10)
                     },
                 )
+                progressBarAttached = true
             }
 
-            if (!state.counterLeft.isNullOrBlank() || !state.counterRight.isNullOrBlank()) {
+            val hasCounters = !state.counterLeft.isNullOrBlank() || !state.counterRight.isNullOrBlank()
+            if (showProgress || hasCounters) {
+                val leftTv = ui.text(state.counterLeft.orEmpty(), ViewType.CAPTION, colors.textSecondary, maxLines = 1)
+                val rightTv = ui.text(state.counterRight.orEmpty(), ViewType.CAPTION, colors.textSecondary, bold = true, maxLines = 1)
                 val counterRow = LinearLayout(ui.viewContext).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    addView(
-                        ui.text(state.counterLeft.orEmpty(), ViewType.CAPTION, colors.textSecondary, maxLines = 1),
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                    )
-                    addView(ui.text(state.counterRight.orEmpty(), ViewType.CAPTION, colors.textSecondary, bold = true, maxLines = 1))
+                    visibility = if (hasCounters) View.VISIBLE else View.GONE
+                    addView(leftTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(rightTv)
                 }
+                counterRowView = counterRow
+                counterLeftView = leftTv
+                counterRightView = rightTv
                 view.addView(
                     counterRow,
                     LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

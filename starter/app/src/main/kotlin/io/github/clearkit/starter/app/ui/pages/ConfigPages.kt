@@ -6,8 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
-import io.github.clearkit.starter.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,24 +16,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.clearkit.starter.app.ModuleApp
 import io.github.clearkit.starter.app.data.ConfigHistory
-import io.github.clearkit.starter.app.ui.LocalNavigator
 import io.github.clearkit.starter.app.ui.PageScaffold
-import io.github.clearkit.starter.app.ui.components.BottomActions
 import io.github.clearkit.starter.app.ui.components.ChipsPicker
-import io.github.clearkit.starter.app.ui.components.NavRow
-import io.github.clearkit.starter.app.ui.components.Notice
-import io.github.clearkit.starter.app.ui.components.PageGutter
-import io.github.clearkit.starter.app.ui.components.SectionLabel
-import io.github.clearkit.starter.app.ui.components.SwitchRow
-import io.github.clearkit.starter.app.ui.components.Tone
-import io.github.clearkit.starter.app.ui.components.ValueRow
 import io.github.clearkit.starter.model.config.ConfigDocument
+import io.github.clearkit.starter.model.settings.ConfigScope
+import io.github.clearkit.starter.model.settings.SettingPages
 import io.github.clearkit.starter.model.settings.Settings
+import io.github.wzgrx.clearkit.ui.components.BottomActions
+import io.github.wzgrx.clearkit.ui.components.ClearTextField
+import io.github.wzgrx.clearkit.ui.components.EmptyState
+import io.github.wzgrx.clearkit.ui.components.LoadingState
+import io.github.wzgrx.clearkit.ui.components.NavRow
+import io.github.wzgrx.clearkit.ui.components.Notice
+import io.github.wzgrx.clearkit.ui.components.SectionLabel
+import io.github.wzgrx.clearkit.ui.components.SwitchRow
+import io.github.wzgrx.clearkit.ui.components.Text
+import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.components.ValueRow
+import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
+import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,7 +56,7 @@ internal object ConfigDraft {
 
 private fun time(ms: Long): String = if (ms <= 0) "时间未知" else SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).format(Date(ms))
 
-private fun groupOf(key: String): String = io.github.clearkit.starter.model.settings.SettingPages.groupLabel(key)
+private fun groupOf(key: String): String = SettingPages.groupLabel(key)
 
 private fun ContentResolver.writeConfig(uri: Uri, text: String) {
     val output = openOutputStream(uri, "wt") ?: error("打开文件写入失败")
@@ -64,7 +66,6 @@ private fun ContentResolver.writeConfig(uri: Uri, text: String) {
 private fun ContentResolver.readConfig(uri: Uri, maxChars: Int = ConfigDocument.MAX_SIZE): String {
     val input = openInputStream(uri) ?: error("打开文件读取失败")
     return input.bufferedReader().use { reader ->
-        // 与 ConfigDocument.parse 一样按字符计数，多读一个字符即可识别超限或读回不一致。
         val buffer = CharArray(DEFAULT_BUFFER_SIZE)
         buildString {
             while (length <= maxChars) {
@@ -76,10 +77,7 @@ private fun ContentResolver.readConfig(uri: Uri, maxChars: Int = ConfigDocument.
     }
 }
 
-/**
- * 配置与备份：保存版本、导出导入文件、版本历史。
- * 凭据（访问密钥、语义过滤密钥）和一次性令牌不进任何备份；恢复都先出逐项对比，确认后才写入。
- */
+/** 配置与备份：保存版本、导出导入文件、版本历史。 */
 @Composable
 fun ConfigPage() {
     val app = ModuleApp.instance
@@ -106,16 +104,16 @@ fun ConfigPage() {
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val r = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.readConfig(uri) }
-            }
+            val r = withContext(Dispatchers.IO) { runCatching { context.contentResolver.readConfig(uri) } }
             val text = r.getOrElse {
                 message = "读不了文件：${it.message}" to Tone.DANGER
                 return@launch
             }
             when (val p = ConfigDocument.parse(text)) {
                 is ConfigDocument.Parsed.Ok -> {
-                    ConfigDraft.document = p.document; ConfigDraft.mergeOnly = false; ConfigDraft.backupSource = "导入前自动保存"
+                    ConfigDraft.document = p.document
+                    ConfigDraft.mergeOnly = false
+                    ConfigDraft.backupSource = "导入前自动保存"
                     nav.open("config/restore")
                 }
                 is ConfigDocument.Parsed.Bad -> message = p.reason to Tone.DANGER
@@ -127,14 +125,17 @@ fun ConfigPage() {
         message?.let { (t, tone) -> Notice(t, tone) }
         SectionLabel("一键方案")
         NavRow(
-            "配置作用域", app.settings.editingLayer?.let { "正在编辑：${io.github.clearkit.starter.model.settings.ConfigScope.label(it)}" } ?: "不同渠道、账号各自覆盖一部分设置",
-            "设置", divider = false,
+            "配置作用域",
+            app.settings.editingLayer?.let { "正在编辑：${ConfigScope.label(it)}" } ?: "不同渠道、账号各自覆盖一部分设置",
+            "设置",
+            divider = false,
         ) { nav.open("config/scope") }
         SectionLabel("配置版本")
         NavRow("保存当前配置版本", "现在有 $count 项改过的设置；不含访问密钥等凭据") {
             scope.launch {
                 message = withContext(Dispatchers.IO) {
-                    runCatching { app.configHistory.save(values, "手动保存"); "已保存当前配置（$count 项）" to Tone.OK }.getOrElse { "保存失败：${it.message}" to Tone.DANGER }
+                    runCatching { app.configHistory.save(values, "手动保存"); "已保存当前配置（$count 项）" to Tone.OK }
+                        .getOrElse { "保存失败：${it.message}" to Tone.DANGER }
                 }
             }
         }
@@ -177,7 +178,8 @@ fun ConfigRestorePage() {
                             else "有 ${bad.size} 项没写对：${bad.take(5).joinToString("、") { it.title }}" to Tone.WARN
                         }.getOrElse { "写入失败：${it.message}（没有改动或只改了一部分，可以从版本历史恢复）" to Tone.DANGER }
                     }
-                    busy = false; done = true
+                    busy = false
+                    done = true
                 }
             }
         }),
@@ -198,7 +200,8 @@ fun ConfigRestorePage() {
             ValueRow(
                 ch.setting.title,
                 "${groupOf(ch.setting.key)} · ${ch.kind.label}：${ConfigDocument.describe(ch.setting, ch.before)} → ${ConfigDocument.describe(ch.setting, ch.after)}",
-                "", divider = i < minOf(shown, plan.changes.size) - 1,
+                "",
+                divider = i < minOf(shown, plan.changes.size) - 1,
             )
         }
         if (plan.changes.size > shown) NavRow("再显示 ${minOf(PAGE, plan.changes.size - shown)} 项", "共 ${plan.changes.size} 项", divider = false) { shown += PAGE }
@@ -219,7 +222,7 @@ fun ConfigRestorePage() {
 
 private const val PAGE = 60
 
-/** 配置版本历史（设计 030）：按来源、名字搜索；点开看详情、对比恢复、导出、删除。 */
+/** 配置版本历史：按来源、名字搜索；点开看详情、对比恢复、导出、删除。 */
 @Composable
 fun ConfigHistoryPage() {
     val app = ModuleApp.instance
@@ -231,12 +234,12 @@ fun ConfigHistoryPage() {
     var refresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(refresh) { entries = withContext(Dispatchers.IO) { app.configHistory.list() } }
     PageScaffold("版本历史", "配置与备份") {
-        io.github.clearkit.starter.app.ui.components.BcTextField(query, { query = it }, label = { Text("按来源或名字搜索") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
+        ClearTextField(query, { query = it }, label = { Text("按来源或名字搜索") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
         val list = entries
-        if (list == null) { io.github.clearkit.starter.app.ui.components.LoadingState(); return@PageScaffold }
+        if (list == null) { LoadingState(); return@PageScaffold }
         val shown = list.filter { query.isBlank() || it.meta.source.contains(query, true) || it.meta.label.contains(query, true) || time(it.meta.createdAt).contains(query) }
         SectionLabel("已保存的版本（${list.size} 个）")
-        if (list.isEmpty()) io.github.clearkit.starter.app.ui.components.EmptyState("还没有保存过版本", "在“配置与备份”里保存，或恢复、应用方案时自动保存")
+        if (list.isEmpty()) EmptyState("还没有保存过版本", "在“配置与备份”里保存，或恢复、应用方案时自动保存")
         shown.forEachIndexed { i, e ->
             NavRow(time(e.meta.createdAt), listOf(e.meta.source, e.meta.label).filter { it.isNotEmpty() }.joinToString(" · "), "${e.count} 项", divider = i < shown.lastIndex) {
                 nav.open("config/history/item?id=${e.id}")
@@ -244,7 +247,8 @@ fun ConfigHistoryPage() {
         }
         SectionLabel("保留")
         SwitchRow("不限制保留数量", "默认只留最近 ${ConfigHistory.DEFAULT_KEEP} 个；只管本模块的版本文件，手机空间照样有限", unlimited, divider = false) {
-            unlimited = it; scope.launch(Dispatchers.IO) { app.configHistory.keepUnlimited = it; refresh++ }
+            unlimited = it
+            scope.launch(Dispatchers.IO) { app.configHistory.keepUnlimited = it; refresh++ }
         }
     }
 }
@@ -280,7 +284,9 @@ fun ConfigHistoryItemPage(route: String) {
             if (deleting) BottomActions("取消", { deleting = false }, "确认删除") {
                 scope.launch { withContext(Dispatchers.IO) { app.configHistory.delete(id) }; nav.back() }
             } else BottomActions("删除", { deleting = true }, "对比当前配置并恢复") {
-                ConfigDraft.document = d; ConfigDraft.mergeOnly = false; ConfigDraft.backupSource = "恢复前自动保存"
+                ConfigDraft.document = d
+                ConfigDraft.mergeOnly = false
+                ConfigDraft.backupSource = "恢复前自动保存"
                 nav.open("config/restore")
             }
         }),

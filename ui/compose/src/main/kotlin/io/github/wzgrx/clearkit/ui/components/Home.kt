@@ -1,6 +1,7 @@
 package io.github.wzgrx.clearkit.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import io.github.wzgrx.clearkit.ui.theme.Space
+import io.github.wzgrx.clearkit.ui.theme.bestOnColor
 
 /** 首页上的区块标题（“常用开关”“快捷入口”“最近改动”）：卡片外一行大字，右边一个文字动作。 */
 @Composable
@@ -92,6 +94,108 @@ fun HeroCard(status: String, action: String? = null, onAction: (() -> Unit)? = n
         }
         if (line != null) Text(line, style = Clear.type.label, color = c.onHeroSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         content()
+    }
+}
+
+/**
+ * 首页问题/异常状态大卡（v2.5.0）：
+ * 采用 G² `Clear.shapes.hero` 圆角，按 [Tone] 自动映射柔底色、状态点、细描边与高对比胶囊操作按钮，
+ * 取代业务侧使用普通 `RoundedCornerShape(24.dp)` 手写的异常提示大卡。
+ */
+@Composable
+fun ClearProblemHeroCard(
+    tone: Tone,
+    label: String,
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+    secondaryAction: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+) {
+    CloseCard()
+    val c = Clear.colors
+    val s = Clear.shapes
+    val bg: Color
+    val fg: Color
+    val strong: Color
+    val onStrong: Color
+    when (tone) {
+        Tone.WARN -> {
+            bg = c.warnSoft; fg = c.onWarnSoft; strong = c.warn; onStrong = c.onWarn
+        }
+        Tone.DANGER -> {
+            bg = c.dangerSoft; fg = c.onDangerSoft; strong = c.danger; onStrong = c.onDanger
+        }
+        Tone.OK -> {
+            bg = c.okSoft; fg = c.onOkSoft; strong = c.ok; onStrong = c.onOk
+        }
+        Tone.INFO -> {
+            bg = c.infoSoft; fg = c.onInfoSoft; strong = c.info; onStrong = bestOnColor(c.info)
+        }
+    }
+    Column(
+        modifier = modifier
+            .padding(horizontal = LocalHorizontalGutter.current)
+            .padding(bottom = Space.card)
+            .fillMaxWidth()
+            .clip(s.hero)
+            .background(bg)
+            .border(0.75.dp, strong.copy(alpha = 0.28f), s.hero)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(strong))
+            Text(
+                text = label,
+                style = Clear.type.label,
+                fontWeight = FontWeight.Bold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = title,
+            style = Clear.type.section,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+        )
+        Text(
+            text = body,
+            style = Clear.type.body,
+            color = fg.copy(alpha = 0.90f),
+        )
+        if ((action != null && onAction != null) || (secondaryAction != null && onSecondaryAction != null)) {
+            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (action != null && onAction != null) {
+                    PillButton(
+                        text = action,
+                        onClick = onAction,
+                        style = PillStyle.Custom(strong, onStrong),
+                        height = 42.dp,
+                    )
+                }
+                if (secondaryAction != null && onSecondaryAction != null) {
+                    PillButton(
+                        text = secondaryAction,
+                        onClick = onSecondaryAction,
+                        style = PillStyle.Custom(fg.copy(alpha = 0.12f), fg),
+                        height = 42.dp,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -1,0 +1,1940 @@
+# ClearKit Release AAR JVM 二进制 ABI 快照（KT-83410 待 Kotlin 2.5.20 切原生 abiValidation）
+public final class io.github.wzgrx.clearkit.ui.components.ButtonsKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalBottomSlotManagesInsets();
+  public static final void BottomActions(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void IconButton-kbVaWH0(androidx.compose.ui.graphics.vector.ImageVector, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, androidx.compose.ui.graphics.Color, androidx.compose.ui.Modifier, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void PillButton-0vH8DBg(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.components.PillStyle, androidx.compose.ui.graphics.vector.ImageVector, boolean, float, boolean, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.CardFlow {
+  public final boolean getOpen();
+  public final void setOpen(boolean);
+  public io.github.wzgrx.clearkit.ui.components.CardFlow();
+  public io.github.wzgrx.clearkit.ui.components.CardFlow(boolean);
+  public io.github.wzgrx.clearkit.ui.components.CardFlow(boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.components.CardFlowRowState {
+  public final boolean commitSideEffect(io.github.wzgrx.clearkit.ui.components.CardFlow, int, boolean);
+  public final boolean getLastDivider();
+  public final boolean getNeedsRevalidate();
+  public io.github.wzgrx.clearkit.ui.components.CardFlowRowState(boolean, boolean);
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.components.CardRowPlan {
+  public boolean equals(java.lang.Object);
+  public final boolean component1();
+  public final boolean component2();
+  public final boolean getBypassCardFlow();
+  public final boolean getDrawInnerDivider();
+  public final io.github.wzgrx.clearkit.ui.components.CardRowPlan copy(boolean, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.CardRowPlan(boolean, boolean);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.CardRowPlan copy$default(io.github.wzgrx.clearkit.ui.components.CardRowPlan, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.CardsKt {
+  public static androidx.compose.ui.Modifier lightCardHairline-FNF3uiM$default(androidx.compose.ui.Modifier, androidx.compose.ui.graphics.Shape, long, boolean, boolean, boolean, int, java.lang.Object);
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<androidx.compose.ui.unit.Dp> getLocalHorizontalGutter();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.components.CardFlow> getLocalCardFlow();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalHideSectionLabels();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalInCard();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalSuppressRowDivider();
+  public static final androidx.compose.ui.Modifier lightCardHairline-FNF3uiM(androidx.compose.ui.Modifier, androidx.compose.ui.graphics.Shape, long, boolean, boolean, boolean);
+  public static final io.github.wzgrx.clearkit.ui.components.CardRowPlan resolveCardRowPlan(boolean, boolean);
+  public static final java.util.List<java.lang.Boolean> resolveClearCardGroupDividers(java.util.List<java.lang.Boolean>);
+  public static final void Card(androidx.compose.ui.Modifier, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void CardRow(boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int);
+  public static final void CardSegment(boolean, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int);
+  public static final void ClearCardGroup-V-95POc(androidx.compose.ui.Modifier, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, boolean, float, boolean, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void CloseCard(androidx.compose.runtime.Composer, int);
+  public static final void CountChip(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int);
+  public static final void EntryCard(androidx.compose.ui.graphics.vector.ImageVector, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void GroupLabel(java.lang.String, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void InCard(boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PageEnd(androidx.compose.foundation.layout.ColumnScope, androidx.compose.runtime.Composer, int);
+  public static final void PageSummary(java.lang.String, java.lang.String, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void SectionLabel(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void SummaryCard(java.lang.String, java.lang.String, java.lang.String, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ChipGroupKt {
+  public static final <T> void ClearChipGroup-Y92LkZI(java.util.List<io.github.wzgrx.clearkit.ui.components.ChipOption<T>>, java.util.Set<? extends T>, kotlin.jvm.functions.Function1<? super T, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.Integer, boolean, float, float, java.lang.String, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final <T> void ClearSingleChipGroup(java.util.List<io.github.wzgrx.clearkit.ui.components.ChipOption<T>>, T, kotlin.jvm.functions.Function1<? super T, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.Integer, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final kotlin.Pair<java.lang.Integer, java.lang.Boolean> resolveChipGroupSlice(int, java.lang.Integer, boolean);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ChipOption<T> {
+  public boolean equals(java.lang.Object);
+  public final T component1();
+  public final T getValue();
+  public final androidx.compose.ui.graphics.Color component3-QN2ZGVo();
+  public final androidx.compose.ui.graphics.Color getDot-QN2ZGVo();
+  public final boolean component4();
+  public final boolean getEnabled();
+  public final io.github.wzgrx.clearkit.ui.components.ChipOption<T> copy-GUYwDQI(T, java.lang.String, androidx.compose.ui.graphics.Color, boolean);
+  public final java.lang.String component2();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.ChipOption(java.lang.Object, java.lang.String, androidx.compose.ui.graphics.Color, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.components.ChipOption(java.lang.Object, java.lang.String, androidx.compose.ui.graphics.Color, boolean, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.ChipOption copy-GUYwDQI$default(io.github.wzgrx.clearkit.ui.components.ChipOption, java.lang.Object, java.lang.String, androidx.compose.ui.graphics.Color, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope {
+  public final <T> void items(java.util.List<? extends T>, kotlin.jvm.functions.Function1<? super T, ? extends java.lang.Object>, boolean, kotlin.jvm.functions.Function4<? super androidx.compose.foundation.layout.ColumnScope, ? super T, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public final <T> void itemsIndexed(java.util.List<? extends T>, kotlin.jvm.functions.Function2<? super java.lang.Integer, ? super T, ? extends java.lang.Object>, boolean, kotlin.jvm.functions.Function5<? super androidx.compose.foundation.layout.ColumnScope, ? super java.lang.Integer, ? super T, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public final void item(java.lang.Object, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope();
+  public static final int $stable;
+  public static void item$default(io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope, java.lang.Object, boolean, kotlin.jvm.functions.Function3, int, java.lang.Object);
+  public static void items$default(io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope, java.util.List, kotlin.jvm.functions.Function1, boolean, kotlin.jvm.functions.Function4, int, java.lang.Object);
+  public static void itemsIndexed$default(io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope, java.util.List, kotlin.jvm.functions.Function2, boolean, kotlin.jvm.functions.Function5, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope$Entry {
+  public boolean equals(java.lang.Object);
+  public final boolean component2();
+  public final boolean getShowDivider();
+  public final io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope$Entry copy(java.lang.Object, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public final java.lang.Object component1();
+  public final java.lang.Object getKey();
+  public final kotlin.jvm.functions.Function3<androidx.compose.foundation.layout.ColumnScope, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> component3();
+  public final kotlin.jvm.functions.Function3<androidx.compose.foundation.layout.ColumnScope, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getContent();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope$Entry(java.lang.Object, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope$Entry copy$default(io.github.wzgrx.clearkit.ui.components.ClearCardGroupScope$Entry, java.lang.Object, boolean, kotlin.jvm.functions.Function3, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ClearConfirmController {
+  public final io.github.wzgrx.clearkit.ui.components.ClearConfirmRequest getPending();
+  public final void confirmAction(java.lang.String, java.lang.String, java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void confirmDanger(java.lang.String, java.lang.String, java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void dismiss();
+  public final void request(io.github.wzgrx.clearkit.ui.components.ClearConfirmRequest);
+  public io.github.wzgrx.clearkit.ui.components.ClearConfirmController();
+  public static final int $stable;
+  public static void confirmAction$default(io.github.wzgrx.clearkit.ui.components.ClearConfirmController, java.lang.String, java.lang.String, java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static void confirmDanger$default(io.github.wzgrx.clearkit.ui.components.ClearConfirmController, java.lang.String, java.lang.String, java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ClearConfirmRequest {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.ui.graphics.vector.ImageVector component9();
+  public final androidx.compose.ui.graphics.vector.ImageVector getIcon();
+  public final boolean component11();
+  public final boolean getUseDialog();
+  public final io.github.wzgrx.clearkit.ui.components.ClearConfirmRequest copy(java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.ui.components.PillStyle component4();
+  public final io.github.wzgrx.clearkit.ui.components.PillStyle component7();
+  public final io.github.wzgrx.clearkit.ui.components.PillStyle getConfirmStyle();
+  public final io.github.wzgrx.clearkit.ui.components.PillStyle getSecondaryStyle();
+  public final io.github.wzgrx.clearkit.ui.components.Tone component10();
+  public final io.github.wzgrx.clearkit.ui.components.Tone getIconTone();
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component5();
+  public final java.lang.String component8();
+  public final java.lang.String getCancelText();
+  public final java.lang.String getConfirmText();
+  public final java.lang.String getMessage();
+  public final java.lang.String getSecondaryText();
+  public final java.lang.String getTitle();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component12();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component13();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component6();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnConfirm();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnDismiss();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnSecondary();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.ClearConfirmRequest(java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, kotlin.jvm.functions.Function0, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.components.ClearConfirmRequest(java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.ClearConfirmRequest copy$default(io.github.wzgrx.clearkit.ui.components.ClearConfirmRequest, java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, kotlin.jvm.functions.Function0, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ClearIncidentKind extends java.lang.Enum<io.github.wzgrx.clearkit.ui.components.ClearIncidentKind> {
+  public final io.github.wzgrx.clearkit.ui.components.SeverityLevel getSeverity();
+  public final java.lang.String getLabel();
+  public static final io.github.wzgrx.clearkit.ui.components.ClearIncidentKind ANR;
+  public static final io.github.wzgrx.clearkit.ui.components.ClearIncidentKind CRASH;
+  public static final io.github.wzgrx.clearkit.ui.components.ClearIncidentKind NATIVE;
+  public static final io.github.wzgrx.clearkit.ui.components.ClearIncidentKind SYSTEM;
+  public static io.github.wzgrx.clearkit.ui.components.ClearIncidentKind valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.components.ClearIncidentKind[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.components.ClearIncidentKind> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.components.ClearPinyinMatcher {
+  public final boolean matches(java.lang.String, java.lang.String);
+  public final int scoreMatch(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public final kotlin.Pair<java.lang.String, java.lang.String> of(java.lang.String);
+  public final void clearCache();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.components.ClearPinyinMatcher INSTANCE;
+  public static int scoreMatch$default(io.github.wzgrx.clearkit.ui.components.ClearPinyinMatcher, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ClearToastItem {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.components.ClearToastItem copy(long, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, long, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.ui.components.Tone component4();
+  public final io.github.wzgrx.clearkit.ui.components.Tone getTone();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component5();
+  public final java.lang.String getActionLabel();
+  public final java.lang.String getDetail();
+  public final java.lang.String getMessage();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component7();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnAction();
+  public final long component1();
+  public final long component6();
+  public final long getDurationMs();
+  public final long getId();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.ClearToastItem(long, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, long, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.components.ClearToastItem(long, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, long, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.ClearToastItem copy$default(io.github.wzgrx.clearkit.ui.components.ClearToastItem, long, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, long, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ClearToastState {
+  public final int getPendingCount();
+  public final int getRefreshNonce();
+  public final io.github.wzgrx.clearkit.ui.components.ClearToastItem getCurrent();
+  public final long show(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, long, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void clear();
+  public final void dismiss(java.lang.Long);
+  public final void dismissIfMessage(java.lang.String);
+  public io.github.wzgrx.clearkit.ui.components.ClearToastState();
+  public io.github.wzgrx.clearkit.ui.components.ClearToastState(int);
+  public io.github.wzgrx.clearkit.ui.components.ClearToastState(int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final int $stable;
+  public static long show$default(io.github.wzgrx.clearkit.ui.components.ClearToastState, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, long, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static void dismiss$default(io.github.wzgrx.clearkit.ui.components.ClearToastState, java.lang.Long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ColorPickerKt {
+  public static final androidx.compose.ui.graphics.Color parseSwatchColor(java.lang.String);
+  public static final java.lang.String canonicalHexForMatch(java.lang.String, boolean);
+  public static final java.lang.String normalizeHexColor(java.lang.String, boolean);
+  public static final java.lang.String normalizeSwatchOutput(java.lang.String, boolean);
+  public static final java.util.List<io.github.wzgrx.clearkit.ui.components.ColorSwatch> getDefaultAccentSwatches();
+  public static final void ClearColorPicker(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.ui.Modifier, java.util.List<io.github.wzgrx.clearkit.ui.components.ColorSwatch>, boolean, boolean, io.github.wzgrx.clearkit.ui.theme.ClearAccent, java.lang.String, java.lang.String, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearColorSwatchGrid(java.util.List<io.github.wzgrx.clearkit.ui.components.ColorSwatch>, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.ui.Modifier, boolean, androidx.compose.runtime.Composer, int, int);
+  public static java.lang.String normalizeHexColor$default(java.lang.String, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ColorSwatch {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.components.ColorSwatch copy(java.lang.String, java.lang.String);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getHex();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.ColorSwatch(java.lang.String, java.lang.String);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.ColorSwatch copy$default(io.github.wzgrx.clearkit.ui.components.ColorSwatch, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry copy(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component4();
+  public final java.lang.String component5();
+  public final java.lang.String getAfter();
+  public final java.lang.String getBefore();
+  public final java.lang.String getGroup();
+  public final java.lang.String getKey();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry copy$default(io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ConfigDiffPreviewKt {
+  public static final io.github.wzgrx.clearkit.ui.components.ConfigDiffSummary summarizeConfigDiff(java.util.List<io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>);
+  public static final void ClearConfigDiffPreview(java.util.List<io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry>, androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.components.ConfigImportMode, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.components.ConfigImportMode, kotlin.Unit>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static io.github.wzgrx.clearkit.ui.components.ConfigDiffSummary summarizeConfigDiff$default(java.util.List, java.util.List, java.util.List, java.util.List, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ConfigDiffSummary {
+  public boolean equals(java.lang.Object);
+  public final boolean getHasIssues();
+  public final int component1();
+  public final int component2();
+  public final int component3();
+  public final int component4();
+  public final int getModifiedCount();
+  public final int getRejectedCount();
+  public final int getSkippedCount();
+  public final int getUnknownCount();
+  public final io.github.wzgrx.clearkit.ui.components.ConfigDiffSummary copy(int, int, int, int);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.ConfigDiffSummary(int, int, int, int);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.ConfigDiffSummary copy$default(io.github.wzgrx.clearkit.ui.components.ConfigDiffSummary, int, int, int, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ConfigImportMode extends java.lang.Enum<io.github.wzgrx.clearkit.ui.components.ConfigImportMode> {
+  public static final io.github.wzgrx.clearkit.ui.components.ConfigImportMode MERGE;
+  public static final io.github.wzgrx.clearkit.ui.components.ConfigImportMode OVERWRITE;
+  public static io.github.wzgrx.clearkit.ui.components.ConfigImportMode valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.components.ConfigImportMode[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.components.ConfigImportMode> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.components.ConfirmHostKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.components.ClearConfirmController> getLocalClearConfirm();
+  public static final io.github.wzgrx.clearkit.ui.components.ClearConfirmController rememberClearConfirmController(androidx.compose.runtime.Composer, int);
+  public static final void ClearConfirmHost(io.github.wzgrx.clearkit.ui.components.ClearConfirmController, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ControlsKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<androidx.compose.runtime.State<java.lang.Float>> getLocalClearShimmerPhase();
+  public static final void CheckboxRow(java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>, java.lang.String, boolean, boolean, java.lang.String, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearDropdown(boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, java.util.List<io.github.wzgrx.clearkit.ui.components.SplitMenuAction>, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearPullToRefresh(boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearShimmer-rAjV9yQ(androidx.compose.ui.Modifier, float, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearShimmerGroup(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int);
+  public static final void ExpandableCard(java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.theme.ClearHue, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void FloatingActionBar(boolean, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void SkeletonRow(boolean, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void SplitButton-egy_3UM(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.util.List<io.github.wzgrx.clearkit.ui.components.SplitMenuAction>, androidx.compose.ui.Modifier, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.PillStyle, boolean, float, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.DiagnosticsKt {
+  public static final androidx.compose.ui.text.AnnotatedString buildHighlightedText-0YGnOg8(java.lang.String, java.lang.String, long, long);
+  public static final java.lang.String extractStackHeadline(java.lang.String);
+  public static final java.util.List<java.lang.String> formatCodeLines(java.lang.String);
+  public static final kotlin.Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> resolveSeverityColors(io.github.wzgrx.clearkit.ui.components.SeverityLevel, io.github.wzgrx.clearkit.ui.theme.ClearColors, boolean);
+  public static final void ClearCodeBlock(java.lang.String, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, boolean, boolean, boolean, boolean, int, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearIncidentCard(java.lang.String, java.lang.String, androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.components.ClearIncidentKind, java.lang.String, java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.lang.String, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearLogFilterBar(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.ui.Modifier, java.util.List<java.lang.String>, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, java.util.List<? extends io.github.wzgrx.clearkit.ui.components.SeverityLevel>, java.util.Set<? extends io.github.wzgrx.clearkit.ui.components.SeverityLevel>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.components.SeverityLevel, kotlin.Unit>, java.lang.String, java.lang.Integer, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearLogRow(java.lang.String, androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.components.SeverityLevel, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearLogViewer-wn8IZOc(java.util.List<java.lang.String>, androidx.compose.ui.Modifier, java.lang.String, boolean, boolean, boolean, boolean, java.lang.String, float, java.lang.String, androidx.compose.foundation.lazy.LazyListState, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearStackTraceCard(java.lang.String, java.lang.String, androidx.compose.ui.Modifier, java.lang.String, io.github.wzgrx.clearkit.ui.components.SeverityLevel, boolean, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void SeverityBadge(io.github.wzgrx.clearkit.ui.components.SeverityLevel, androidx.compose.ui.Modifier, java.lang.String, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void StatusDot-IpY2I6Y(androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.components.Tone, float, boolean, androidx.compose.ui.graphics.Color, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final void copyTextToClipboard(android.content.Context, java.lang.String, java.lang.String);
+  public static kotlin.Pair resolveSeverityColors$default(io.github.wzgrx.clearkit.ui.components.SeverityLevel, io.github.wzgrx.clearkit.ui.theme.ClearColors, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.DiagnosticsKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+  public static final int[] $EnumSwitchMapping$1;
+  public static final int[] $EnumSwitchMapping$2;
+}
+public final class io.github.wzgrx.clearkit.ui.components.DialogsKt {
+  public static final void ClearDialog(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ConfirmDialog(java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void InputDialog(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.DiffTextSegment {
+  public boolean equals(java.lang.Object);
+  public final boolean component2();
+  public final boolean component3();
+  public final boolean getAdded();
+  public final boolean getRemoved();
+  public final io.github.wzgrx.clearkit.ui.components.DiffTextSegment copy(java.lang.String, boolean, boolean);
+  public final java.lang.String component1();
+  public final java.lang.String getText();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.DiffTextSegment(java.lang.String, boolean, boolean);
+  public io.github.wzgrx.clearkit.ui.components.DiffTextSegment(java.lang.String, boolean, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.DiffTextSegment copy$default(io.github.wzgrx.clearkit.ui.components.DiffTextSegment, java.lang.String, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.EditDismissDecision {
+  public boolean equals(java.lang.Object);
+  public final boolean component1();
+  public final boolean component2();
+  public final boolean component3();
+  public final boolean getAllowDismiss();
+  public final boolean getShouldPulseRejectHaptic();
+  public final boolean getShowDiscardConfirm();
+  public final io.github.wzgrx.clearkit.ui.components.EditDismissDecision copy(boolean, boolean, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.EditDismissDecision(boolean, boolean, boolean);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.EditDismissDecision copy$default(io.github.wzgrx.clearkit.ui.components.EditDismissDecision, boolean, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.EvidenceBarItem {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.ui.graphics.Color component4-QN2ZGVo();
+  public final androidx.compose.ui.graphics.Color getTint-QN2ZGVo();
+  public final io.github.wzgrx.clearkit.ui.components.EvidenceBarItem copy-gP2Z1ig(java.lang.String, long, java.lang.String, androidx.compose.ui.graphics.Color);
+  public final java.lang.String component1();
+  public final java.lang.String component3();
+  public final java.lang.String getLabel();
+  public final java.lang.String getValueText();
+  public final long component2();
+  public final long getCount();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.EvidenceBarItem(java.lang.String, long, java.lang.String, androidx.compose.ui.graphics.Color, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.components.EvidenceBarItem(java.lang.String, long, java.lang.String, androidx.compose.ui.graphics.Color, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.EvidenceBarItem copy-gP2Z1ig$default(io.github.wzgrx.clearkit.ui.components.EvidenceBarItem, java.lang.String, long, java.lang.String, androidx.compose.ui.graphics.Color, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.EvidenceCardsKt {
+  public static final java.util.List<kotlin.Pair<io.github.wzgrx.clearkit.ui.components.EvidenceBarItem, java.lang.Float>> computeEvidenceBarRatios(java.util.List<io.github.wzgrx.clearkit.ui.components.EvidenceBarItem>, int);
+  public static final void ClearBeforeAfterCard(java.lang.String, java.lang.String, java.lang.String, boolean, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, java.lang.String, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearDiffHighlightCard(java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.components.DiffTextSegment>, boolean, java.lang.String, androidx.compose.ui.Modifier, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearEvidenceBarCard(java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.components.EvidenceBarItem>, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, int, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearTimelineCard(java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.components.TimelineStep>, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static java.util.List computeEvidenceBarRatios$default(java.util.List, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.FieldsKt {
+  public static final androidx.compose.material3.TextFieldColors clearOutlinedTextFieldColors(androidx.compose.runtime.Composer, int);
+  public static final void ClearSecureTextField(androidx.compose.foundation.text.input.TextFieldState, androidx.compose.ui.Modifier, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, boolean, boolean, boolean, androidx.compose.foundation.text.input.InputTransformation, androidx.compose.foundation.text.KeyboardOptions, androidx.compose.foundation.text.input.KeyboardActionHandler, androidx.compose.ui.text.TextStyle, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearTextField(androidx.compose.foundation.text.input.TextFieldState, androidx.compose.ui.Modifier, boolean, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, boolean, androidx.compose.foundation.text.input.InputTransformation, androidx.compose.foundation.text.input.OutputTransformation, androidx.compose.foundation.text.KeyboardOptions, androidx.compose.foundation.text.input.KeyboardActionHandler, androidx.compose.foundation.text.input.TextFieldLineLimits, androidx.compose.ui.text.TextStyle, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearTextField(androidx.compose.ui.text.input.TextFieldValue, kotlin.jvm.functions.Function1<? super androidx.compose.ui.text.input.TextFieldValue, kotlin.Unit>, androidx.compose.ui.Modifier, boolean, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, boolean, androidx.compose.ui.text.input.VisualTransformation, androidx.compose.foundation.text.KeyboardOptions, androidx.compose.foundation.text.KeyboardActions, boolean, int, int, androidx.compose.ui.text.TextStyle, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearTextField(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.ui.Modifier, boolean, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, boolean, androidx.compose.ui.text.input.VisualTransformation, androidx.compose.foundation.text.KeyboardOptions, androidx.compose.foundation.text.KeyboardActions, boolean, int, int, androidx.compose.ui.text.TextStyle, androidx.compose.runtime.Composer, int, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.HeroCarouselKt {
+  public static final void ClearHeroBarTile-cd68TDI(java.lang.String, java.lang.String, float, androidx.compose.ui.Modifier, java.lang.String, long, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearHeroRankTile-3csKH6Y(java.lang.String, java.lang.String, float, androidx.compose.ui.Modifier, java.lang.String, boolean, long, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void HeroActionPill(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void HeroBadge(java.lang.String, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void HeroBentoTile(java.lang.String, java.lang.String, java.lang.String, java.lang.String, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void HeroCarousel-hGBTI10(java.util.List<io.github.wzgrx.clearkit.ui.components.HeroCarouselPage>, androidx.compose.ui.Modifier, boolean, float, long, androidx.compose.runtime.Composer, int, int);
+  public static final void HeroStatStrip(java.lang.String, java.lang.String, java.lang.String, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.HeroCarouselPage {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.components.HeroCarouselPage copy(java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function4<? super androidx.compose.foundation.layout.ColumnScope, ? super kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String getAction();
+  public final java.lang.String getBadge();
+  public final java.lang.String getTitle();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component4();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnAction();
+  public final kotlin.jvm.functions.Function4<androidx.compose.foundation.layout.ColumnScope, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> component5();
+  public final kotlin.jvm.functions.Function4<androidx.compose.foundation.layout.ColumnScope, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, java.lang.Integer, kotlin.Unit> getContent();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.HeroCarouselPage(java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function4, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.components.HeroCarouselPage(java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function4<? super androidx.compose.foundation.layout.ColumnScope, ? super kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.HeroCarouselPage copy$default(io.github.wzgrx.clearkit.ui.components.HeroCarouselPage, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function4, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.HideTileOption {
+  public boolean equals(java.lang.Object);
+  public final boolean component3();
+  public final boolean getLocked();
+  public final io.github.wzgrx.clearkit.ui.components.HideTileOption copy(java.lang.String, java.lang.String, boolean);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getId();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.HideTileOption(java.lang.String, java.lang.String, boolean);
+  public io.github.wzgrx.clearkit.ui.components.HideTileOption(java.lang.String, java.lang.String, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.HideTileOption copy$default(io.github.wzgrx.clearkit.ui.components.HideTileOption, java.lang.String, java.lang.String, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.HideTilesKt {
+  public static final void ClearHideTile(java.lang.String, boolean, androidx.compose.ui.Modifier, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearHideTiles(java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.components.HideTileOption>, java.util.Set<java.lang.String>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, boolean, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, androidx.compose.runtime.Composer, int, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.HomeKt {
+  public static final <T> void TileGrid(java.util.List<? extends T>, int, kotlin.jvm.functions.Function4<? super T, ? super androidx.compose.ui.Modifier, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void BlockHeading(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearProblemHeroCard(io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, java.lang.String, java.lang.String, androidx.compose.ui.Modifier, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void HeroCard(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void HeroChips(java.util.List<kotlin.Pair<java.lang.String, java.lang.String>>, androidx.compose.runtime.Composer, int);
+  public static final void HeroNumber(java.lang.String, java.lang.String, java.lang.String, androidx.compose.runtime.Composer, int);
+  public static final void QuickGrid(java.util.List<io.github.wzgrx.clearkit.ui.components.QuickEntry>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.components.QuickEntry, kotlin.Unit>, androidx.compose.runtime.Composer, int);
+  public static final void ToggleTile(androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.theme.ClearHue, java.lang.String, java.lang.String, boolean, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void UndoRow(java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.HomeKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec {
+  public boolean equals(java.lang.Object);
+  public final boolean component3();
+  public final boolean getDrawOuterDivider();
+  public final com.kyant.shapes.RoundedRectangularShape component1();
+  public final com.kyant.shapes.RoundedRectangularShape getShape();
+  public final float component2-D9Ej5fM();
+  public final float getBottomSpacing-D9Ej5fM();
+  public final io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec copy-lG28NQ4(com.kyant.shapes.RoundedRectangularShape, float, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec(com.kyant.shapes.RoundedRectangularShape, float, boolean, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec copy-lG28NQ4$default(io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec, com.kyant.shapes.RoundedRectangularShape, float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.MediaKt {
+  public static final <T> void MasonryColumns(java.util.List<? extends T>, int, kotlin.jvm.functions.Function3<? super T, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void CoverBadge(androidx.compose.foundation.layout.BoxScope, java.lang.String, androidx.compose.runtime.Composer, int);
+  public static final void CoverCard(java.lang.String, java.lang.String, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ProgressBar(float, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void ProgressCard(androidx.compose.ui.graphics.vector.ImageVector, java.lang.String, java.lang.String, java.lang.String, java.lang.Float, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ThumbBox(java.lang.String, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ThumbRow(java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, java.lang.Float, java.lang.String, kotlin.Pair<java.lang.String, ? extends io.github.wzgrx.clearkit.ui.components.Tone>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.MetricSegment {
+  public boolean equals(java.lang.Object);
+  public final float component1();
+  public final float getWeight();
+  public final io.github.wzgrx.clearkit.ui.components.MetricSegment copy-bw27NRU(float, long, java.lang.String);
+  public final java.lang.String component3();
+  public final java.lang.String getLabel();
+  public final long component2-0d7_KjU();
+  public final long getColor-0d7_KjU();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.MetricSegment(float, long, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.components.MetricSegment(float, long, java.lang.String, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.MetricSegment copy-bw27NRU$default(io.github.wzgrx.clearkit.ui.components.MetricSegment, float, long, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.NoticeKt {
+  public static final void Notice(java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.NoticeKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.components.OrderOption {
+  public boolean equals(java.lang.Object);
+  public final boolean component4();
+  public final boolean getHidden();
+  public final io.github.wzgrx.clearkit.ui.components.OrderOption copy(java.lang.String, java.lang.String, java.lang.String, boolean);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String getId();
+  public final java.lang.String getLabel();
+  public final java.lang.String getSummary();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.OrderOption(java.lang.String, java.lang.String, java.lang.String, boolean);
+  public io.github.wzgrx.clearkit.ui.components.OrderOption(java.lang.String, java.lang.String, java.lang.String, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.OrderOption copy$default(io.github.wzgrx.clearkit.ui.components.OrderOption, java.lang.String, java.lang.String, java.lang.String, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.OrderPickerKt {
+  public static final java.util.List<java.lang.String> applyReorderOp(java.util.List<java.lang.String>, java.lang.String, io.github.wzgrx.clearkit.ui.components.ReorderOp);
+  public static final java.util.List<java.lang.String> toggleOrderSelection(java.util.List<java.lang.String>, java.lang.String);
+  public static final void ClearOrderChipPicker(java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.components.OrderOption>, java.util.List<java.lang.String>, kotlin.jvm.functions.Function1<? super java.util.List<java.lang.String>, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, boolean, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearReorderableActionCard(java.lang.String, java.lang.String, int, int, androidx.compose.ui.Modifier, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.OrderPickerKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.components.PickerOption<T> {
+  public boolean equals(java.lang.Object);
+  public final T component1();
+  public final T getValue();
+  public final io.github.wzgrx.clearkit.ui.components.PickerOption<T> copy(T, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component4();
+  public final java.lang.String component5();
+  public final java.lang.String getBadge();
+  public final java.lang.String getDetail();
+  public final java.lang.String getKeywords();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.PickerOption(T, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public io.github.wzgrx.clearkit.ui.components.PickerOption(java.lang.Object, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.PickerOption copy$default(io.github.wzgrx.clearkit.ui.components.PickerOption, java.lang.Object, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.PickersKt {
+  public static final <T> java.util.List<io.github.wzgrx.clearkit.ui.components.PickerOption<T>> filterPickerOptions(java.util.List<io.github.wzgrx.clearkit.ui.components.PickerOption<T>>, java.lang.String);
+  public static final <T> void ClearMultiSearchablePicker(java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.components.PickerOption<T>>, java.util.Set<? extends T>, kotlin.jvm.functions.Function1<? super java.util.Set<? extends T>, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, java.lang.String, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final <T> void ClearSearchablePicker(java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.components.PickerOption<T>>, T, kotlin.jvm.functions.Function1<? super T, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearSearchField(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public interface io.github.wzgrx.clearkit.ui.components.PillStyle {
+}
+public final class io.github.wzgrx.clearkit.ui.components.PillStyle$Custom implements io.github.wzgrx.clearkit.ui.components.PillStyle {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.components.PillStyle$Custom copy--OWjLjI(long, long);
+  public final long component1-0d7_KjU();
+  public final long component2-0d7_KjU();
+  public final long getBg-0d7_KjU();
+  public final long getFg-0d7_KjU();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.PillStyle$Custom(long, long, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.PillStyle$Custom copy--OWjLjI$default(io.github.wzgrx.clearkit.ui.components.PillStyle$Custom, long, long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.PillStyle$Danger implements io.github.wzgrx.clearkit.ui.components.PillStyle {
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.components.PillStyle$Danger INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.components.PillStyle$Outline implements io.github.wzgrx.clearkit.ui.components.PillStyle {
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.components.PillStyle$Outline INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.components.PillStyle$Primary implements io.github.wzgrx.clearkit.ui.components.PillStyle {
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.components.PillStyle$Primary INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.components.PillStyle$Text implements io.github.wzgrx.clearkit.ui.components.PillStyle {
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.components.PillStyle$Text INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.components.PillStyle$Tonal implements io.github.wzgrx.clearkit.ui.components.PillStyle {
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.components.PillStyle$Tonal INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.components.QuickEntry {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.ui.graphics.vector.ImageVector component3();
+  public final androidx.compose.ui.graphics.vector.ImageVector getIcon();
+  public final io.github.wzgrx.clearkit.ui.components.QuickEntry copy(java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getKey();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.QuickEntry(java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.QuickEntry copy$default(io.github.wzgrx.clearkit.ui.components.QuickEntry, java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ReorderOp extends java.lang.Enum<io.github.wzgrx.clearkit.ui.components.ReorderOp> {
+  public static final io.github.wzgrx.clearkit.ui.components.ReorderOp MOVE_DOWN;
+  public static final io.github.wzgrx.clearkit.ui.components.ReorderOp MOVE_UP;
+  public static final io.github.wzgrx.clearkit.ui.components.ReorderOp PIN_TOP;
+  public static io.github.wzgrx.clearkit.ui.components.ReorderOp valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.components.ReorderOp[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.components.ReorderOp> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.components.RestartBarKt {
+  public static final int resolveRestartDisplayCount(int, int);
+  public static final void ClearRestartBar(int, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, boolean, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.RowsKt {
+  public static final boolean shouldStackValue(java.lang.String);
+  public static final int visualValueWidth(java.lang.String);
+  public static final void Badge(java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void CategoryRow(androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.theme.ClearHue, java.lang.String, java.lang.String, java.lang.Integer, java.lang.Integer, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearSwitch(boolean, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void HueTile-6a0pyJM(androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.theme.ClearHue, float, androidx.compose.runtime.Composer, int, int);
+  public static final void IconTile-rAjV9yQ(androidx.compose.ui.graphics.vector.ImageVector, float, androidx.compose.runtime.Composer, int, int);
+  public static final void Legend(java.lang.String, androidx.compose.runtime.Composer, int);
+  public static final void ListRow-fDvaTLc(java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.semantics.Role, java.lang.String, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, boolean, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.state.ToggleableState, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void NavRow(java.lang.String, java.lang.String, java.lang.String, boolean, boolean, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, boolean, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void PickerRow(java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String, boolean, boolean, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void SwitchRow(java.lang.String, java.lang.String, boolean, boolean, boolean, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, boolean, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ValueRow-M8YrEPQ(java.lang.String, java.lang.String, java.lang.String, boolean, androidx.compose.ui.graphics.Color, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.RowsKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.components.RuleEntry {
+  public boolean equals(java.lang.Object);
+  public final int component2();
+  public final int getHitCount();
+  public final io.github.wzgrx.clearkit.ui.components.RuleEntry copy(java.lang.String, int, java.lang.String);
+  public final java.lang.String component1();
+  public final java.lang.String component3();
+  public final java.lang.String getNote();
+  public final java.lang.String getPattern();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.RuleEntry(java.lang.String, int, java.lang.String);
+  public io.github.wzgrx.clearkit.ui.components.RuleEntry(java.lang.String, int, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.RuleEntry copy$default(io.github.wzgrx.clearkit.ui.components.RuleEntry, java.lang.String, int, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.RuleListEditorKt {
+  public static final java.lang.String validateBatchRules(java.lang.String, boolean);
+  public static final java.lang.String validateRulePattern(java.lang.String, boolean);
+  public static final java.util.List<java.lang.String> parseBatchRules(java.lang.String, java.util.List<java.lang.String>, boolean);
+  public static final void ClearRuleListEditor(java.util.List<io.github.wzgrx.clearkit.ui.components.RuleEntry>, kotlin.jvm.functions.Function1<? super java.util.List<java.lang.String>, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, boolean, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>, androidx.compose.runtime.Composer, int, int);
+  public static java.lang.String validateRulePattern$default(java.lang.String, boolean, int, java.lang.Object);
+  public static java.util.List parseBatchRules$default(java.lang.String, java.util.List, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.SelectionKt {
+  public static final boolean shouldScrollSegmented(int, float);
+  public static final void ClearChip-et4H-rQ(java.lang.String, boolean, androidx.compose.ui.graphics.Color, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void FilterPill(java.lang.String, boolean, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void FilterPills(java.util.List<java.lang.String>, int, java.util.List<java.lang.String>, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void SearchBar(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int);
+  public static final void Segmented-jIwJxvA(java.util.List<java.lang.String>, int, androidx.compose.ui.Modifier, float, kotlin.jvm.functions.Function0<java.lang.Float>, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.SeverityLevel extends java.lang.Enum<io.github.wzgrx.clearkit.ui.components.SeverityLevel> {
+  public final java.lang.String getDefaultLabel();
+  public static final io.github.wzgrx.clearkit.ui.components.SeverityLevel CRITICAL;
+  public static final io.github.wzgrx.clearkit.ui.components.SeverityLevel DEBUG;
+  public static final io.github.wzgrx.clearkit.ui.components.SeverityLevel ERROR;
+  public static final io.github.wzgrx.clearkit.ui.components.SeverityLevel INFO;
+  public static final io.github.wzgrx.clearkit.ui.components.SeverityLevel OK;
+  public static final io.github.wzgrx.clearkit.ui.components.SeverityLevel TRACE;
+  public static final io.github.wzgrx.clearkit.ui.components.SeverityLevel WARN;
+  public static io.github.wzgrx.clearkit.ui.components.SeverityLevel valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.components.SeverityLevel[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.components.SeverityLevel> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.components.SheetsKt {
+  public static final io.github.wzgrx.clearkit.ui.components.EditDismissDecision evaluateEditDismiss(boolean, boolean);
+  public static final void ClearConfirmSheet(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, io.github.wzgrx.clearkit.ui.components.PillStyle, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, io.github.wzgrx.clearkit.ui.components.Tone, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearEditSheet(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, java.lang.String, boolean, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearLazySheet(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function0<java.lang.Boolean>, androidx.compose.foundation.lazy.LazyListState, androidx.compose.foundation.layout.Arrangement$Vertical, kotlin.jvm.functions.Function1<? super androidx.compose.foundation.lazy.LazyListScope, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearSheet(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function0<java.lang.Boolean>, boolean, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void EmptyState(java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.graphics.vector.ImageVector, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void ErrorState(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, java.lang.String, androidx.compose.runtime.Composer, int, int);
+  public static final void LoadingState(java.lang.String, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void SheetOption(java.lang.String, boolean, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.SheetsKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.components.SliderDragTracker {
+  public final float getLastEmitted();
+  public final int getLastBucket();
+  public final io.github.wzgrx.clearkit.ui.components.SliderDragTracker$StepResult step(float, float, float, kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, boolean, java.lang.Float, boolean);
+  public final void reset(float);
+  public io.github.wzgrx.clearkit.ui.components.SliderDragTracker(float);
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.SliderDragTracker$StepResult step$default(io.github.wzgrx.clearkit.ui.components.SliderDragTracker, float, float, float, kotlin.ranges.ClosedFloatingPointRange, int, boolean, java.lang.Float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.SliderDragTracker$StepResult {
+  public boolean equals(java.lang.Object);
+  public final boolean component2();
+  public final boolean component3();
+  public final boolean getCrossedBucket();
+  public final boolean getShouldEmit();
+  public final float component1();
+  public final float getValue();
+  public final io.github.wzgrx.clearkit.ui.components.SliderDragTracker$StepResult copy(float, boolean, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.SliderDragTracker$StepResult(float, boolean, boolean);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.SliderDragTracker$StepResult copy$default(io.github.wzgrx.clearkit.ui.components.SliderDragTracker$StepResult, float, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.SliderKt {
+  public static final float sliderFractionForPosition(float, float, float);
+  public static final float sliderFractionForPosition(float, float, float, boolean);
+  public static final float sliderStepDelta(kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, java.lang.Float);
+  public static final float snapSliderValue(float, kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, java.lang.Float);
+  public static final void ClearSlider(float, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, androidx.compose.ui.Modifier, boolean, kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, boolean, java.util.List<java.lang.Float>, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Float, java.lang.String>, java.lang.Float, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, boolean, kotlin.jvm.functions.Function1<? super java.lang.Float, java.lang.String>, java.util.List<kotlin.Pair<java.lang.Float, java.lang.String>>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void SliderRow(java.lang.String, float, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, java.lang.String, java.lang.String, kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, boolean, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, java.util.List<java.lang.Float>, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Float, java.lang.String>, java.lang.Float, kotlin.jvm.functions.Function1<? super java.lang.Float, java.lang.String>, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, boolean, java.util.List<kotlin.Pair<java.lang.Float, java.lang.String>>, androidx.compose.runtime.Composer, int, int, int);
+  public static float sliderFractionForPosition$default(float, float, float, boolean, int, java.lang.Object);
+  public static float sliderStepDelta$default(kotlin.ranges.ClosedFloatingPointRange, int, java.lang.Float, int, java.lang.Object);
+  public static float snapSliderValue$default(float, kotlin.ranges.ClosedFloatingPointRange, int, java.lang.Float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.SplitMenuAction {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.ui.graphics.vector.ImageVector component2();
+  public final androidx.compose.ui.graphics.vector.ImageVector getIcon();
+  public final boolean component3();
+  public final boolean component4();
+  public final boolean getDanger();
+  public final boolean getEnabled();
+  public final io.github.wzgrx.clearkit.ui.components.SplitMenuAction copy(java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final java.lang.String component1();
+  public final java.lang.String getLabel();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component5();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnClick();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.SplitMenuAction(java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, boolean, boolean, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.components.SplitMenuAction(java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.SplitMenuAction copy$default(io.github.wzgrx.clearkit.ui.components.SplitMenuAction, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, boolean, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.StepItem {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.components.StepItem copy(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.StepState);
+  public final io.github.wzgrx.clearkit.ui.components.StepState component3();
+  public final io.github.wzgrx.clearkit.ui.components.StepState getState();
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getSubtitle();
+  public final java.lang.String getTitle();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.StepItem(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.StepState);
+  public io.github.wzgrx.clearkit.ui.components.StepItem(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.StepState, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.StepItem copy$default(io.github.wzgrx.clearkit.ui.components.StepItem, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.StepState, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.StepState extends java.lang.Enum<io.github.wzgrx.clearkit.ui.components.StepState> {
+  public static final io.github.wzgrx.clearkit.ui.components.StepState ACTIVE;
+  public static final io.github.wzgrx.clearkit.ui.components.StepState DONE;
+  public static final io.github.wzgrx.clearkit.ui.components.StepState ERROR;
+  public static final io.github.wzgrx.clearkit.ui.components.StepState PENDING;
+  public static io.github.wzgrx.clearkit.ui.components.StepState valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.components.StepState[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.components.StepState> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.components.SteppersKt {
+  public static final void BannerActionPill(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, androidx.compose.ui.graphics.vector.ImageVector, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearLinearProgress--jt2gSs(androidx.compose.ui.Modifier, java.lang.Float, io.github.wzgrx.clearkit.ui.components.Tone, float, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearStepper(java.util.List<io.github.wzgrx.clearkit.ui.components.StepItem>, androidx.compose.ui.Modifier, boolean, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void EmptyStateCard(java.lang.String, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.graphics.vector.ImageVector, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void ErrorStateCard(java.lang.String, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void ProgressRow(java.lang.String, java.lang.Float, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void SummaryBannerCard(java.lang.String, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.SteppersKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+  public static final int[] $EnumSwitchMapping$1;
+}
+public final class io.github.wzgrx.clearkit.ui.components.SurfacesKt {
+  public static final <T> void clearCardItems-8NU2Mmk(androidx.compose.foundation.lazy.LazyListScope, java.util.List<? extends T>, kotlin.jvm.functions.Function1<? super T, ? extends java.lang.Object>, kotlin.jvm.functions.Function1<? super T, ? extends java.lang.Object>, boolean, float, float, kotlin.jvm.functions.Function4<? super androidx.compose.foundation.layout.ColumnScope, ? super T, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public static final <T> void clearCardItemsIndexed-8NU2Mmk(androidx.compose.foundation.lazy.LazyListScope, java.util.List<? extends T>, kotlin.jvm.functions.Function2<? super java.lang.Integer, ? super T, ? extends java.lang.Object>, kotlin.jvm.functions.Function2<? super java.lang.Integer, ? super T, ? extends java.lang.Object>, boolean, float, float, kotlin.jvm.functions.Function5<? super androidx.compose.foundation.layout.ColumnScope, ? super java.lang.Integer, ? super T, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>);
+  public static final io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec resolveLazyCardRowSpec(boolean, boolean, boolean, io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens);
+  public static final java.lang.String formatMetricBarDescription(java.util.List<io.github.wzgrx.clearkit.ui.components.MetricSegment>);
+  public static final java.util.List<java.lang.Float> normalizeMetricWeights(java.util.List<java.lang.Float>, float);
+  public static final void CardSurface-V41_wNQ(androidx.compose.ui.Modifier, boolean, androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color, float, float, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearCompactField(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, boolean, boolean, int, int, boolean, boolean, boolean, java.lang.String, androidx.compose.ui.text.input.VisualTransformation, androidx.compose.foundation.text.KeyboardOptions, androidx.compose.foundation.text.KeyboardActions, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearDivider-Pj8DPgk(androidx.compose.ui.Modifier, float, float, float, long, androidx.compose.runtime.Composer, int, int);
+  public static final void LazyCardRow-3GLzNTs(boolean, boolean, androidx.compose.ui.Modifier, boolean, float, float, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void MetricTile-m7zq0QY(java.lang.String, java.lang.String, androidx.compose.ui.Modifier, java.lang.String, boolean, boolean, androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.vector.ImageVector, androidx.compose.ui.graphics.Color, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void StackedMetricBar-L7lMN78(java.util.List<io.github.wzgrx.clearkit.ui.components.MetricSegment>, androidx.compose.ui.Modifier, float, long, float, boolean, androidx.compose.runtime.Composer, int, int);
+  public static io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec resolveLazyCardRowSpec$default(boolean, boolean, boolean, io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens, int, java.lang.Object);
+  public static java.util.List normalizeMetricWeights$default(java.util.List, float, int, java.lang.Object);
+  public static void clearCardItems-8NU2Mmk$default(androidx.compose.foundation.lazy.LazyListScope, java.util.List, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, boolean, float, float, kotlin.jvm.functions.Function4, int, java.lang.Object);
+  public static void clearCardItemsIndexed-8NU2Mmk$default(androidx.compose.foundation.lazy.LazyListScope, java.util.List, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function2, boolean, float, float, kotlin.jvm.functions.Function5, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.TextKt {
+  public static final void Text--4IGK_g(java.lang.String, androidx.compose.ui.Modifier, long, long, androidx.compose.ui.text.font.FontStyle, androidx.compose.ui.text.font.FontWeight, androidx.compose.ui.text.font.FontFamily, long, androidx.compose.ui.text.style.TextDecoration, androidx.compose.ui.text.style.TextAlign, long, int, boolean, int, int, kotlin.jvm.functions.Function1<? super androidx.compose.ui.text.TextLayoutResult, kotlin.Unit>, androidx.compose.ui.text.TextStyle, androidx.compose.runtime.Composer, int, int, int);
+  public static final void Text-nUFttAo(androidx.compose.ui.text.AnnotatedString, androidx.compose.ui.Modifier, long, androidx.compose.ui.text.font.FontWeight, int, int, androidx.compose.ui.text.TextStyle, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.TimelineStep {
+  public boolean equals(java.lang.Object);
+  public final boolean component3();
+  public final boolean getEmphasized();
+  public final io.github.wzgrx.clearkit.ui.components.TimelineStep copy(java.lang.String, java.lang.String, boolean, java.lang.String);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component4();
+  public final java.lang.String getBadge();
+  public final java.lang.String getDetail();
+  public final java.lang.String getTitle();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.TimelineStep(java.lang.String, java.lang.String, boolean, java.lang.String);
+  public io.github.wzgrx.clearkit.ui.components.TimelineStep(java.lang.String, java.lang.String, boolean, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.TimelineStep copy$default(io.github.wzgrx.clearkit.ui.components.TimelineStep, java.lang.String, java.lang.String, boolean, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ToastKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.components.ClearToastState> getLocalClearToast();
+  public static final io.github.wzgrx.clearkit.ui.components.ClearToastState rememberClearToastState(androidx.compose.runtime.Composer, int);
+  public static final long resolveToastTimeoutMs(long, boolean, java.lang.Long);
+  public static final void ClearToastHost-6a0pyJM(io.github.wzgrx.clearkit.ui.components.ClearToastState, androidx.compose.ui.Modifier, float, androidx.compose.runtime.Composer, int, int);
+  public static final void FloatingUndoBar(java.lang.String, androidx.compose.ui.Modifier, java.lang.String, io.github.wzgrx.clearkit.ui.components.Tone, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static long resolveToastTimeoutMs$default(long, boolean, java.lang.Long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.ToastKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.components.Tone extends java.lang.Enum<io.github.wzgrx.clearkit.ui.components.Tone> {
+  public static final io.github.wzgrx.clearkit.ui.components.Tone DANGER;
+  public static final io.github.wzgrx.clearkit.ui.components.Tone INFO;
+  public static final io.github.wzgrx.clearkit.ui.components.Tone OK;
+  public static final io.github.wzgrx.clearkit.ui.components.Tone WARN;
+  public static io.github.wzgrx.clearkit.ui.components.Tone valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.components.Tone[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.components.Tone> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.components.ValueEditorsKt {
+  public static final <T> void ClearOptionDialog(java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.components.PickerOption<T>>, java.util.Set<? extends T>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.util.Set<? extends T>, kotlin.Unit>, boolean, java.lang.String, boolean, java.lang.String, java.util.Set<? extends T>, java.lang.String, java.lang.String, java.lang.String, androidx.compose.runtime.Composer, int, int, int);
+  public static final java.lang.String validateNumberInput(java.lang.String, java.lang.Double, java.lang.Double, boolean, java.lang.String);
+  public static final void ClearEditDialog(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, java.lang.String, java.lang.String, boolean, java.util.List<kotlin.Pair<java.lang.String, java.lang.String>>, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ClearNumberDialog(java.lang.String, double, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Double, kotlin.Unit>, java.lang.String, java.lang.Double, java.lang.Double, boolean, java.lang.String, java.util.List<kotlin.Pair<java.lang.Double, java.lang.String>>, java.lang.Double, java.lang.String, java.lang.String, java.lang.String, boolean, androidx.compose.runtime.Composer, int, int, int);
+  public static java.lang.String validateNumberInput$default(java.lang.String, java.lang.Double, java.lang.Double, boolean, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.icons.ClearIcons {
+  public final androidx.compose.ui.graphics.vector.ImageVector getAdOff();
+  public final androidx.compose.ui.graphics.vector.ImageVector getAdapt();
+  public final androidx.compose.ui.graphics.vector.ImageVector getAlert();
+  public final androidx.compose.ui.graphics.vector.ImageVector getArchive();
+  public final androidx.compose.ui.graphics.vector.ImageVector getArrowDown();
+  public final androidx.compose.ui.graphics.vector.ImageVector getArrowUp();
+  public final androidx.compose.ui.graphics.vector.ImageVector getBack();
+  public final androidx.compose.ui.graphics.vector.ImageVector getBell();
+  public final androidx.compose.ui.graphics.vector.ImageVector getBlock();
+  public final androidx.compose.ui.graphics.vector.ImageVector getBookmark();
+  public final androidx.compose.ui.graphics.vector.ImageVector getBug();
+  public final androidx.compose.ui.graphics.vector.ImageVector getCalendar();
+  public final androidx.compose.ui.graphics.vector.ImageVector getCapsule();
+  public final androidx.compose.ui.graphics.vector.ImageVector getCheck();
+  public final androidx.compose.ui.graphics.vector.ImageVector getCheckCircle();
+  public final androidx.compose.ui.graphics.vector.ImageVector getChevron();
+  public final androidx.compose.ui.graphics.vector.ImageVector getChevronDown();
+  public final androidx.compose.ui.graphics.vector.ImageVector getChevronUp();
+  public final androidx.compose.ui.graphics.vector.ImageVector getClock();
+  public final androidx.compose.ui.graphics.vector.ImageVector getClose();
+  public final androidx.compose.ui.graphics.vector.ImageVector getCloud();
+  public final androidx.compose.ui.graphics.vector.ImageVector getCode();
+  public final androidx.compose.ui.graphics.vector.ImageVector getComment();
+  public final androidx.compose.ui.graphics.vector.ImageVector getCopy();
+  public final androidx.compose.ui.graphics.vector.ImageVector getCpu();
+  public final androidx.compose.ui.graphics.vector.ImageVector getDanmaku();
+  public final androidx.compose.ui.graphics.vector.ImageVector getDatabase();
+  public final androidx.compose.ui.graphics.vector.ImageVector getDoc();
+  public final androidx.compose.ui.graphics.vector.ImageVector getDots();
+  public final androidx.compose.ui.graphics.vector.ImageVector getDownload();
+  public final androidx.compose.ui.graphics.vector.ImageVector getDrag();
+  public final androidx.compose.ui.graphics.vector.ImageVector getDynamic();
+  public final androidx.compose.ui.graphics.vector.ImageVector getEdit();
+  public final androidx.compose.ui.graphics.vector.ImageVector getExport();
+  public final androidx.compose.ui.graphics.vector.ImageVector getExternal();
+  public final androidx.compose.ui.graphics.vector.ImageVector getEye();
+  public final androidx.compose.ui.graphics.vector.ImageVector getEyeOff();
+  public final androidx.compose.ui.graphics.vector.ImageVector getFilter();
+  public final androidx.compose.ui.graphics.vector.ImageVector getFloatingBall();
+  public final androidx.compose.ui.graphics.vector.ImageVector getFocus();
+  public final androidx.compose.ui.graphics.vector.ImageVector getFolder();
+  public final androidx.compose.ui.graphics.vector.ImageVector getGear();
+  public final androidx.compose.ui.graphics.vector.ImageVector getGlobe();
+  public final androidx.compose.ui.graphics.vector.ImageVector getGrid();
+  public final androidx.compose.ui.graphics.vector.ImageVector getHeart();
+  public final androidx.compose.ui.graphics.vector.ImageVector getHistory();
+  public final androidx.compose.ui.graphics.vector.ImageVector getHome();
+  public final androidx.compose.ui.graphics.vector.ImageVector getImage();
+  public final androidx.compose.ui.graphics.vector.ImageVector getImport();
+  public final androidx.compose.ui.graphics.vector.ImageVector getInfo();
+  public final androidx.compose.ui.graphics.vector.ImageVector getKey();
+  public final androidx.compose.ui.graphics.vector.ImageVector getLayers();
+  public final androidx.compose.ui.graphics.vector.ImageVector getLayersOff();
+  public final androidx.compose.ui.graphics.vector.ImageVector getLink();
+  public final androidx.compose.ui.graphics.vector.ImageVector getListLines();
+  public final androidx.compose.ui.graphics.vector.ImageVector getLive();
+  public final androidx.compose.ui.graphics.vector.ImageVector getLocation();
+  public final androidx.compose.ui.graphics.vector.ImageVector getLock();
+  public final androidx.compose.ui.graphics.vector.ImageVector getMedia();
+  public final androidx.compose.ui.graphics.vector.ImageVector getMenu();
+  public final androidx.compose.ui.graphics.vector.ImageVector getMinus();
+  public final androidx.compose.ui.graphics.vector.ImageVector getMoon();
+  public final androidx.compose.ui.graphics.vector.ImageVector getMusic();
+  public final androidx.compose.ui.graphics.vector.ImageVector getNetwork();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPackage();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPalette();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPaste();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPause();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPerson();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPhone();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPlay();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPlus();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPower();
+  public final androidx.compose.ui.graphics.vector.ImageVector getPulse();
+  public final androidx.compose.ui.graphics.vector.ImageVector getQrCode();
+  public final androidx.compose.ui.graphics.vector.ImageVector getRadar();
+  public final androidx.compose.ui.graphics.vector.ImageVector getRefresh();
+  public final androidx.compose.ui.graphics.vector.ImageVector getRegex();
+  public final androidx.compose.ui.graphics.vector.ImageVector getReset();
+  public final androidx.compose.ui.graphics.vector.ImageVector getRestart();
+  public final androidx.compose.ui.graphics.vector.ImageVector getScan();
+  public final androidx.compose.ui.graphics.vector.ImageVector getSearch();
+  public final androidx.compose.ui.graphics.vector.ImageVector getSensor();
+  public final androidx.compose.ui.graphics.vector.ImageVector getShare();
+  public final androidx.compose.ui.graphics.vector.ImageVector getShield();
+  public final androidx.compose.ui.graphics.vector.ImageVector getSkip();
+  public final androidx.compose.ui.graphics.vector.ImageVector getSliders();
+  public final androidx.compose.ui.graphics.vector.ImageVector getSparkle();
+  public final androidx.compose.ui.graphics.vector.ImageVector getSpeed();
+  public final androidx.compose.ui.graphics.vector.ImageVector getStar();
+  public final androidx.compose.ui.graphics.vector.ImageVector getSun();
+  public final androidx.compose.ui.graphics.vector.ImageVector getTag();
+  public final androidx.compose.ui.graphics.vector.ImageVector getTerminal();
+  public final androidx.compose.ui.graphics.vector.ImageVector getTextLines();
+  public final androidx.compose.ui.graphics.vector.ImageVector getTimer();
+  public final androidx.compose.ui.graphics.vector.ImageVector getTrash();
+  public final androidx.compose.ui.graphics.vector.ImageVector getTune();
+  public final androidx.compose.ui.graphics.vector.ImageVector getUndo();
+  public final androidx.compose.ui.graphics.vector.ImageVector getUpload();
+  public final androidx.compose.ui.graphics.vector.ImageVector getUser();
+  public final androidx.compose.ui.graphics.vector.ImageVector getVideo();
+  public final androidx.compose.ui.graphics.vector.ImageVector getWand();
+  public final androidx.compose.ui.graphics.vector.ImageVector getWrench();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.icons.ClearIcons INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ClearHaptic extends java.lang.Enum<io.github.wzgrx.clearkit.ui.motion.ClearHaptic> {
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearHaptic CONFIRM;
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearHaptic LONG_PRESS;
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearHaptic REJECT;
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearHaptic TICK;
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearHaptic TOGGLE_OFF;
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearHaptic TOGGLE_ON;
+  public static io.github.wzgrx.clearkit.ui.motion.ClearHaptic valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.motion.ClearHaptic[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.motion.ClearHaptic> getEntries();
+}
+public interface io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer {
+  public abstract void perform(io.github.wzgrx.clearkit.ui.motion.ClearHaptic);
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ClearMotion {
+  public final androidx.compose.animation.core.Easing getEmphasizedAccelerate();
+  public final androidx.compose.animation.core.Easing getEmphasizedDecelerate();
+  public final androidx.compose.animation.core.Easing getStandard();
+  public static final int $stable;
+  public static final int BAR = 250;
+  public static final int FAST = 120;
+  public static final int HEADER = 180;
+  public static final int INDICATOR = 220;
+  public static final int PULSE = 820;
+  public static final int SHIMMER = 1250;
+  public static final int STANDARD = 200;
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearMotion INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ClearMotionKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme> getLocalClearMotion();
+  public static final boolean rememberSystemReduceMotion(androidx.compose.runtime.Composer, int);
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearSystemUiEffects rememberSystemUiEffects(androidx.compose.runtime.Composer, int);
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearSystemUiEffects resolveSystemUiEffects(boolean, float, boolean, boolean, boolean);
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> component1();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> component2();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> component3();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> component4();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> component5();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> component6();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getDefaultEffects();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getDefaultSpatial();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getFastEffects();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getFastSpatial();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getSlowEffects();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getSlowSpatial();
+  public final io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme copy(androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme();
+  public io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme(androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme(androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>, androidx.compose.animation.core.SpringSpec<java.lang.Float>);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme$Companion Companion;
+  public static io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme copy$default(io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, androidx.compose.animation.core.SpringSpec, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme$Companion {
+  public final io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme getExpressive();
+  public final io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme getStandard();
+  public io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ClearSprings {
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getPage();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getPill();
+  public final androidx.compose.animation.core.SpringSpec<java.lang.Float> getSheet();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearSprings INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ClearSystemUiEffects {
+  public boolean equals(java.lang.Object);
+  public final boolean component1();
+  public final boolean component2();
+  public final boolean component3();
+  public final boolean getHaptics();
+  public final boolean getLowPower();
+  public final boolean getReduceMotion();
+  public final io.github.wzgrx.clearkit.ui.motion.ClearSystemUiEffects copy(boolean, boolean, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.motion.ClearSystemUiEffects(boolean, boolean, boolean);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.motion.ClearSystemUiEffects copy$default(io.github.wzgrx.clearkit.ui.motion.ClearSystemUiEffects, boolean, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.motion.Glass {
+  public final boolean getSupported();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.motion.Glass INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.GlassKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<com.kyant.backdrop.backdrops.LayerBackdrop> getLocalGlassBackdrop();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalClearLowPower();
+  public static final androidx.compose.ui.Modifier headerGlass(androidx.compose.ui.Modifier, boolean);
+  public static final androidx.compose.ui.Modifier liquidGlass-q88KkHs(androidx.compose.ui.Modifier, com.kyant.shapes.RoundedRectangularShape, boolean, float, float, float, kotlin.jvm.functions.Function0<java.lang.Float>, java.lang.Float, androidx.compose.runtime.Composer, int, int);
+  public static final boolean rememberGlassAvailable(androidx.compose.runtime.Composer, int);
+}
+public final class io.github.wzgrx.clearkit.ui.motion.HapticsKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer> getLocalClearHaptics();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalClearHapticsEnabled();
+  public static final int resolveHapticConstant(io.github.wzgrx.clearkit.ui.motion.ClearHaptic, int);
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer getNoOpHapticPerformer();
+  public static final io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer rememberClearHaptics(boolean, androidx.compose.runtime.Composer, int, int);
+  public static int resolveHapticConstant$default(io.github.wzgrx.clearkit.ui.motion.ClearHaptic, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.motion.HapticsKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.PressIndication implements androidx.compose.foundation.IndicationNodeFactory {
+  public androidx.compose.foundation.IndicationInstance rememberUpdatedInstance(androidx.compose.foundation.interaction.InteractionSource, androidx.compose.runtime.Composer, int);
+  public androidx.compose.ui.node.DelegatableNode create(androidx.compose.foundation.interaction.InteractionSource);
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.motion.PressIndication INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.Rubber {
+  public final float raw(float, float);
+  public final float shown(float, float);
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.motion.Rubber INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.RubberBandOverscroll implements androidx.compose.foundation.OverscrollEffect {
+  public androidx.compose.ui.Modifier getEffectModifier();
+  public androidx.compose.ui.node.DelegatableNode getNode();
+  public boolean isInProgress();
+  public io.github.wzgrx.clearkit.ui.motion.RubberBandOverscroll();
+  public java.lang.Object applyToFling-BMRW4eQ(long, kotlin.jvm.functions.Function2<? super androidx.compose.ui.unit.Velocity, ? super kotlin.coroutines.Continuation<? super androidx.compose.ui.unit.Velocity>, ? extends java.lang.Object>, kotlin.coroutines.Continuation<? super kotlin.Unit>);
+  public long applyToScroll-Rhakbz0(long, int, kotlin.jvm.functions.Function1<? super androidx.compose.ui.geometry.Offset, androidx.compose.ui.geometry.Offset>);
+  public static final float CROSS_AXIS_RATIO = 1.15f;
+  public static final float EDGE_MIN_VELOCITY = 220.0f;
+  public static final float EDGE_VELOCITY_FACTOR = 0.22f;
+  public static final float MAX_PULL_RATIO = 0.28f;
+  public static final float RELEASE_VELOCITY_FACTOR = 0.35f;
+  public static final float SUBPIXEL_DEADZONE = 0.5f;
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.RubberBandOverscrollFactory implements androidx.compose.foundation.OverscrollFactory {
+  public androidx.compose.foundation.OverscrollEffect createOverscrollEffect();
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.motion.RubberBandOverscrollFactory INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.StaticPressIndication implements androidx.compose.foundation.IndicationNodeFactory {
+  public androidx.compose.foundation.IndicationInstance rememberUpdatedInstance(androidx.compose.foundation.interaction.InteractionSource, androidx.compose.runtime.Composer, int);
+  public androidx.compose.ui.node.DelegatableNode create(androidx.compose.foundation.interaction.InteractionSource);
+  public boolean equals(java.lang.Object);
+  public int hashCode();
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.motion.StaticPressIndication INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ZoomGesturesKt {
+  public static final androidx.compose.ui.Modifier pinchZoom(androidx.compose.ui.Modifier, kotlin.jvm.functions.Function0<java.lang.Boolean>, kotlin.jvm.functions.Function2<? super androidx.compose.ui.geometry.Offset, ? super java.lang.Float, kotlin.Unit>);
+}
+public final class io.github.wzgrx.clearkit.ui.motion.ZoomPolicy {
+  public final boolean handles(int, boolean);
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.motion.ZoomPolicy INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.preview.CapsulePreviewBoxKt {
+  public static final boolean snapCapsulePreviewToRight(float, float);
+  public static final void ClearCapsulePreviewBox-J1qPv4o(androidx.compose.ui.Modifier, int, int, io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape, float, float, boolean, boolean, boolean, float, java.lang.String, androidx.compose.runtime.Composer, int, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.preview.CapsulePreviewBoxKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape extends java.lang.Enum<io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape> {
+  public static final io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape BAR;
+  public static final io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape CIRCLE;
+  public static final io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape PILL;
+  public static io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.preview.CapsulePreviewShape> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.preview.LivePreviewController {
+  public final boolean getShowBeforePurify();
+  public final int getPulseNonce();
+  public final io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode getCompareMode();
+  public final java.util.Set<java.lang.String> getPulsedKeys();
+  public final void clearPulse();
+  public final void pulse(java.lang.String);
+  public final void pulseAll(java.util.Collection<java.lang.String>);
+  public final void setCompareMode(io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode);
+  public final void setComparison(boolean);
+  public final void toggleComparison();
+  public io.github.wzgrx.clearkit.ui.preview.LivePreviewController();
+  public io.github.wzgrx.clearkit.ui.preview.LivePreviewController(boolean);
+  public io.github.wzgrx.clearkit.ui.preview.LivePreviewController(boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.preview.LivePreviewController(io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode);
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.preview.LivePreviewKt {
+  public static final io.github.wzgrx.clearkit.ui.preview.LivePreviewController rememberLivePreviewController(boolean, androidx.compose.runtime.Composer, int, int);
+  public static final io.github.wzgrx.clearkit.ui.preview.LivePreviewController rememberLivePreviewController(io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode, androidx.compose.runtime.Composer, int);
+  public static final void LivePreviewCanvas(java.lang.String, androidx.compose.ui.Modifier, java.lang.String, int, java.lang.String, boolean, boolean, boolean, io.github.wzgrx.clearkit.ui.preview.LivePreviewController, int, java.util.List<? extends io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode>, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function3<? super io.github.wzgrx.clearkit.ui.preview.LivePreviewScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void PhonePreviewFrame-EoQKNkA(androidx.compose.ui.Modifier, java.lang.String, java.lang.String, androidx.compose.ui.graphics.Color, java.lang.String, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewCompareModeBar(io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode, kotlin.Unit>, androidx.compose.ui.Modifier, java.util.List<? extends io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewDiffToggle(boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewEvidenceGrid(java.util.List<io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem>, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, int, boolean, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewHotspotChip(io.github.wzgrx.clearkit.ui.preview.LivePreviewScope, io.github.wzgrx.clearkit.ui.preview.PreviewHotspot, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewKeyboardBlock(io.github.wzgrx.clearkit.ui.preview.LivePreviewScope, java.lang.String, java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.preview.PreviewHotspot>, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewHotspot, kotlin.Unit>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewHotspot, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewLegendRow(java.util.List<kotlin.Pair<java.lang.String, androidx.compose.ui.graphics.Color>>, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewListBlock(io.github.wzgrx.clearkit.ui.preview.LivePreviewScope, java.lang.String, java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.preview.PreviewHotspot>, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewHotspot, kotlin.Unit>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewHotspot, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewMediaStage(io.github.wzgrx.clearkit.ui.preview.LivePreviewScope, java.lang.String, androidx.compose.ui.Modifier, java.lang.String, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewSectionBox(io.github.wzgrx.clearkit.ui.preview.LivePreviewScope, java.lang.String, java.lang.String, androidx.compose.ui.Modifier, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewStyleBlock(io.github.wzgrx.clearkit.ui.preview.LivePreviewScope, io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle, java.lang.String, java.lang.String, java.util.List<io.github.wzgrx.clearkit.ui.preview.PreviewHotspot>, androidx.compose.ui.Modifier, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewHotspot, kotlin.Unit>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewHotspot, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.preview.LivePreviewKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+  public static final int[] $EnumSwitchMapping$1;
+}
+public final class io.github.wzgrx.clearkit.ui.preview.LivePreviewScope {
+  public final androidx.compose.ui.Modifier previewPulseRing-wH6b6FI(androidx.compose.ui.Modifier, java.lang.String, float);
+  public final boolean getShowBeforePurify();
+  public final boolean isPulsed(java.lang.String);
+  public final float pulseAlpha();
+  public final io.github.wzgrx.clearkit.ui.preview.LivePreviewController getController();
+  public final io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode getCompareMode();
+  public io.github.wzgrx.clearkit.ui.preview.LivePreviewScope(io.github.wzgrx.clearkit.ui.preview.LivePreviewController, kotlin.jvm.functions.Function0<java.lang.Float>);
+  public static androidx.compose.ui.Modifier previewPulseRing-wH6b6FI$default(io.github.wzgrx.clearkit.ui.preview.LivePreviewScope, androidx.compose.ui.Modifier, java.lang.String, float, int, java.lang.Object);
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle extends java.lang.Enum<io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle> {
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle GROUP;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle KEYBOARD;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle LIST;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle MEDIA;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle OVERLAY;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle PLAIN;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle ROW;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle TABS;
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.preview.PreviewBlockStyle> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode extends java.lang.Enum<io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode> {
+  public final java.lang.String getLabel();
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode DRAFT;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode ORIGINAL;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode SAVED;
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.preview.PreviewEffect extends java.lang.Enum<io.github.wzgrx.clearkit.ui.preview.PreviewEffect> {
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewEffect ADD;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewEffect CONTEXT;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewEffect HIDE;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewEffect MARK;
+  public static final io.github.wzgrx.clearkit.ui.preview.PreviewEffect VALUE;
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewEffect valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewEffect[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.preview.PreviewEffect> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem {
+  public boolean equals(java.lang.Object);
+  public final boolean component4();
+  public final boolean getHealthy();
+  public final io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem copy(java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component5();
+  public final java.lang.String getBadge();
+  public final java.lang.String getDetail();
+  public final java.lang.String getStateLabel();
+  public final java.lang.String getTitle();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem(java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String);
+  public io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem(java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem copy$default(io.github.wzgrx.clearkit.ui.preview.PreviewEvidenceItem, java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.preview.PreviewHotspot {
+  public boolean equals(java.lang.Object);
+  public final boolean component3();
+  public final boolean component6();
+  public final boolean component7();
+  public final boolean component8();
+  public final boolean getActive();
+  public final boolean getHintWhenOff();
+  public final boolean getOverlay();
+  public final boolean getTappable();
+  public final io.github.wzgrx.clearkit.ui.preview.PreviewEffect component4();
+  public final io.github.wzgrx.clearkit.ui.preview.PreviewEffect getEffect();
+  public final io.github.wzgrx.clearkit.ui.preview.PreviewHotspot copy(java.lang.String, java.lang.String, boolean, io.github.wzgrx.clearkit.ui.preview.PreviewEffect, java.lang.String, boolean, boolean, boolean);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component5();
+  public final java.lang.String getKey();
+  public final java.lang.String getLabel();
+  public final java.lang.String getMark();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.preview.PreviewHotspot(java.lang.String, java.lang.String, boolean, io.github.wzgrx.clearkit.ui.preview.PreviewEffect, java.lang.String, boolean, boolean, boolean);
+  public io.github.wzgrx.clearkit.ui.preview.PreviewHotspot(java.lang.String, java.lang.String, boolean, io.github.wzgrx.clearkit.ui.preview.PreviewEffect, java.lang.String, boolean, boolean, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewHotspot copy$default(io.github.wzgrx.clearkit.ui.preview.PreviewHotspot, java.lang.String, java.lang.String, boolean, io.github.wzgrx.clearkit.ui.preview.PreviewEffect, java.lang.String, boolean, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.preview.PreviewSceneTab {
+  public boolean equals(java.lang.Object);
+  public final int component3();
+  public final int component4();
+  public final int getEnabledCount();
+  public final int getTotalCount();
+  public final io.github.wzgrx.clearkit.ui.preview.PreviewSceneTab copy(java.lang.String, java.lang.String, int, int);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getKey();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.preview.PreviewSceneTab(java.lang.String, java.lang.String, int, int);
+  public io.github.wzgrx.clearkit.ui.preview.PreviewSceneTab(java.lang.String, java.lang.String, int, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.preview.PreviewSceneTab copy$default(io.github.wzgrx.clearkit.ui.preview.PreviewSceneTab, java.lang.String, java.lang.String, int, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.preview.SchematicKitKt {
+  public static final androidx.compose.ui.Modifier clearPreviewHotspot-hUrm1oI(androidx.compose.ui.Modifier, java.lang.String, io.github.wzgrx.clearkit.ui.preview.LivePreviewController, kotlin.jvm.functions.Function0<java.lang.Float>, androidx.compose.ui.graphics.Shape, boolean, boolean, io.github.wzgrx.clearkit.ui.preview.PreviewEffect, int, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final kotlin.jvm.functions.Function0<java.lang.Float> rememberPreviewPulseState(io.github.wzgrx.clearkit.ui.preview.LivePreviewController, int, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewCompactCard(java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewControlBar(int, int, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>, androidx.compose.ui.Modifier, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, java.lang.String, boolean, io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode, kotlin.Unit>, java.util.List<? extends io.github.wzgrx.clearkit.ui.preview.PreviewCompareMode>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void PreviewPagerStage(int, androidx.compose.ui.Modifier, androidx.compose.foundation.pager.PagerState, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, boolean, kotlin.jvm.functions.Function3<? super java.lang.Integer, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewSceneTabs(java.util.List<io.github.wzgrx.clearkit.ui.preview.PreviewSceneTab>, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, androidx.compose.ui.Modifier, androidx.compose.foundation.lazy.LazyListState, androidx.compose.runtime.Composer, int, int);
+  public static final void PreviewStageFrame-cKvzpwU(java.lang.String, androidx.compose.ui.Modifier, java.lang.String, int, int, boolean, androidx.compose.ui.graphics.Color, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.ColumnScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.preview.SchematicKitKt$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.AdaptiveListDetailRules {
+  public final boolean isWide(int, int);
+  public final float listFraction(int);
+  public static boolean isWide$default(io.github.wzgrx.clearkit.ui.shell.AdaptiveListDetailRules, int, int, int, java.lang.Object);
+  public static final int $stable;
+  public static final int MIN_WIDTH_DP = 600;
+  public static final io.github.wzgrx.clearkit.ui.shell.AdaptiveListDetailRules INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.AdaptiveShellKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture> getLocalFoldingPosture();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass> getLocalWindowSizeClass();
+  public static final androidx.compose.runtime.saveable.Saver<java.util.LinkedHashSet<java.lang.String>, java.lang.Object> getDetailStateKeyLruSaver();
+  public static final io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass clearWindowSizeClass(int);
+  public static final io.github.wzgrx.clearkit.ui.shell.TwoPaneSplitPx resolveTwoPaneSplitPx(float, float, float, io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture, float, boolean);
+  public static final java.util.List<java.lang.String> recordDetailStateKey(java.util.LinkedHashSet<java.lang.String>, java.lang.String, int);
+  public static final void AdaptiveListDetail(java.lang.String, kotlin.jvm.functions.Function3<? super kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function4<? super java.lang.String, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, int, androidx.compose.runtime.Composer, int, int);
+  public static final void AdaptiveTwoPane-AGcomas(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.ui.Modifier, float, float, float, androidx.compose.runtime.Composer, int, int);
+  public static final void GlassNavRail(java.util.List<io.github.wzgrx.clearkit.ui.shell.ShellTab>, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
+  public static io.github.wzgrx.clearkit.ui.shell.TwoPaneSplitPx resolveTwoPaneSplitPx$default(float, float, float, io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture, float, boolean, int, java.lang.Object);
+  public static java.util.List recordDetailStateKey$default(java.util.LinkedHashSet, java.lang.String, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.CardExpandShapes {
+  public final androidx.compose.ui.graphics.Shape next(float, float);
+  public io.github.wzgrx.clearkit.ui.shell.CardExpandShapes();
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.CardOrigin {
+  public final androidx.compose.ui.geometry.Rect getRect();
+  public final float getCornerRadiusDp();
+  public final void setCornerRadiusDp(float);
+  public io.github.wzgrx.clearkit.ui.shell.CardOrigin();
+  public io.github.wzgrx.clearkit.ui.shell.CardOrigin(float);
+  public io.github.wzgrx.clearkit.ui.shell.CardOrigin(float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.ui.geometry.Rect component1();
+  public final androidx.compose.ui.geometry.Rect getHingeBoundsPx();
+  public final boolean component2();
+  public final boolean component3();
+  public final boolean isSeparating();
+  public final boolean isTabletop();
+  public final io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture copy(androidx.compose.ui.geometry.Rect, boolean, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture();
+  public io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture(androidx.compose.ui.geometry.Rect, boolean, boolean);
+  public io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture(androidx.compose.ui.geometry.Rect, boolean, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture copy$default(io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture, androidx.compose.ui.geometry.Rect, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.ClearShellController {
+  public final boolean isAttached();
+  public final boolean popUpTo(java.lang.String, boolean);
+  public final int getCurrentTabIndex();
+  public final int getStackDepth();
+  public final java.lang.String getActiveTabKey();
+  public final java.lang.String getTopRoute();
+  public final void back();
+  public final void navigateTo(java.lang.String, boolean);
+  public final void open(java.lang.String, boolean);
+  public final void popToRoot();
+  public final void replace(java.lang.String);
+  public final void selectTab(int, boolean);
+  public final void selectTabByKey(java.lang.String, boolean);
+  public io.github.wzgrx.clearkit.ui.shell.ClearShellController();
+  public static boolean popUpTo$default(io.github.wzgrx.clearkit.ui.shell.ClearShellController, java.lang.String, boolean, int, java.lang.Object);
+  public static final int $stable;
+  public static void navigateTo$default(io.github.wzgrx.clearkit.ui.shell.ClearShellController, java.lang.String, boolean, int, java.lang.Object);
+  public static void open$default(io.github.wzgrx.clearkit.ui.shell.ClearShellController, java.lang.String, boolean, int, java.lang.Object);
+  public static void selectTab$default(io.github.wzgrx.clearkit.ui.shell.ClearShellController, int, boolean, int, java.lang.Object);
+  public static void selectTabByKey$default(io.github.wzgrx.clearkit.ui.shell.ClearShellController, java.lang.String, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass extends java.lang.Enum<io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass> {
+  public static final io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass COMPACT;
+  public static final io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass EXPANDED;
+  public static final io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass MEDIUM;
+  public static io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.shell.ClearWindowSizeClass> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.shell.LazyPageKt {
+  public static final void LazyCardGroup(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int);
+  public static final void LazyPageFrame-W42NC6g(java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, androidx.compose.ui.unit.Dp, androidx.compose.foundation.lazy.LazyListState, float, boolean, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function1<? super androidx.compose.foundation.lazy.LazyListScope, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void ScrollPageFrame-Qo18-3Q(java.lang.String, java.lang.String, boolean, java.lang.Object, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, androidx.compose.ui.unit.Dp, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.Navigator {
+  public final <T> T consumeResult(java.lang.String);
+  public final androidx.compose.ui.geometry.Rect originOf(java.lang.String);
+  public final boolean hasResult(java.lang.String);
+  public final boolean popUpTo(java.lang.String, boolean);
+  public final float originCornerRadiusDpOf(java.lang.String);
+  public final int getDepth();
+  public final java.lang.String getTop();
+  public final kotlin.jvm.functions.Function0<java.lang.Boolean> getGuard();
+  public final void back();
+  public final void clear();
+  public final void force();
+  public final void open(java.lang.String, androidx.compose.ui.geometry.Rect, boolean, float);
+  public final void open(java.lang.String, io.github.wzgrx.clearkit.ui.shell.CardOrigin, boolean);
+  public final void popWithResult(java.lang.String, java.lang.Object);
+  public final void pruneOrigin(java.lang.String);
+  public final void replace(java.lang.String);
+  public final void setGuard(kotlin.jvm.functions.Function0<java.lang.Boolean>);
+  public final void setResult(java.lang.String, java.lang.Object);
+  public io.github.wzgrx.clearkit.ui.shell.Navigator(java.util.List, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.shell.Navigator(java.util.List<java.lang.String>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>);
+  public static boolean popUpTo$default(io.github.wzgrx.clearkit.ui.shell.Navigator, java.lang.String, boolean, int, java.lang.Object);
+  public static final int $stable;
+  public static void open$default(io.github.wzgrx.clearkit.ui.shell.Navigator, java.lang.String, androidx.compose.ui.geometry.Rect, boolean, float, int, java.lang.Object);
+  public static void open$default(io.github.wzgrx.clearkit.ui.shell.Navigator, java.lang.String, io.github.wzgrx.clearkit.ui.shell.CardOrigin, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.NavigatorKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.shell.Navigator> getLocalNavigator();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalPageGroundDrawn();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Integer> getLocalPageDepth();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.String> getLocalPageRoute();
+  public static final java.lang.String pageKey(int, java.lang.String);
+  public static final void UnsavedGuard(boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, java.lang.String, kotlin.jvm.functions.Function1<? super kotlin.coroutines.Continuation<? super java.lang.Boolean>, ? extends java.lang.Object>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PageMotion {
+  public final androidx.compose.animation.core.AnimationSpec<java.lang.Float> getSettle();
+  public final androidx.compose.animation.core.AnimationSpec<java.lang.Float> getStep();
+  public final androidx.compose.animation.core.Easing getEasing();
+  public final androidx.compose.animation.core.Easing physicEasing(float, float);
+  public static final float DIM = 0.5f;
+  public static final float PARALLAX = 0.25f;
+  public static final float SETTLED = 0.08f;
+  public static final int $stable;
+  public static final int DURATION = 500;
+  public static final io.github.wzgrx.clearkit.ui.shell.PageMotion INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PageOwner implements androidx.lifecycle.LifecycleOwner,androidx.lifecycle.ViewModelStoreOwner {
+  public androidx.lifecycle.Lifecycle getLifecycle();
+  public androidx.lifecycle.ViewModelStore getViewModelStore();
+  public final androidx.lifecycle.LifecycleRegistry getRegistry();
+  public final void moveTo(androidx.lifecycle.Lifecycle$State);
+  public io.github.wzgrx.clearkit.ui.shell.PageOwner(androidx.lifecycle.ViewModelStore, kotlin.jvm.functions.Function1, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.shell.PageOwner(androidx.lifecycle.ViewModelStore, kotlin.jvm.functions.Function1<? super androidx.lifecycle.LifecycleOwner, ? extends androidx.lifecycle.LifecycleRegistry>);
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PageStackKt {
+  public static final androidx.compose.ui.Modifier cardOrigin(androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.shell.CardOrigin);
+  public static final float cardExpandScale(androidx.compose.ui.geometry.Rect, float, float, float);
+  public static final float computePredictiveBackProgress(float, float, int, int, float);
+  public static final io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot computePresentedSnapshot(io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot, java.util.List<java.lang.String>, kotlin.jvm.functions.Function1<? super java.lang.String, androidx.compose.ui.geometry.Rect>, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.Float>);
+  public static final void PageStack(java.util.List<java.lang.String>, androidx.compose.runtime.saveable.SaveableStateHolder, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function1<? super java.lang.String, androidx.compose.ui.geometry.Rect>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.Float>, java.lang.String, kotlin.jvm.functions.Function3<? super androidx.compose.runtime.State<java.lang.Boolean>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function3<? super java.lang.String, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot computePresentedSnapshot$default(io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot, java.util.List, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PageStores extends androidx.lifecycle.ViewModel {
+  protected void onCleared();
+  public final androidx.lifecycle.ViewModelStore of(java.lang.String);
+  public final void clear(java.lang.String);
+  public final void clearNamespace(java.lang.String);
+  public io.github.wzgrx.clearkit.ui.shell.PageStores();
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot copy(java.util.List<kotlin.Pair<java.lang.String, java.lang.String>>, java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry>, java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry>, java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry>, java.lang.Float);
+  public final java.lang.Float component5();
+  public final java.lang.Float getSnapFrom();
+  public final java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry> component2();
+  public final java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry> component3();
+  public final java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry> component4();
+  public final java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry> getCombined();
+  public final java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry> getEntries();
+  public final java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry> getLeaving();
+  public final java.util.List<kotlin.Pair<java.lang.String, java.lang.String>> component1();
+  public final java.util.List<kotlin.Pair<java.lang.String, java.lang.String>> getLast();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot(java.util.List<kotlin.Pair<java.lang.String, java.lang.String>>, java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry>, java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry>, java.util.List<io.github.wzgrx.clearkit.ui.shell.StackEntry>, java.lang.Float);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot copy$default(io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot, java.util.List, java.util.List, java.util.List, java.util.List, java.lang.Float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget {
+  public final boolean getBackdropAllowed();
+  public final int getActiveCount();
+  public final void restoreIfIdle();
+  public final void setScrolling(java.lang.String, boolean);
+  public io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget();
+  public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.ShellKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<androidx.compose.ui.unit.Dp> getLocalBottomOverlayInset();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<androidx.compose.ui.unit.Dp> getLocalTabBarInset();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget> getLocalScrollBackdropBudget();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalTabVisible();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Integer> getLocalTabReselect();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.String> getLocalActiveTabKey();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<kotlin.jvm.functions.Function0<java.lang.Boolean>> getLocalTabBackdropEnabled();
+  public static final float computeCollapseFraction(int, int, float);
+  public static final float computeScrollCollapseFraction(int, float);
+  public static final int rememberTabReturns(androidx.compose.runtime.Composer, int);
+  public static final io.github.wzgrx.clearkit.ui.shell.ClearShellController rememberClearShellController(androidx.compose.runtime.Composer, int);
+  public static final java.util.List<java.lang.String> resolveRenderedTabKeys(java.util.List<java.lang.String>, java.lang.String, java.util.Set<java.lang.String>);
+  public static final void BindScrollBackdropBudget(java.lang.String, kotlin.jvm.functions.Function0<java.lang.Boolean>, boolean, androidx.compose.runtime.Composer, int, int);
+  public static final void BindTabScrollBackdropBudget(java.lang.String, kotlin.jvm.functions.Function0<java.lang.Boolean>, androidx.compose.runtime.Composer, int);
+  public static final void ClearShell-1hbxZUk(java.util.List<io.github.wzgrx.clearkit.ui.shell.ShellTab>, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.Integer>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.shell.Navigator, kotlin.Unit>, boolean, io.github.wzgrx.clearkit.ui.shell.ClearShellController, io.github.wzgrx.clearkit.ui.components.ClearToastState, java.lang.String, java.lang.String, long, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, float, kotlin.jvm.functions.Function3<? super io.github.wzgrx.clearkit.ui.shell.ShellTab, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function3<? super java.lang.String, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void CollapsingPageHeader(java.lang.String, kotlin.jvm.functions.Function0<java.lang.Float>, androidx.compose.ui.Modifier, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void DropWindowBackground(androidx.compose.runtime.Composer, int);
+  public static final void PageFrame-b-mTtL4(java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, java.lang.Object, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, androidx.compose.ui.unit.Dp, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+  public static final void PageHeader(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, boolean, float, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.ShellTab {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.ui.graphics.vector.ImageVector component3();
+  public final androidx.compose.ui.graphics.vector.ImageVector getIcon();
+  public final io.github.wzgrx.clearkit.ui.shell.ShellTab copy(java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getKey();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.shell.ShellTab(java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.shell.ShellTab copy$default(io.github.wzgrx.clearkit.ui.shell.ShellTab, java.lang.String, java.lang.String, androidx.compose.ui.graphics.vector.ImageVector, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.StackEntry {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.ui.geometry.Rect component4();
+  public final androidx.compose.ui.geometry.Rect getOrigin();
+  public final boolean component6();
+  public final boolean getLeaving();
+  public final float component5();
+  public final float getCornerRadiusDp();
+  public final int component3();
+  public final int getIndex();
+  public final io.github.wzgrx.clearkit.ui.shell.StackEntry copy(java.lang.String, java.lang.String, int, androidx.compose.ui.geometry.Rect, float, boolean);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getKey();
+  public final java.lang.String getRoute();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.shell.StackEntry(java.lang.String, java.lang.String, int, androidx.compose.ui.geometry.Rect, float, boolean);
+  public io.github.wzgrx.clearkit.ui.shell.StackEntry(java.lang.String, java.lang.String, int, androidx.compose.ui.geometry.Rect, float, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.shell.StackEntry copy$default(io.github.wzgrx.clearkit.ui.shell.StackEntry, java.lang.String, java.lang.String, int, androidx.compose.ui.geometry.Rect, float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.TabBarKt {
+  public static final void GlassTabBar-osbwsH8(java.util.List<io.github.wzgrx.clearkit.ui.shell.ShellTab>, int, float, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function0<java.lang.Float>, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.TabBarSize {
+  public final float getGap-D9Ej5fM();
+  public final float getHeight-D9Ej5fM();
+  public final float getSide-D9Ej5fM();
+  public final float getSpace-D9Ej5fM();
+  public final float spaceFor-u2uoSUM(float);
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.shell.TabBarSize INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.TwoPaneSplitPx {
+  public boolean equals(java.lang.Object);
+  public final boolean component4();
+  public final boolean getUsedHingeAvoidance();
+  public final float component1();
+  public final float component2();
+  public final float component3();
+  public final float getGapPx();
+  public final float getPrimaryWidthPx();
+  public final float getSecondaryWidthPx();
+  public final io.github.wzgrx.clearkit.ui.shell.TwoPaneSplitPx copy(float, float, float, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.shell.TwoPaneSplitPx(float, float, float, boolean);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.shell.TwoPaneSplitPx copy$default(io.github.wzgrx.clearkit.ui.shell.TwoPaneSplitPx, float, float, float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.Clear {
+  public final boolean getCompact(androidx.compose.runtime.Composer, int);
+  public final boolean getGlass(androidx.compose.runtime.Composer, int);
+  public final boolean getLowPower(androidx.compose.runtime.Composer, int);
+  public final boolean getReduceMotion(androidx.compose.runtime.Composer, int);
+  public final io.github.wzgrx.clearkit.ui.motion.ClearHapticPerformer getHaptics(androidx.compose.runtime.Composer, int);
+  public final io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme getMotion(androidx.compose.runtime.Composer, int);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearColors getColors(androidx.compose.runtime.Composer, int);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens getShapes(androidx.compose.runtime.Composer, int);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearType getType(androidx.compose.runtime.Composer, int);
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.theme.Clear INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearAccent {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent copy(io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet, io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet component1();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet component2();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet getDark();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet getLight();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.theme.ClearAccent(io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet, io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearAccent$Companion Companion;
+  public static io.github.wzgrx.clearkit.ui.theme.ClearAccent copy$default(io.github.wzgrx.clearkit.ui.theme.ClearAccent, io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet, io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet copy-4JmcsL4(long, long, long, long, long, long, long);
+  public final long component1-0d7_KjU();
+  public final long component2-0d7_KjU();
+  public final long component3-0d7_KjU();
+  public final long component4-0d7_KjU();
+  public final long component5-0d7_KjU();
+  public final long component6-0d7_KjU();
+  public final long component7-0d7_KjU();
+  public final long getAccent-0d7_KjU();
+  public final long getAccentInk-0d7_KjU();
+  public final long getAccentSoft-0d7_KjU();
+  public final long getHero-0d7_KjU();
+  public final long getOnAccent-0d7_KjU();
+  public final long getOnHero-0d7_KjU();
+  public final long getOnHeroSecondary-0d7_KjU();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet(long, long, long, long, long, long, long, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet copy-4JmcsL4$default(io.github.wzgrx.clearkit.ui.theme.ClearAccent$AccentSet, long, long, long, long, long, long, long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearAccent$Companion {
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent from-8_81llA(long);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent getCopper();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent getRose();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearAccent getTeal();
+  public io.github.wzgrx.clearkit.ui.theme.ClearAccent$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearColors {
+  public boolean equals(java.lang.Object);
+  public final boolean component32();
+  public final boolean isDark();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearColors copy-SB7qXUA(long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, boolean, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette component52();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette getPreview();
+  public final long component1-0d7_KjU();
+  public final long component10-0d7_KjU();
+  public final long component11-0d7_KjU();
+  public final long component12-0d7_KjU();
+  public final long component13-0d7_KjU();
+  public final long component14-0d7_KjU();
+  public final long component15-0d7_KjU();
+  public final long component16-0d7_KjU();
+  public final long component17-0d7_KjU();
+  public final long component18-0d7_KjU();
+  public final long component19-0d7_KjU();
+  public final long component2-0d7_KjU();
+  public final long component20-0d7_KjU();
+  public final long component21-0d7_KjU();
+  public final long component22-0d7_KjU();
+  public final long component23-0d7_KjU();
+  public final long component24-0d7_KjU();
+  public final long component25-0d7_KjU();
+  public final long component26-0d7_KjU();
+  public final long component27-0d7_KjU();
+  public final long component28-0d7_KjU();
+  public final long component29-0d7_KjU();
+  public final long component3-0d7_KjU();
+  public final long component30-0d7_KjU();
+  public final long component31-0d7_KjU();
+  public final long component33-0d7_KjU();
+  public final long component34-0d7_KjU();
+  public final long component35-0d7_KjU();
+  public final long component36-0d7_KjU();
+  public final long component37-0d7_KjU();
+  public final long component38-0d7_KjU();
+  public final long component39-0d7_KjU();
+  public final long component4-0d7_KjU();
+  public final long component40-0d7_KjU();
+  public final long component41-0d7_KjU();
+  public final long component42-0d7_KjU();
+  public final long component43-0d7_KjU();
+  public final long component44-0d7_KjU();
+  public final long component45-0d7_KjU();
+  public final long component46-0d7_KjU();
+  public final long component47-0d7_KjU();
+  public final long component48-0d7_KjU();
+  public final long component49-0d7_KjU();
+  public final long component5-0d7_KjU();
+  public final long component50-0d7_KjU();
+  public final long component51-0d7_KjU();
+  public final long component6-0d7_KjU();
+  public final long component7-0d7_KjU();
+  public final long component8-0d7_KjU();
+  public final long component9-0d7_KjU();
+  public final long getAccent-0d7_KjU();
+  public final long getAccentInk-0d7_KjU();
+  public final long getAccentSoft-0d7_KjU();
+  public final long getChipBorder-0d7_KjU();
+  public final long getCodeBorder-0d7_KjU();
+  public final long getCodeSurface-0d7_KjU();
+  public final long getCodeText-0d7_KjU();
+  public final long getDanger-0d7_KjU();
+  public final long getDangerSoft-0d7_KjU();
+  public final long getFieldBorder-0d7_KjU();
+  public final long getGlass-0d7_KjU();
+  public final long getGlassLine-0d7_KjU();
+  public final long getGround-0d7_KjU();
+  public final long getHero-0d7_KjU();
+  public final long getHeroLiveDotColor-0d7_KjU();
+  public final long getHighlight-0d7_KjU();
+  public final long getInfo-0d7_KjU();
+  public final long getInfoSoft-0d7_KjU();
+  public final long getInverseAccent-0d7_KjU();
+  public final long getInverseSurface-0d7_KjU();
+  public final long getLine-0d7_KjU();
+  public final long getMuted-0d7_KjU();
+  public final long getOk-0d7_KjU();
+  public final long getOkSoft-0d7_KjU();
+  public final long getOnAccent-0d7_KjU();
+  public final long getOnDanger-0d7_KjU();
+  public final long getOnDangerSoft-0d7_KjU();
+  public final long getOnHero-0d7_KjU();
+  public final long getOnHeroSecondary-0d7_KjU();
+  public final long getOnInfoSoft-0d7_KjU();
+  public final long getOnInverseAccent-0d7_KjU();
+  public final long getOnInverseSurface-0d7_KjU();
+  public final long getOnOk-0d7_KjU();
+  public final long getOnOkSoft-0d7_KjU();
+  public final long getOnWarn-0d7_KjU();
+  public final long getOnWarnSoft-0d7_KjU();
+  public final long getOutline-0d7_KjU();
+  public final long getRecessed-0d7_KjU();
+  public final long getScrim-0d7_KjU();
+  public final long getSeg-0d7_KjU();
+  public final long getSegOn-0d7_KjU();
+  public final long getSurface-0d7_KjU();
+  public final long getSurfaceElevated-0d7_KjU();
+  public final long getSwitchOff-0d7_KjU();
+  public final long getText-0d7_KjU();
+  public final long getTextDisabled-0d7_KjU();
+  public final long getTextSecondary-0d7_KjU();
+  public final long getTextTertiary-0d7_KjU();
+  public final long getWarn-0d7_KjU();
+  public final long getWarnSoft-0d7_KjU();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.theme.ClearColors(long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, boolean, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.theme.ClearColors(long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, boolean, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.theme.ClearColors copy-SB7qXUA$default(io.github.wzgrx.clearkit.ui.theme.ClearColors, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, boolean, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, long, io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearHue extends java.lang.Enum<io.github.wzgrx.clearkit.ui.theme.ClearHue> {
+  public final long bg-vNxB06k(boolean);
+  public final long fg-vNxB06k(boolean);
+  public final long getDarkBg();
+  public final long getDarkFg();
+  public final long getLightBg();
+  public final long getLightFg();
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue AMBER;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue BLUE;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue GRAY;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue GREEN;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue ORANGE;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue PINK;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue PURPLE;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue RED;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearHue TEAL;
+  public static io.github.wzgrx.clearkit.ui.theme.ClearHue valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.theme.ClearHue[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.theme.ClearHue> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette copy-2qZNXz8(long, long, long, long, long, long, long, long, long, long, long, long);
+  public final long component1-0d7_KjU();
+  public final long component10-0d7_KjU();
+  public final long component11-0d7_KjU();
+  public final long component12-0d7_KjU();
+  public final long component2-0d7_KjU();
+  public final long component3-0d7_KjU();
+  public final long component4-0d7_KjU();
+  public final long component5-0d7_KjU();
+  public final long component6-0d7_KjU();
+  public final long component7-0d7_KjU();
+  public final long component8-0d7_KjU();
+  public final long component9-0d7_KjU();
+  public final long getHomeIndicator-0d7_KjU();
+  public final long getMediaStage-0d7_KjU();
+  public final long getMediaSurface-0d7_KjU();
+  public final long getOnMedia-0d7_KjU();
+  public final long getOnMediaMuted-0d7_KjU();
+  public final long getOnMediaSecondary-0d7_KjU();
+  public final long getOnOverlayContext-0d7_KjU();
+  public final long getOverlayChip-0d7_KjU();
+  public final long getOverlayChipContext-0d7_KjU();
+  public final long getOverlayChipStruck-0d7_KjU();
+  public final long getOverlayDanger-0d7_KjU();
+  public final long getPhoneBezel-0d7_KjU();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette();
+  public io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette(long, long, long, long, long, long, long, long, long, long, long, long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette(long, long, long, long, long, long, long, long, long, long, long, long, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette$Companion Companion;
+  public static io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette copy-2qZNXz8$default(io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette, long, long, long, long, long, long, long, long, long, long, long, long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette$Companion {
+  public final io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette forTheme(boolean);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette getDark();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette getLight();
+  public io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens {
+  public boolean equals(java.lang.Object);
+  public final com.kyant.shapes.RoundedCornerStyle component1();
+  public final com.kyant.shapes.RoundedCornerStyle getStyle();
+  public final com.kyant.shapes.RoundedRectangularShape cardSegment(boolean, boolean);
+  public final com.kyant.shapes.RoundedRectangularShape getBlock();
+  public final com.kyant.shapes.RoundedRectangularShape getCard();
+  public final com.kyant.shapes.RoundedRectangularShape getDialog();
+  public final com.kyant.shapes.RoundedRectangularShape getField();
+  public final com.kyant.shapes.RoundedRectangularShape getHero();
+  public final com.kyant.shapes.RoundedRectangularShape getIcon();
+  public final com.kyant.shapes.RoundedRectangularShape getPill();
+  public final com.kyant.shapes.RoundedRectangularShape getR10();
+  public final com.kyant.shapes.RoundedRectangularShape getR13();
+  public final com.kyant.shapes.RoundedRectangularShape getR4();
+  public final com.kyant.shapes.RoundedRectangularShape getR6();
+  public final com.kyant.shapes.RoundedRectangularShape getR7();
+  public final com.kyant.shapes.RoundedRectangularShape getR9();
+  public final com.kyant.shapes.RoundedRectangularShape getSegmentBottom();
+  public final com.kyant.shapes.RoundedRectangularShape getSegmentMiddle();
+  public final com.kyant.shapes.RoundedRectangularShape getSegmentTop();
+  public final com.kyant.shapes.RoundedRectangularShape getSheet();
+  public final com.kyant.shapes.RoundedRectangularShape getSmall();
+  public final com.kyant.shapes.RoundedRectangularShape rounded-0680j_4(float);
+  public final com.kyant.shapes.RoundedRectangularShape uneven-a9UjIt4(float, float, float, float);
+  public final io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens copy(com.kyant.shapes.RoundedCornerStyle);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens();
+  public io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens(com.kyant.shapes.RoundedCornerStyle);
+  public io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens(com.kyant.shapes.RoundedCornerStyle, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static com.kyant.shapes.RoundedRectangularShape uneven-a9UjIt4$default(io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens, float, float, float, float, int, java.lang.Object);
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens copy$default(io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens, com.kyant.shapes.RoundedCornerStyle, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ClearType {
+  public boolean equals(java.lang.Object);
+  public final androidx.compose.ui.text.TextStyle component1();
+  public final androidx.compose.ui.text.TextStyle component10();
+  public final androidx.compose.ui.text.TextStyle component11();
+  public final androidx.compose.ui.text.TextStyle component12();
+  public final androidx.compose.ui.text.TextStyle component2();
+  public final androidx.compose.ui.text.TextStyle component3();
+  public final androidx.compose.ui.text.TextStyle component4();
+  public final androidx.compose.ui.text.TextStyle component5();
+  public final androidx.compose.ui.text.TextStyle component6();
+  public final androidx.compose.ui.text.TextStyle component7();
+  public final androidx.compose.ui.text.TextStyle component8();
+  public final androidx.compose.ui.text.TextStyle component9();
+  public final androidx.compose.ui.text.TextStyle getBody();
+  public final androidx.compose.ui.text.TextStyle getCaption();
+  public final androidx.compose.ui.text.TextStyle getDisplay();
+  public final androidx.compose.ui.text.TextStyle getItem();
+  public final androidx.compose.ui.text.TextStyle getItemStrong();
+  public final androidx.compose.ui.text.TextStyle getLabel();
+  public final androidx.compose.ui.text.TextStyle getMicro();
+  public final androidx.compose.ui.text.TextStyle getMono();
+  public final androidx.compose.ui.text.TextStyle getMonoCaption();
+  public final androidx.compose.ui.text.TextStyle getPageTitle();
+  public final androidx.compose.ui.text.TextStyle getSection();
+  public final androidx.compose.ui.text.TextStyle getTitle();
+  public final io.github.wzgrx.clearkit.ui.theme.ClearType copy(androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.theme.ClearType();
+  public io.github.wzgrx.clearkit.ui.theme.ClearType(androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle);
+  public io.github.wzgrx.clearkit.ui.theme.ClearType(androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.theme.ClearType copy$default(io.github.wzgrx.clearkit.ui.theme.ClearType, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, androidx.compose.ui.text.TextStyle, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ColorsKt {
+  public static final androidx.compose.ui.graphics.Color parseAccent(java.lang.String);
+  public static final double contrastRatio--OWjLjI(long, long);
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearColors clearColors(io.github.wzgrx.clearkit.ui.theme.ClearAccent, boolean);
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearColors clearColors(io.github.wzgrx.clearkit.ui.theme.ClearAccent, boolean, boolean);
+  public static final long bestOnColor-ysEtTa8(long, long, long);
+  public static final long computeHeroLiveDotColor--OWjLjI(long, long);
+  public static final long mix-jxsXWHM(long, long, float);
+  public static io.github.wzgrx.clearkit.ui.theme.ClearColors clearColors$default(io.github.wzgrx.clearkit.ui.theme.ClearAccent, boolean, boolean, int, java.lang.Object);
+  public static long bestOnColor-ysEtTa8$default(long, long, long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.theme.DimensKt {
+  public static final float getCardPadding();
+  public static final float getCardRadius();
+  public static final float getCompactTouchTarget();
+  public static final float getDividerThickness();
+  public static final float getMinTouchTarget();
+  public static final float getPageGutter();
+  public static final float getRowHeightCompact();
+  public static final float getRowHeightRelaxed();
+}
+public final class io.github.wzgrx.clearkit.ui.theme.Radius {
+  public final float getBlock-D9Ej5fM();
+  public final float getCard-D9Ej5fM();
+  public final float getField-D9Ej5fM();
+  public final float getHero-D9Ej5fM();
+  public final float getIcon-D9Ej5fM();
+  public final float getSheet-D9Ej5fM();
+  public final float getSmall-D9Ej5fM();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.theme.Radius INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ShapesKt {
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens> getLocalClearShapes();
+  public static final io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens getClearShapes();
+}
+public final class io.github.wzgrx.clearkit.ui.theme.Space {
+  public final float getCard-D9Ej5fM();
+  public final float getChip-D9Ej5fM();
+  public final float getGutter-D9Ej5fM();
+  public final float getSection-D9Ej5fM();
+  public final float getSheetBottom-D9Ej5fM();
+  public final float getTight-D9Ej5fM();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.theme.Space INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.ui.theme.ThemeKt {
+  public static final androidx.compose.material3.ColorScheme materialScheme(io.github.wzgrx.clearkit.ui.theme.ClearColors);
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.theme.ClearColors> getLocalClearColors();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<io.github.wzgrx.clearkit.ui.theme.ClearType> getLocalClearType();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalClearCompact();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalClearGlass();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalClearReduceMotion();
+  public static final androidx.compose.runtime.ProvidableCompositionLocal<kotlin.jvm.functions.Function1<java.lang.String, java.lang.String>> getLocalTextTransform();
+  public static final void ClearTheme(io.github.wzgrx.clearkit.ui.theme.ClearColors, boolean, boolean, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>, boolean, io.github.wzgrx.clearkit.ui.theme.ClearShapeTokens, boolean, io.github.wzgrx.clearkit.ui.theme.ClearType, io.github.wzgrx.clearkit.ui.motion.ClearMotionScheme, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
+}

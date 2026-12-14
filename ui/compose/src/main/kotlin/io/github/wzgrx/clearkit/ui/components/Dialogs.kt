@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -118,16 +119,16 @@ fun ClearDialog(
                         .padding(horizontal = 20.dp, vertical = 18.dp),
                 ) {
                     Text(title, style = Clear.type.title, color = c.text)
-                    if (!subtitle.isNullOrEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(subtitle, style = Clear.type.body, color = c.textSecondary)
-                    }
                     Column(
                         Modifier
                             .weight(1f, fill = false)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                     ) {
+                        if (!subtitle.isNullOrEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(subtitle, style = Clear.type.body, color = c.textSecondary)
+                        }
                         CompositionLocalProvider(LocalInCard provides true, LocalHorizontalGutter provides 0.dp) {
                             content()
                         }
@@ -152,9 +153,9 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
 ) {
     val haptics = Clear.haptics
+    val c = Clear.colors
     ClearDialog(
         title = title,
-        subtitle = message,
         onDismiss = onDismiss,
         actions = {
             Row(
@@ -180,7 +181,10 @@ fun ConfirmDialog(
                 )
             }
         },
-    )
+    ) {
+        Spacer(Modifier.height(6.dp))
+        Text(message, style = Clear.type.body, color = c.textSecondary)
+    }
 }
 
 /**
@@ -221,11 +225,16 @@ fun InputDialog(
         }
     }
 
+    val latestValidate by rememberUpdatedState(validate)
+    val latestOnConfirm by rememberUpdatedState(onConfirm)
+
     fun submit() {
         touched = true
-        if (error == null) {
+        val currentText = tfv.text
+        val currentError = latestValidate(currentText)
+        if (currentError == null) {
             haptics.perform(ClearHaptic.CONFIRM)
-            onConfirm(tfv.text)
+            latestOnConfirm(currentText)
         } else {
             haptics.perform(ClearHaptic.REJECT)
         }

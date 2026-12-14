@@ -5,28 +5,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import io.github.clearkit.starter.app.ModuleApp
-import io.github.clearkit.starter.app.ui.LocalNavigator
 import io.github.clearkit.starter.app.ui.PageScaffold
-import io.github.clearkit.starter.app.ui.components.BottomActions
-import io.github.clearkit.starter.app.ui.components.ListRow
-import io.github.clearkit.starter.app.ui.components.NavRow
-import io.github.clearkit.starter.app.ui.components.Notice
-import io.github.clearkit.starter.app.ui.components.SectionLabel
-import io.github.clearkit.starter.app.ui.components.SettingChoice
+import io.github.clearkit.starter.app.ui.components.PagePreviewCard
+import io.github.clearkit.starter.app.ui.components.SettingChipsLayout
 import io.github.clearkit.starter.app.ui.components.SettingToggle
-import io.github.clearkit.starter.app.ui.components.Tone
-import io.github.clearkit.starter.app.ui.components.ValueRow
 import io.github.clearkit.starter.model.config.ConfigDocument
 import io.github.clearkit.starter.model.settings.ConfigScope
 import io.github.clearkit.starter.model.settings.Settings
-import io.github.clearkit.starter.app.ui.components.Text
-import androidx.compose.material3.TextButton
+import io.github.wzgrx.clearkit.ui.components.BottomActions
+import io.github.wzgrx.clearkit.ui.components.CloseCard
+import io.github.wzgrx.clearkit.ui.components.ListRow
+import io.github.wzgrx.clearkit.ui.components.NavRow
+import io.github.wzgrx.clearkit.ui.components.Notice
+import io.github.wzgrx.clearkit.ui.components.PillButton
+import io.github.wzgrx.clearkit.ui.components.PillStyle
+import io.github.wzgrx.clearkit.ui.components.SectionLabel
+import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.components.ValueRow
+import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
 
-/**
- * 配置作用域（设计 026、084）：各个渠道各自覆盖一部分设置。打开并选一层后，所有设置页改的都是这一层；
- * 这里列出每层覆盖了什么，可以逐项清除（回到全局值）或清空整层。模块、作用域、外观只有全局值。
- */
+/** 配置作用域：各个渠道各自覆盖一部分设置，统一使用 ClearKit 控件（无裸 `TextButton`）。 */
 @Composable
 fun ScopePage() {
     val app = ModuleApp.instance
@@ -43,13 +43,15 @@ fun ScopePage() {
         bottom = clearing?.let { layer ->
             {
                 BottomActions("取消", { clearing = null }, "清空${ConfigScope.label(layer)}的覆盖") {
-                    app.settings.clearLayer(layer); clearing = null; message = "已清空${ConfigScope.label(layer)}的覆盖，都用全局值" to Tone.OK
+                    app.settings.clearLayer(layer)
+                    clearing = null
+                    message = "已清空${ConfigScope.label(layer)}的覆盖，都用全局值" to Tone.OK
                 }
             }
         },
     ) {
-        io.github.clearkit.starter.app.ui.components.PagePreviewCard("config/scope")
-        io.github.clearkit.starter.app.ui.components.CloseCard()
+        PagePreviewCard("config/scope")
+        CloseCard()
         message?.let { (t, tone) -> Notice(t, tone) }
         SectionLabel("作用域")
         SettingToggle(Settings.Scope.enabled)
@@ -58,7 +60,7 @@ fun ScopePage() {
             ConfigScope.accountLayers(stored)).distinct()
         val layers = ConfigScope.LAYERS + accountLayers.map { it to ConfigScope.label(it) }
         if (enabled) {
-            io.github.clearkit.starter.app.ui.components.SettingChipsLayout(
+            SettingChipsLayout(
                 "现在改的是", "选一层后，各设置页改的只是这一层的值；账号层在【宿主】里按当前登录的账号生效",
                 layers, setOf(editing ?: ConfigScope.GLOBAL), divider = false,
             ) { id -> app.settings.set(Settings.Scope.edit, id) }
@@ -72,24 +74,32 @@ fun ScopePage() {
         for ((layer, label) in layers.drop(1)) {
             val ov = ConfigScope.overrides(stored, layer)
             SectionLabel("$label 覆盖（${ov.size} 项）")
-            if (ov.isEmpty()) { ValueRow("没有覆盖", "全部用全局值", ""); continue }
+            if (ov.isEmpty()) {
+                ValueRow("没有覆盖", "全部用全局值", "")
+                continue
+            }
             ov.entries.sortedBy { it.key }.forEachIndexed { i, (key, v) ->
                 val s = Settings.byKey(key)
                 ListRow(
                     s?.title ?: key,
                     s?.let { "覆盖为 ${ConfigDocument.describe(it, v)}；全局是 ${ConfigDocument.describe(it, stored[key])}" } ?: "不认识的设置",
-                    divider = i < ov.size - 1, onClick = null,
+                    divider = i < ov.size - 1,
+                    onClick = null,
                 ) {
-                    TextButton(onClick = {
-                        app.settings.atomically {
-                            val prevEnabled = stored[Settings.Scope.enabled.key] == true
-                            val prevEdit = stored[Settings.Scope.edit.key] as? String ?: ConfigScope.GLOBAL
-                            // 临时切到这一层再恢复默认（= 删掉覆盖键），然后切回原来的层
-                            setAll(Settings.Scope.enabled to true, Settings.Scope.edit to layer)
-                            s?.let { reset(it) }
-                            setAll(Settings.Scope.enabled to prevEnabled, Settings.Scope.edit to prevEdit)
-                        }
-                    }) { Text("清除") }
+                    PillButton(
+                        text = "清除",
+                        onClick = {
+                            app.settings.atomically {
+                                val prevEnabled = stored[Settings.Scope.enabled.key] == true
+                                val prevEdit = stored[Settings.Scope.edit.key] as? String ?: ConfigScope.GLOBAL
+                                setAll(Settings.Scope.enabled to true, Settings.Scope.edit to layer)
+                                s?.let { reset(it) }
+                                setAll(Settings.Scope.enabled to prevEnabled, Settings.Scope.edit to prevEdit)
+                            }
+                        },
+                        style = PillStyle.Text,
+                        height = 40.dp,
+                    )
                 }
             }
             NavRow("清空$label 的覆盖", "全部回到全局值，先确认", divider = false) { clearing = layer }

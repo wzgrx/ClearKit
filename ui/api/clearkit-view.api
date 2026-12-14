@@ -4,6 +4,7 @@ io.github.wzgrx.clearkit.view :: @JvmOverloads HostAdaptCard.fun moveTo(activity
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostAdaptCard.fun show(activity: Activity?, state: HostAdaptCardState, splashActive: Boolean = false)
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostAdaptCard.fun updateProgress(fraction: Float, counterLeft: String? = null, counterRight: String? = null)
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostBackDispatcherCompat.fun register(activity: Activity, dedup: HostBackDedup? = null, onProgress: ((progress: Float, swipeEdge: Int) -> Unit)? = null, onCancel: (() -> Unit)? = null, onBack: () -> Unit): () -> Unit
+io.github.wzgrx.clearkit.view :: @JvmOverloads HostBackDispatcherCompat.fun register(targetView: View, activity: Activity? = null, dedup: HostBackDedup? = null, onProgress: ((progress: Float, swipeEdge: Int) -> Unit)? = null, onCancel: (() -> Unit)? = null, onBack: () -> Unit): () -> Unit
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostContextIsolation.fun resolveSafeMetrics(context: Context, respectHostFontScale: Boolean = true, maxFontScale: Float = MAX_FONT_SCALE): HostUiMetrics
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostContextIsolation.fun resolveSafeMetricsPure(appDensity: Float, appFontScale: Float, systemDensity: Float, systemFontScale: Float = 1f, isRtl: Boolean = false, respectHostFontScale: Boolean = true, maxFontScale: Float = MAX_FONT_SCALE): HostUiMetrics
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostDecorLayers.fun raise(view: View, minElevationPx: Float = 0f, aboveSiblings: Boolean = false)
@@ -14,6 +15,7 @@ io.github.wzgrx.clearkit.view :: @JvmOverloads HostIcons.fun view(context: Conte
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostMotionPolicy.fun isReduceMotion(context: Context? = null): Boolean
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostMotionPolicy.fun resolveReduceMotion(animatorsEnabled: Boolean, animatorDurationScale: Float = 1f): Boolean
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostPinyinMatcher.fun scoreMatch(query: String, title: String, subtitle: String? = null, keywords: String = "", group: String? = null): Int
+io.github.wzgrx.clearkit.view :: @JvmOverloads HostPreviewView.fun render(page: HostPreviewPage, onTapBlock: (HostPreviewBlock) -> Unit = { }, onLongPressBlock: ((HostPreviewBlock) -> Unit)? = null)
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostProgressBarView.fun setProgress(progress: Float, animate: Boolean = true)
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostThemeResolver.fun resolveColors(context: Context, accentHex: String? = null, mode: HostThemeMode = HostThemeMode.SYSTEM, fallback: ViewAccent = ViewAccent.Teal, highContrastOverride: Boolean? = null): ClearViewColors
 io.github.wzgrx.clearkit.view :: @JvmOverloads HostToast.fun hideProgress(token: ProgressToken? = null)
@@ -77,6 +79,7 @@ io.github.wzgrx.clearkit.view :: HostCapsuleSize.enum SMALL
 io.github.wzgrx.clearkit.view :: HostContextIsolation.const val MAX_DENSITY_DRIFT_RATIO
 io.github.wzgrx.clearkit.view :: HostContextIsolation.const val MAX_FONT_SCALE
 io.github.wzgrx.clearkit.view :: HostContextIsolation.const val MIN_FONT_SCALE
+io.github.wzgrx.clearkit.view :: HostContextIsolation.fun resolveReferenceDensity(displayDensity: Float?, systemDensity: Float): Float
 io.github.wzgrx.clearkit.view :: HostContextIsolation.fun viewContext(context: Context): Context
 io.github.wzgrx.clearkit.view :: HostContextIsolation.fun wrapTheme(base: Context, dark: Boolean): Context
 io.github.wzgrx.clearkit.view :: HostDecorLayers.const val ELEVATION_ADAPT_CARD_DP
@@ -126,11 +129,13 @@ io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.State.enum ATTACHE
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.State.enum DETACHED
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.State.enum PENDING_ATTACH
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.enum class State
+io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun claimAttach(key: K, generation: Long): Boolean
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun clear()
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun confirmAttached(key: K, generation: Long): Boolean
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun detach(key: K): Long
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun generationOf(key: K): Long
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun isGenerationCurrent(key: K, generation: Long): Boolean
+io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun releaseAttachClaim(key: K, generation: Long): Boolean
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun remove(key: K)
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun requestAttach(key: K): Long
 io.github.wzgrx.clearkit.view :: HostFloatingLifecycleTracker.fun stateOf(key: K): State
@@ -147,6 +152,7 @@ io.github.wzgrx.clearkit.view :: HostFloatingPanelMath.fun denormalizePosition(n
 io.github.wzgrx.clearkit.view :: HostFloatingPanelMath.fun enforceReadabilityOpacityPct(rawPct: Int, dark: Boolean, passThroughOutside: Boolean = false): Int
 io.github.wzgrx.clearkit.view :: HostFloatingPanelMath.fun normalizePosition(leftPx: Int, topPx: Int, widthPx: Int, heightPx: Int, visLeft: Int, visTop: Int, visRight: Int, visBottom: Int, marginPx: Int): Pair<Float, Float>
 io.github.wzgrx.clearkit.view :: HostFloatingPositionStore.Companion.const val MAX_FILE_BYTES
+io.github.wzgrx.clearkit.view :: HostFloatingPositionStore.Companion.const val MAX_KEY_LENGTH
 io.github.wzgrx.clearkit.view :: HostFloatingPositionStore.Companion.const val RESET_KEY
 io.github.wzgrx.clearkit.view :: HostFloatingPositionStore.fun load(): HostPositionSnapshot
 io.github.wzgrx.clearkit.view :: HostFloatingPositionStore.fun resetAll(): HostPositionSnapshot
@@ -233,6 +239,7 @@ io.github.wzgrx.clearkit.view :: HostNavRouteStack.fun saveScrollY(route: String
 io.github.wzgrx.clearkit.view :: HostNavRouteStack.fun savedScrollYOf(route: String): Int
 io.github.wzgrx.clearkit.view :: HostNavRouteStack.val canPop: Boolean
 io.github.wzgrx.clearkit.view :: HostNavRouteStack.val current: T
+io.github.wzgrx.clearkit.view :: HostNavRouteStack.val currentScrollY: Int
 io.github.wzgrx.clearkit.view :: HostNavRouteStack.val depth: Int
 io.github.wzgrx.clearkit.view :: HostOverlayStack.fun covered(activity: Activity): Boolean
 io.github.wzgrx.clearkit.view :: HostOverlayStack.fun topOverlayFor(activity: Activity): HostOverlayTarget?
@@ -253,6 +260,21 @@ io.github.wzgrx.clearkit.view :: HostPanelPlacement.fun place(anchor: HostTouchB
 io.github.wzgrx.clearkit.view :: HostPinyinMatcher.fun clearCache()
 io.github.wzgrx.clearkit.view :: HostPinyinMatcher.fun matches(text: String, query: String): Boolean
 io.github.wzgrx.clearkit.view :: HostPinyinMatcher.fun of(text: String): Pair<String, String>
+io.github.wzgrx.clearkit.view :: HostPreviewEffect.enum ADD
+io.github.wzgrx.clearkit.view :: HostPreviewEffect.enum CONTEXT
+io.github.wzgrx.clearkit.view :: HostPreviewEffect.enum HIDE
+io.github.wzgrx.clearkit.view :: HostPreviewEffect.enum MARK
+io.github.wzgrx.clearkit.view :: HostPreviewEffect.enum VALUE
+io.github.wzgrx.clearkit.view :: HostPreviewStyle.enum GROUP
+io.github.wzgrx.clearkit.view :: HostPreviewStyle.enum KEYBOARD
+io.github.wzgrx.clearkit.view :: HostPreviewStyle.enum LIST
+io.github.wzgrx.clearkit.view :: HostPreviewStyle.enum MEDIA
+io.github.wzgrx.clearkit.view :: HostPreviewStyle.enum OVERLAY
+io.github.wzgrx.clearkit.view :: HostPreviewStyle.enum PLAIN
+io.github.wzgrx.clearkit.view :: HostPreviewStyle.enum ROW
+io.github.wzgrx.clearkit.view :: HostPreviewStyle.enum TABS
+io.github.wzgrx.clearkit.view :: HostPreviewStyleMapper.fun resolve(block: HostPreviewBlock, colors: ClearViewColors): HostPreviewBlockVisual
+io.github.wzgrx.clearkit.view :: HostPreviewView.fun updateColors(newColors: ClearViewColors)
 io.github.wzgrx.clearkit.view :: HostProgressBarView.fun setTone(tone: HostToastTone)
 io.github.wzgrx.clearkit.view :: HostProgressBarView.val progress: Float
 io.github.wzgrx.clearkit.view :: HostScrollQuietScheduler.Companion.const val FRAME_MS
@@ -417,6 +439,8 @@ io.github.wzgrx.clearkit.view :: ViewAccent.Companion.val Teal
 io.github.wzgrx.clearkit.view :: ViewAccent.fun hero(dark: Boolean): Int
 io.github.wzgrx.clearkit.view :: ViewAccent.fun onHero(dark: Boolean): Int
 io.github.wzgrx.clearkit.view :: ViewAccent.fun onHeroSecondary(dark: Boolean): Int
+io.github.wzgrx.clearkit.view :: ViewAccent.val dark: IntArray
+io.github.wzgrx.clearkit.view :: ViewAccent.val light: IntArray
 io.github.wzgrx.clearkit.view :: ViewHue.enum AMBER
 io.github.wzgrx.clearkit.view :: ViewHue.enum BLUE
 io.github.wzgrx.clearkit.view :: ViewHue.enum GRAY
@@ -472,6 +496,7 @@ io.github.wzgrx.clearkit.view :: class HostMenuScrollView(context: Context): Scr
 io.github.wzgrx.clearkit.view :: class HostNavPanel
 io.github.wzgrx.clearkit.view :: class HostNavRouteStack<T: Any> (root: T, private val routeOf: (T) -> String)
 io.github.wzgrx.clearkit.view :: class HostPageDelivery(private val handler: Handler = Handler(Looper.getMainLooper()))
+io.github.wzgrx.clearkit.view :: class HostPreviewView(context: Context, colors: ClearViewColors): LinearLayout
 io.github.wzgrx.clearkit.view :: class HostProgressBarView: FrameLayout
 io.github.wzgrx.clearkit.view :: class HostScrollQuietScheduler(private val quietMs: Long = QUIET_MS, private val frameMs: Long = FRAME_MS)
 io.github.wzgrx.clearkit.view :: class HostSheet
@@ -483,7 +508,7 @@ io.github.wzgrx.clearkit.view :: class HostVectorDrawable(var icon: HostIcon, ti
 io.github.wzgrx.clearkit.view :: class HostViewSpring(private val stiffness: Float = 420f, private val dampingRatio: Float = 0.86f, private val threshold: Float = 0.5f, private val onUpdate: (Float) -> Unit): Choreographer.FrameCallback
 io.github.wzgrx.clearkit.view :: class SmoothRoundRectDrawable(fillColor: Int, private val topLeftPx: Float, private val topRightPx: Float = topLeftPx, private val bottomRightPx: Float = topLeftPx, private val bottomLeftPx: Float = topLeftPx, strokeColor: Int? = null, private val strokeWidthPx: Float = 0f): Drawable
 io.github.wzgrx.clearkit.view :: class ToggleRow(val view: LinearLayout, val summaryView: TextView?, private val getState: () -> Boolean, private val applyState: (checked: Boolean, animate: Boolean) -> Unit)
-io.github.wzgrx.clearkit.view :: class ViewAccent(val light: IntArray, val dark: IntArray)
+io.github.wzgrx.clearkit.view :: class ViewAccent(light: IntArray, dark: IntArray)
 io.github.wzgrx.clearkit.view :: data class ClearViewColors(val accent: Int, val onAccent: Int, val accentSoft: Int, val accentInk: Int, val ground: Int, val surface: Int, val muted: Int, val text: Int, val textSecondary: Int, val textTertiary: Int, val textDisabled: Int, val line: Int, val seg: Int, val segOn: Int, val outline: Int, val switchOff: Int, val chipBorder: Int, val ok: Int, val okSoft: Int, val warn: Int, val warnSoft: Int, val onWarnSoft: Int, val danger: Int, val dangerSoft: Int, val onDangerSoft: Int, val scrim: Int, val handle: Int, val pressed: Int, val dark: Boolean, val onOkSoft: Int = if(dark) 0xFF8BE5B7.toInt() else 0xFF145937.toInt(), val onWarn: Int = if(dark) 0xFF2A1E00.toInt() else 0xFFFFFFFF.toInt(), val onDanger: Int = if(dark) 0xFF3A0A08.toInt() else 0xFFFFFFFF.toInt(), val recessed: Int = if(dark) 0xFF131416.toInt() else 0xFFF1F1ED.toInt(), val surfaceElevated: Int = if(dark) 0xFF1F2024.toInt() else 0xFFFFFFFF.toInt(), val fieldBorder: Int = if(dark) 0xFF3C3E44.toInt() else 0xFFC8C9C4.toInt(), val inverseSurface: Int = text, val onInverseSurface: Int = surface, val inverseAccent: Int = ensureViewContrast(accentInk, text, target = if(dark) 0xFF0E1418.toInt() else 0xFFFFFFFF.toInt(), minRatio = 4.5), val onOk: Int = if(dark) 0xFF0A2A1A.toInt() else 0xFFFFFFFF.toInt(), val info: Int = if(dark) 0xFF6BB1FF.toInt() else 0xFF1B64C2.toInt(), val infoSoft: Int = if(dark) 0xFF152940.toInt() else 0xFFE7F0FD.toInt(), val onInfoSoft: Int = if(dark) 0xFF9ACBFF.toInt() else 0xFF174A8B.toInt(), val codeSurface: Int = if(dark) 0xFF111215.toInt() else 0xFFF3F4F0.toInt(), val codeText: Int = if(dark) 0xFFE2E6EC.toInt() else 0xFF1C2026.toInt(), val codeBorder: Int = if(dark) 0xFF2B2E35.toInt() else 0xFFDFDFD8.toInt(), val onInverseAccent: Int = bestOnColor(inverseAccent), val highlight: Int = if(dark) 0xFF5C4A12.toInt() else 0xFFFBE7A6.toInt(), val heroLiveDotColor: Int = computeViewHeroLiveDotColor(accent, onAccent), val preview: ClearViewPreviewPalette = ClearViewPreviewPalette.forTheme(dark), val hero: Int = accent, val onHero: Int = onAccent, val onHeroSecondary: Int = onAccent)
 io.github.wzgrx.clearkit.view :: data class ClearViewPreviewPalette(val mediaStage: Int = 0xFF1A1B1E.toInt(), val mediaSurface: Int = 0xFF23262A.toInt(), val onMedia: Int = 0xFFFFFFFF.toInt(), val onMediaSecondary: Int = 0xCCFFFFFF.toInt(), val onMediaMuted: Int = 0x80FFFFFF.toInt(), val overlayChip: Int = 0x40FFFFFF, val overlayChipStruck: Int = 0x33FFFFFF, val overlayChipContext: Int = 0x1AFFFFFF, val onOverlayContext: Int = 0x99FFFFFF.toInt(), val overlayDanger: Int = 0xFFFFB4AB.toInt(), val phoneBezel: Int = 0xFFD4D5D1.toInt(), val homeIndicator: Int = 0xFF8C9098.toInt())
 io.github.wzgrx.clearkit.view :: data class HostAdaptCardState(val mode: HostAdaptCardMode, val title: String, val subtitle: String = "", val statusBadge: String? = null, val tone: HostToastTone = HostToastTone.INFO, val progress: Float? = null, val indeterminate: Boolean = false, val counterLeft: String? = null, val counterRight: String? = null, val headActionLabel: String? = null, val onHeadAction: (() -> Unit)? = null, val primaryActionLabel: String? = null, val onPrimaryAction: (() -> Unit)? = null, val secondaryActionLabel: String? = null, val onSecondaryAction: (() -> Unit)? = null, val autoCloseMs: Long = 0L, val collapsedPillLabel: String? = null)
@@ -496,6 +521,9 @@ io.github.wzgrx.clearkit.view :: data class HostOverlayTarget(val decor: ViewGro
 io.github.wzgrx.clearkit.view :: data class HostPagedSlice<T> (val page: Int, val pageSize: Int, val totalItems: Int, val totalPages: Int, val items: List<T>)
 io.github.wzgrx.clearkit.view :: data class HostPickerOption<T> (val value: T, val label: String, val detail: String? = null, val keywords: String = "")
 io.github.wzgrx.clearkit.view :: data class HostPositionSnapshot(val resetRevision: Long = 0L, val entries: Map<String, HostFloatingPosition> = emptyMap())
+io.github.wzgrx.clearkit.view :: data class HostPreviewBlock(val id: String, val label: String, val style: HostPreviewStyle = HostPreviewStyle.PLAIN, val effect: HostPreviewEffect = HostPreviewEffect.HIDE, val active: Boolean = false, val changed: Boolean = false, val valueLabel: String? = null, val mark: String? = null, val tappable: Boolean = effect != HostPreviewEffect.CONTEXT, val children: List<HostPreviewBlock> = emptyList())
+io.github.wzgrx.clearkit.view :: data class HostPreviewBlockVisual(val backgroundColor: Int, val borderColor: Int, val textColor: Int, val secondaryTextColor: Int, val strikeThrough: Boolean, val badgeText: String?, val badgeBgColor: Int, val badgeTextColor: Int)
+io.github.wzgrx.clearkit.view :: data class HostPreviewPage(val title: String, val note: String? = null, val changedCount: Int = 0, val blocks: List<HostPreviewBlock>)
 io.github.wzgrx.clearkit.view :: data class HostToolPanelConfig(val title: String, val subtitle: String? = null, val columnMode: HostToolColumnMode = HostToolColumnMode.AUTO, val widthDp: Int = 280, val minWidthDp: Int = 210, val maxWidthDp: Int = 380, val maxHeightDp: Int = 420, val opacityPct: Int = 96, val resizable: Boolean = true, val footerPrimaryLabel: String? = "全部设置", val footerSecondaryLabel: String? = "收起")
 io.github.wzgrx.clearkit.view :: data class HostTouchBox(val left: Float, val top: Float, val right: Float, val bottom: Float)
 io.github.wzgrx.clearkit.view :: data class HostUiMetrics(val density: Float, val scaledDensity: Float, val fontScale: Float, val isRtl: Boolean)
@@ -504,6 +532,8 @@ io.github.wzgrx.clearkit.view :: enum class HostAdaptCardMode
 io.github.wzgrx.clearkit.view :: enum class HostCapsuleSize(val visualWidthDp: Int, val visualHeightDp: Int)
 io.github.wzgrx.clearkit.view :: enum class HostHaptic
 io.github.wzgrx.clearkit.view :: enum class HostIcon(val autoMirror: Boolean = false)
+io.github.wzgrx.clearkit.view :: enum class HostPreviewEffect
+io.github.wzgrx.clearkit.view :: enum class HostPreviewStyle
 io.github.wzgrx.clearkit.view :: enum class HostThemeMode
 io.github.wzgrx.clearkit.view :: enum class HostToastTone
 io.github.wzgrx.clearkit.view :: enum class HostToolColumnMode
@@ -530,6 +560,7 @@ io.github.wzgrx.clearkit.view :: object HostOverlayStack
 io.github.wzgrx.clearkit.view :: object HostPagination
 io.github.wzgrx.clearkit.view :: object HostPanelPlacement
 io.github.wzgrx.clearkit.view :: object HostPinyinMatcher
+io.github.wzgrx.clearkit.view :: object HostPreviewStyleMapper
 io.github.wzgrx.clearkit.view :: object HostSheetDragMath
 io.github.wzgrx.clearkit.view :: object HostSheetMetrics
 io.github.wzgrx.clearkit.view :: object HostSpringPhysics

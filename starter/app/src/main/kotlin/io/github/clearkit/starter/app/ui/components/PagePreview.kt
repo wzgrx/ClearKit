@@ -1,5 +1,6 @@
 package io.github.clearkit.starter.app.ui.components
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,10 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import io.github.clearkit.starter.app.ModuleApp
+import io.github.clearkit.starter.app.ui.pages.SettingEditor
 import io.github.clearkit.starter.model.preview.PagePreviews
 import io.github.clearkit.starter.model.preview.PagePreviews.Block
 import io.github.clearkit.starter.model.preview.PagePreviews.Effect
 import io.github.clearkit.starter.model.preview.PagePreviews.Style
+import io.github.clearkit.starter.model.settings.Setting
+import io.github.wzgrx.clearkit.ui.components.ClearSheet
+import io.github.wzgrx.clearkit.ui.components.Segmented
 import io.github.wzgrx.clearkit.ui.preview.LivePreviewCanvas
 import io.github.wzgrx.clearkit.ui.preview.LivePreviewScope
 import io.github.wzgrx.clearkit.ui.preview.PreviewEffect
@@ -30,36 +36,48 @@ import io.github.wzgrx.clearkit.ui.preview.PreviewSectionBox
 import io.github.wzgrx.clearkit.ui.preview.rememberLivePreviewController
 
 /** 示意图视图里已经画出来的设置（列表里不再重复）；列表视图时为空。 */
-val LocalDiagramKeys = androidx.compose.runtime.compositionLocalOf { emptySet<String>() }
+val LocalDiagramKeys = compositionLocalOf { emptySet<String>() }
 
 /** 当前视图里这一项是不是只在示意图里显示（列表行直接不出）。 */
 @Composable
 fun inDiagram(key: String): Boolean = key in LocalDiagramKeys.current
 
-/** 示意图 / 列表（6.2）：全局一个选择，记在本机。 */
+/** 示意图 / 列表视图模式：全局一个选择，持久保存在本机。 */
 object PreviewMode {
-    private val prefs by lazy { ModuleApp.instance.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
-    var list by mutableStateOf(runCatching { prefs.getBoolean("listMode", false) }.getOrDefault(false))
+    private val prefs by lazy { ModuleApp.instance.getSharedPreferences("ui", Context.MODE_PRIVATE) }
+    var list by mutableStateOf(readInitial())
         private set
+
+    private fun readInitial(): Boolean = try {
+        prefs.getBoolean("listMode", false)
+    } catch (_: RuntimeException) {
+        false
+    }
 
     fun set(list: Boolean) {
         this.list = list
-        runCatching { prefs.edit { putBoolean("listMode", list) } }
+        try {
+            prefs.edit { putBoolean("listMode", list) }
+        } catch (_: RuntimeException) {
+            // 预览或单测沙盒环境下忽略落盘异常
+        }
     }
 }
 
-/** 页头下面的“示意图 / 列表”切换（Segmented 已内置 LocalHorizontalGutter，禁止叠加双边距）。 */
+/** 页头下面的“示意图 / 列表”切换（`Segmented` 已内置水平边距，避免双边距）。 */
 @Composable
 fun PreviewModeSwitch() {
     Segmented(
-        listOf("示意图", "列表"), if (PreviewMode.list) 1 else 0,
-        Modifier.padding(bottom = 6.dp).fillMaxWidth(), height = 32.dp,
+        items = listOf("示意图", "列表"),
+        selected = if (PreviewMode.list) 1 else 0,
+        modifier = Modifier.padding(bottom = 6.dp).fillMaxWidth(),
+        height = 32.dp,
     ) { PreviewMode.set(it == 1) }
 }
 
 /**
- * 实物预览卡（6.0）：直接复用 ClearKit 的 [LivePreviewCanvas] 引擎。
- * 点块即改对应设置，支持「净化前 / 净化后」对比视图与单卡级绘制期脉冲高亮，零逐块重组开销。
+ * 实物预览卡：直接复用 ClearKit v2.5 [LivePreviewCanvas] 引擎，
+ * 支持「净化前 / 净化后」对比与单卡绘制期脉冲高亮。
  */
 @Composable
 fun PagePreviewCard(route: String, divider: Boolean = false) {
@@ -77,7 +95,7 @@ fun PagePreviewCard(route: String, divider: Boolean = false) {
         if (changed.isNotEmpty()) controller.pulseAll(changed)
     }
     val (on, _) = PagePreviews.count(page, values)
-    var editing by remember { mutableStateOf<io.github.clearkit.starter.model.settings.Setting<*>?>(null) }
+    var editing by remember { mutableStateOf<Setting<*>?>(null) }
 
     LivePreviewCanvas(
         title = page.title,
@@ -103,7 +121,9 @@ fun PagePreviewCard(route: String, divider: Boolean = false) {
         }
     }
     editing?.let { st ->
-        BcSheet(page.title, null, onDismiss = { editing = null }) { io.github.clearkit.starter.app.ui.pages.SettingEditor(st) }
+        ClearSheet(title = page.title, onDismiss = { editing = null }) {
+            SettingEditor(st)
+        }
     }
 }
 

@@ -21,7 +21,13 @@ object AdSdkFeature : Feature("cleanup.adSdk", "拦截广告联盟的广告") {
     override fun FeatureScope.install() {
         var hooked = 0
         for (name in AdSdks.ENTRY_CLASSES) {
-            val type = runCatching { hostClassLoader.loadClass(name) }.getOrNull() ?: continue
+            val type = try {
+                hostClassLoader.loadClass(name)
+            } catch (_: ClassNotFoundException) {
+                continue
+            } catch (_: LinkageError) {
+                continue
+            }
             // 控件类整体跳过：拦了绘制相关的方法会出怪问题
             if (android.view.View::class.java.isAssignableFrom(type)) continue
             for (m in type.declaredMethods) {

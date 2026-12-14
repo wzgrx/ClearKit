@@ -119,21 +119,26 @@ object HostOverlayStack {
             decor.visibility == View.VISIBLE
 
     /** 尝试读取 `DecorView` 关联的 `Window`；在受限 ROM 或 PopupWindow 上安全回退 `null`。 */
+    internal fun resolveWindowOf(decor: ViewGroup): Window? = resolveWindowReflect(decor)
+
+    /** 逐层向父类推进反射查找 `mWindow`（每轮无条件推进父类，杜绝命中空字段时死循环）。 */
     @SuppressLint("DiscouragedPrivateApi")
-    private fun resolveWindowOf(decor: ViewGroup): Window? = try {
+    internal fun resolveWindowReflect(decor: Any): Window? = try {
         var cls: Class<*>? = decor.javaClass
         var found: Window? = null
-        while (cls != null && cls != View::class.java && found == null) {
+        while (cls != null && cls != View::class.java && cls != Any::class.java) {
+            val current = cls
+            cls = current.superclass
             val field = try {
-                cls.getDeclaredField("mWindow")
+                current.getDeclaredField("mWindow")
             } catch (_: NoSuchFieldException) {
-                null
+                continue
             }
-            if (field != null) {
-                field.isAccessible = true
-                found = field.get(decor) as? Window
-            } else {
-                cls = cls.superclass
+            field.isAccessible = true
+            val window = field.get(decor) as? Window
+            if (window != null) {
+                found = window
+                break
             }
         }
         found

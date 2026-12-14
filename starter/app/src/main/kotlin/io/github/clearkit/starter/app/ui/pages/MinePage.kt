@@ -4,13 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import io.github.clearkit.starter.BuildConfig
 import io.github.clearkit.starter.app.ModuleApp
-import io.github.clearkit.starter.app.ui.LocalNavigator
 import io.github.clearkit.starter.app.ui.PageScaffold
-import io.github.clearkit.starter.app.ui.components.NavRow
-import io.github.clearkit.starter.app.ui.components.SectionLabel
-import io.github.clearkit.starter.app.ui.components.SettingToggle
 import io.github.clearkit.starter.model.bridge.FeatureStatus
 import io.github.clearkit.starter.model.settings.Settings
+import io.github.wzgrx.clearkit.ui.components.NavRow
+import io.github.wzgrx.clearkit.ui.components.SectionLabel
+import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
 
 /** 我的：配置与备份、适配与诊断、模块自身、关于。 */
 @Composable
@@ -26,7 +25,8 @@ fun MinePage() {
         NavRow("备份与恢复", "导出、导入配置文件，版本历史", "打开", divider = false) { nav.open("config") }
         SectionLabel("适配与诊断")
         NavRow(
-            "适配状态", installed.joinToString(" · ") { "${it.channel?.label ?: it.packageName} ${it.versionName}" }.ifEmpty { "没有安装【宿主】" },
+            "适配状态",
+            installed.joinToString(" · ") { "${it.channel?.label ?: it.packageName} ${it.versionName}" }.ifEmpty { "没有安装【宿主】" },
             if (installed.isNotEmpty() && installed.all { it.ready }) "已适配" else "查看",
         ) { nav.open("adapt") }
         val active = reports.values.sumOf { r -> r.features.count { it.state == FeatureStatus.State.ACTIVE } }

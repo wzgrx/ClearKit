@@ -1,46 +1,71 @@
 package io.github.clearkit.starter.app.ui.pages
 
+import android.content.Context
 import androidx.compose.foundation.background
-import androidx.core.content.edit
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusRequester
-import io.github.clearkit.starter.app.ui.components.CloseCard
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import io.github.clearkit.starter.app.ui.components.Text
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import io.github.clearkit.starter.app.ModuleApp
-import io.github.clearkit.starter.app.ui.LocalNavigator
 import io.github.clearkit.starter.app.ui.PageScaffold
-import io.github.clearkit.starter.app.ui.components.NavRow
-import io.github.clearkit.starter.app.ui.components.Notice
-import io.github.clearkit.starter.app.ui.components.PageGutter
-import io.github.clearkit.starter.app.ui.components.SectionLabel
-import io.github.clearkit.starter.app.ui.components.SwitchRow
-import io.github.clearkit.starter.app.ui.components.Tone
-import io.github.clearkit.starter.app.ui.components.ValueRow
 import io.github.clearkit.starter.model.config.ConfigDocument
 import io.github.clearkit.starter.model.settings.BoolSetting
 import io.github.clearkit.starter.model.settings.ConfigScope
-import io.github.clearkit.starter.model.settings.Setting
+import io.github.clearkit.starter.model.settings.FeatureCatalog
 import io.github.clearkit.starter.model.settings.SettingPages
 import io.github.clearkit.starter.model.settings.Settings
-import io.github.clearkit.starter.model.settings.StringSetSetting
+import io.github.wzgrx.clearkit.ui.components.CardFlow
+import io.github.wzgrx.clearkit.ui.components.ClearPinyinMatcher
+import io.github.wzgrx.clearkit.ui.components.CloseCard
+import io.github.wzgrx.clearkit.ui.components.EmptyState
+import io.github.wzgrx.clearkit.ui.components.FilterPill
+import io.github.wzgrx.clearkit.ui.components.FilterPills
+import io.github.wzgrx.clearkit.ui.components.IconButton
+import io.github.wzgrx.clearkit.ui.components.LocalCardFlow
+import io.github.wzgrx.clearkit.ui.components.NavRow
+import io.github.wzgrx.clearkit.ui.components.Notice
+import io.github.wzgrx.clearkit.ui.components.SectionLabel
+import io.github.wzgrx.clearkit.ui.components.SwitchRow
+import io.github.wzgrx.clearkit.ui.components.Text
+import io.github.wzgrx.clearkit.ui.components.Tone
+import io.github.wzgrx.clearkit.ui.components.ValueRow
+import io.github.wzgrx.clearkit.ui.icons.ClearIcons
+import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
+import io.github.wzgrx.clearkit.ui.theme.Clear
+import io.github.wzgrx.clearkit.ui.theme.PageGutter
 
 private val INTERNAL get() = SettingPages.INTERNAL
 
@@ -50,20 +75,17 @@ private val ROUTE_TITLES get() = SettingPages.TITLES
 
 private fun groupLabel(key: String) = SettingPages.groupLabel(key)
 
-/** [q] 是不是在 [text] 里（拼音见 [io.github.clearkit.starter.hook.ui.Pinyin]）。 */
-internal fun matches(text: String, q: String): Boolean = io.github.clearkit.starter.hook.ui.Pinyin.matches(text, q)
+/** 判断 [q] 是否匹配 [text]（直接委托 ClearKit 线程安全拼音匹配器 [ClearPinyinMatcher]）。 */
+internal fun matches(text: String, q: String): Boolean = ClearPinyinMatcher.matches(text, q)
 
-/**
- * 搜索设置：按名字、说明、设置键、拼音首字母搜；结果按页面分组，开关直接在结果里改，其余点进去。
- * 筛选：全部 / 开着的 / 需重开的。搜过的词留最近 8 个。
- */
+/** 搜索设置：按名字、说明、设置键与拼音首字母搜索，结果按页面分组。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSearchPage() {
     val app = ModuleApp.instance
     val nav = LocalNavigator.current
     val values by collect(app.settings.values)
-    val prefs = remember { app.getSharedPreferences("search_history", android.content.Context.MODE_PRIVATE) }
+    val prefs = remember { app.getSharedPreferences("search_history", Context.MODE_PRIVATE) }
     var history by remember { mutableStateOf(prefs.getString("q", "").orEmpty().split('\n').filter { it.isNotBlank() }) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableIntStateOf(0) }
@@ -84,98 +106,120 @@ fun SettingsSearchPage() {
         2 -> base.filter { it.needsRestart }
         else -> base
     }
-    val c = io.github.clearkit.starter.app.ui.theme.Bc.colors
-    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(c.ground)) {
-        androidx.compose.foundation.layout.Row(
-            androidx.compose.ui.Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = PageGutter, top = 4.dp, bottom = 8.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    val c = Clear.colors
+    Column(Modifier.fillMaxSize().background(c.ground)) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = PageGutter, top = 4.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            io.github.clearkit.starter.app.ui.components.IconButton(io.github.clearkit.starter.app.ui.components.BcIcons.Back, "返回", { keep(query); nav.back() })
-            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-            androidx.compose.foundation.text.BasicTextField(
-                query, { query = it; limit = 60 },
+            IconButton(ClearIcons.Back, "返回", { keep(query); nav.back() })
+            val focus = remember { FocusRequester() }
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it; limit = 60 },
                 singleLine = true,
-                textStyle = io.github.clearkit.starter.app.ui.theme.Bc.type.itemTitle.copy(color = c.text),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(c.accent),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { keep(query) }),
-                modifier = androidx.compose.ui.Modifier.weight(1f).focusRequester(focus),
+                textStyle = Clear.type.item.copy(color = c.text),
+                cursorBrush = SolidColor(c.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keep(query) }),
+                modifier = Modifier.weight(1f).focusRequester(focus),
                 decorationBox = { inner ->
-                    androidx.compose.foundation.layout.Row(
-                        androidx.compose.ui.Modifier.fillMaxWidth().height(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(c.surface)
-                            .border(2.dp, c.accent, androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(start = 16.dp, end = 4.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(Clear.shapes.pill)
+                            .background(c.surface)
+                            .border(2.dp, c.accent, Clear.shapes.pill)
+                            .padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f)) {
-                            if (query.isEmpty()) Text("搜索设置，支持拼音首字母", style = io.github.clearkit.starter.app.ui.theme.Bc.type.itemTitle, color = c.textSecondary)
+                        Box(Modifier.weight(1f)) {
+                            if (query.isEmpty()) Text("搜索设置，支持拼音首字母", style = Clear.type.item, color = c.textSecondary)
                             inner()
                         }
-                        if (query.isNotEmpty()) io.github.clearkit.starter.app.ui.components.IconButton(io.github.clearkit.starter.app.ui.components.BcIcons.Close, "清空", { query = "" }, tint = c.textSecondary)
+                        if (query.isNotEmpty()) IconButton(ClearIcons.Close, "清空", { query = "" }, tint = c.textSecondary)
                     }
                 },
             )
-            androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            LaunchedEffect(Unit) {
+                try {
+                    focus.requestFocus()
+                } catch (_: RuntimeException) {
+                    // 单测无焦点宿主环境下忽略
+                }
+            }
         }
-        io.github.clearkit.starter.app.ui.components.FilterPills(listOf("全部 ${base.size}", "开着的 $onCount", "需重开的 $restartCount"), filter) { filter = it }
-        androidx.compose.runtime.CompositionLocalProvider(io.github.clearkit.starter.app.ui.components.LocalCardFlow provides remember { io.github.clearkit.starter.app.ui.components.CardFlow() }) {
-            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 8.dp).navigationBarsPadding()) {
+        FilterPills(listOf("全部 ${base.size}", "开着的 $onCount", "需重开的 $restartCount"), filter) { filter = it }
+        CompositionLocalProvider(LocalCardFlow provides remember { CardFlow() }) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp).navigationBarsPadding()) {
                 if (q.isEmpty() && history.isNotEmpty() && filter == 0) {
                     Heading("最近搜索", "清空") { history = emptyList(); prefs.edit { remove("q") } }
-                    androidx.compose.foundation.layout.FlowRow(
-                        androidx.compose.ui.Modifier.padding(horizontal = PageGutter).padding(bottom = 12.dp),
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                    ) { history.forEach { h -> io.github.clearkit.starter.app.ui.components.FilterPill(h, false) { query = h } } }
+                    FlowRow(
+                        Modifier.padding(horizontal = PageGutter).padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { history.forEach { h -> FilterPill(h, false) { query = h } } }
                 }
                 if (results.isEmpty()) {
-                    io.github.clearkit.starter.app.ui.components.EmptyState(
-                        if (q.isEmpty()) "没有符合的设置" else "没找到“$q”", "换个说法试试，比如“广告”“提示”；也可以用拼音首字母", "去功能页逛逛",
-                    ) { nav.back() }
+                    EmptyState(
+                        title = if (q.isEmpty()) "没有符合的设置" else "没找到“$q”",
+                        detail = "换个说法试试，比如“广告”“提示”；也可以用拼音首字母",
+                        action = "去功能页逛逛",
+                        onAction = { nav.back() },
+                    )
                 }
                 val shown = results.take(limit)
-                // 结果变了整块重新组合：卡片的首行、末行按新顺序重新算
-                androidx.compose.runtime.key(q, filter, limit) {
-                val order = io.github.clearkit.starter.model.settings.FeatureCatalog.pages.map { it.title }
-                shown.groupBy { groupLabel(it.key) }.entries
-                    .sortedBy { e -> order.indexOf(e.key).let { if (it < 0) order.size else it } }
-                    .forEach { (title, list) ->
-                    CloseCard()
-                    androidx.compose.foundation.layout.Row(
-                        androidx.compose.ui.Modifier.padding(start = PageGutter + 4.dp, top = 6.dp, bottom = 8.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        Text(title, style = io.github.clearkit.starter.app.ui.theme.Bc.type.body, color = c.text)
-                        Text("  ${list.size} 项", style = io.github.clearkit.starter.app.ui.theme.Bc.type.caption, color = c.textSecondary)
-                    }
-                    list.forEachIndexed { i, s ->
-                        val where = routeOf(s.key)?.let { ROUTE_TITLES[it] } ?: groupLabel(s.key)
-                        val last = i == list.lastIndex
-                        if (s is BoolSetting) {
-                            io.github.clearkit.starter.app.ui.components.SwitchRow(
-                                s.title, where, (values[s.key] as? Boolean) ?: s.default, divider = !last,
-                                badge = if (s.needsRestart) "重开生效" else null,
-                            ) { v -> keep(query); app.settings.set(s, v) }
-                        } else {
-                            NavRow(s.title, where, if (values[s.key] == null) null else ConfigDocument.describe(s, values[s.key]).take(12), divider = !last) {
-                                keep(query)
-                                nav.open(routeOf(s.key) ?: "setting?key=${s.key}")
+                key(q, filter, limit) {
+                    val order = FeatureCatalog.pages.map { it.title }
+                    shown.groupBy { groupLabel(it.key) }.entries
+                        .sortedBy { e -> order.indexOf(e.key).let { if (it < 0) order.size else it } }
+                        .forEach { (title, list) ->
+                            CloseCard()
+                            Row(
+                                Modifier.padding(start = PageGutter + 4.dp, top = 6.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(title, style = Clear.type.body, color = c.text)
+                                Text("  ${list.size} 项", style = Clear.type.caption, color = c.textSecondary)
+                            }
+                            list.forEachIndexed { i, s ->
+                                val where = routeOf(s.key)?.let { ROUTE_TITLES[it] } ?: groupLabel(s.key)
+                                val last = i == list.lastIndex
+                                if (s is BoolSetting) {
+                                    SwitchRow(
+                                        s.title,
+                                        where,
+                                        (values[s.key] as? Boolean) ?: s.default,
+                                        divider = !last,
+                                        badge = if (s.needsRestart) "重开生效" else null,
+                                    ) { v -> keep(query); app.settings.set(s, v) }
+                                } else {
+                                    NavRow(
+                                        s.title,
+                                        where,
+                                        if (values[s.key] == null) null else ConfigDocument.describe(s, values[s.key]).take(12),
+                                        divider = !last,
+                                    ) {
+                                        keep(query)
+                                        nav.open(routeOf(s.key) ?: "setting?key=${s.key}")
+                                    }
+                                }
                             }
                         }
-                    }
-                }
                 }
                 if (results.size > limit) {
                     CloseCard()
                     NavRow("再显示 ${minOf(60, results.size - limit)} 项", null, divider = false) { limit += 60 }
                 }
                 CloseCard()
-                androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
 
-/** 功能说明（设计 004）：用途、当前值、默认值、生效时机、旧版对应、分层覆盖、所在页面。 */
+/** 功能说明：用途、当前值、默认值、生效时机、旧版对应、分层覆盖、所在页面。 */
 @Composable
 fun SettingDetailPage(route: String) {
     val app = ModuleApp.instance
@@ -198,7 +242,8 @@ fun SettingDetailPage(route: String) {
         ConfigScope.LAYERS.drop(1).forEach { (l, label) ->
             stored[ConfigScope.key(l, s.key)]?.let { ValueRow("$label 覆盖", null, ConfigDocument.describe(s, it)) }
         }
-        routeOf(s.key)?.let { r -> NavRow("去设置页修改", ROUTE_TITLES[r] ?: r, "前往") { nav.open(r) } }
-        NavRow("运行证据", "在诊断中心看对应功能是否生效", "查看", divider = false) { nav.open("diagnostics") }
+        routeOf(s.key)?.let { dest ->
+            NavRow("去所在设置页", ROUTE_TITLES[dest], "打开", divider = false) { nav.open(dest) }
+        }
     }
 }

@@ -1,0 +1,1871 @@
+# ClearKit Release AAR JVM 二进制 ABI 快照（KT-83410 待 Kotlin 2.5.20 切原生 abiValidation）
+public final class io.github.wzgrx.clearkit.view.ClearViewColors {
+  public boolean equals(java.lang.Object);
+  public final boolean component29();
+  public final boolean getDark();
+  public final int component1();
+  public final int component10();
+  public final int component11();
+  public final int component12();
+  public final int component13();
+  public final int component14();
+  public final int component15();
+  public final int component16();
+  public final int component17();
+  public final int component18();
+  public final int component19();
+  public final int component2();
+  public final int component20();
+  public final int component21();
+  public final int component22();
+  public final int component23();
+  public final int component24();
+  public final int component25();
+  public final int component26();
+  public final int component27();
+  public final int component28();
+  public final int component3();
+  public final int component30();
+  public final int component31();
+  public final int component32();
+  public final int component33();
+  public final int component34();
+  public final int component35();
+  public final int component36();
+  public final int component37();
+  public final int component38();
+  public final int component39();
+  public final int component4();
+  public final int component40();
+  public final int component41();
+  public final int component42();
+  public final int component43();
+  public final int component44();
+  public final int component45();
+  public final int component46();
+  public final int component47();
+  public final int component48();
+  public final int component5();
+  public final int component50();
+  public final int component51();
+  public final int component52();
+  public final int component6();
+  public final int component7();
+  public final int component8();
+  public final int component9();
+  public final int getAccent();
+  public final int getAccentInk();
+  public final int getAccentSoft();
+  public final int getChipBorder();
+  public final int getCodeBorder();
+  public final int getCodeSurface();
+  public final int getCodeText();
+  public final int getDanger();
+  public final int getDangerSoft();
+  public final int getFieldBorder();
+  public final int getGround();
+  public final int getHandle();
+  public final int getHero();
+  public final int getHeroLiveDotColor();
+  public final int getHighlight();
+  public final int getInfo();
+  public final int getInfoSoft();
+  public final int getInverseAccent();
+  public final int getInverseSurface();
+  public final int getLine();
+  public final int getMuted();
+  public final int getOk();
+  public final int getOkSoft();
+  public final int getOnAccent();
+  public final int getOnDanger();
+  public final int getOnDangerSoft();
+  public final int getOnHero();
+  public final int getOnHeroSecondary();
+  public final int getOnInfoSoft();
+  public final int getOnInverseAccent();
+  public final int getOnInverseSurface();
+  public final int getOnOk();
+  public final int getOnOkSoft();
+  public final int getOnWarn();
+  public final int getOnWarnSoft();
+  public final int getOutline();
+  public final int getPressed();
+  public final int getRecessed();
+  public final int getScrim();
+  public final int getSeg();
+  public final int getSegOn();
+  public final int getSurface();
+  public final int getSurfaceElevated();
+  public final int getSwitchOff();
+  public final int getText();
+  public final int getTextDisabled();
+  public final int getTextSecondary();
+  public final int getTextTertiary();
+  public final int getWarn();
+  public final int getWarnSoft();
+  public final io.github.wzgrx.clearkit.view.ClearViewColors copy(int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, boolean, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, io.github.wzgrx.clearkit.view.ClearViewPreviewPalette, int, int, int);
+  public final io.github.wzgrx.clearkit.view.ClearViewPreviewPalette component49();
+  public final io.github.wzgrx.clearkit.view.ClearViewPreviewPalette getPreview();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.ClearViewColors(int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, boolean, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, io.github.wzgrx.clearkit.view.ClearViewPreviewPalette, int, int, int);
+  public io.github.wzgrx.clearkit.view.ClearViewColors(int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, boolean, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, io.github.wzgrx.clearkit.view.ClearViewPreviewPalette, int, int, int, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.ClearViewColors copy$default(io.github.wzgrx.clearkit.view.ClearViewColors, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, boolean, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, int, io.github.wzgrx.clearkit.view.ClearViewPreviewPalette, int, int, int, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.ClearViewColorsKt {
+  public static final double viewContrastRatio(int, int);
+  public static final int bestOnColor(int, int, int);
+  public static final int computeViewHeroLiveDotColor(int, int);
+  public static final io.github.wzgrx.clearkit.view.ClearViewColors clearViewColors(io.github.wzgrx.clearkit.view.ViewAccent, boolean);
+  public static final io.github.wzgrx.clearkit.view.ClearViewColors clearViewColors(io.github.wzgrx.clearkit.view.ViewAccent, boolean, boolean);
+  public static final io.github.wzgrx.clearkit.view.ClearViewColors clearViewColors(java.lang.String, boolean);
+  public static final io.github.wzgrx.clearkit.view.ClearViewColors clearViewColors(java.lang.String, boolean, io.github.wzgrx.clearkit.view.ViewAccent);
+  public static final io.github.wzgrx.clearkit.view.ClearViewColors clearViewColors(java.lang.String, boolean, io.github.wzgrx.clearkit.view.ViewAccent, boolean);
+  public static final java.lang.Integer parseViewAccent(java.lang.String);
+  public static int bestOnColor$default(int, int, int, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.ClearViewColors clearViewColors$default(io.github.wzgrx.clearkit.view.ViewAccent, boolean, boolean, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.ClearViewColors clearViewColors$default(java.lang.String, boolean, io.github.wzgrx.clearkit.view.ViewAccent, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.ClearViewPreviewPalette {
+  public boolean equals(java.lang.Object);
+  public final int component1();
+  public final int component10();
+  public final int component11();
+  public final int component12();
+  public final int component2();
+  public final int component3();
+  public final int component4();
+  public final int component5();
+  public final int component6();
+  public final int component7();
+  public final int component8();
+  public final int component9();
+  public final int getHomeIndicator();
+  public final int getMediaStage();
+  public final int getMediaSurface();
+  public final int getOnMedia();
+  public final int getOnMediaMuted();
+  public final int getOnMediaSecondary();
+  public final int getOnOverlayContext();
+  public final int getOverlayChip();
+  public final int getOverlayChipContext();
+  public final int getOverlayChipStruck();
+  public final int getOverlayDanger();
+  public final int getPhoneBezel();
+  public final io.github.wzgrx.clearkit.view.ClearViewPreviewPalette copy(int, int, int, int, int, int, int, int, int, int, int, int);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.ClearViewPreviewPalette();
+  public io.github.wzgrx.clearkit.view.ClearViewPreviewPalette(int, int, int, int, int, int, int, int, int, int, int, int);
+  public io.github.wzgrx.clearkit.view.ClearViewPreviewPalette(int, int, int, int, int, int, int, int, int, int, int, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final io.github.wzgrx.clearkit.view.ClearViewPreviewPalette$Companion Companion;
+  public static io.github.wzgrx.clearkit.view.ClearViewPreviewPalette copy$default(io.github.wzgrx.clearkit.view.ClearViewPreviewPalette, int, int, int, int, int, int, int, int, int, int, int, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.ClearViewPreviewPalette$Companion {
+  public final io.github.wzgrx.clearkit.view.ClearViewPreviewPalette forTheme(boolean);
+  public final io.github.wzgrx.clearkit.view.ClearViewPreviewPalette getDark();
+  public final io.github.wzgrx.clearkit.view.ClearViewPreviewPalette getLight();
+  public io.github.wzgrx.clearkit.view.ClearViewPreviewPalette$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.FloatRgb$Companion {
+  public final io.github.wzgrx.clearkit.view.FloatRgb fromArgb(int);
+  public io.github.wzgrx.clearkit.view.FloatRgb$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.FloatingPointerStream {
+  public final boolean isActive();
+  public final boolean onDown(int);
+  public final boolean onEnd();
+  public final boolean onMove(int);
+  public final boolean onSecondaryPointerDown();
+  public io.github.wzgrx.clearkit.view.FloatingPointerStream();
+  public static final int INVALID_POINTER = -1;
+  public static final io.github.wzgrx.clearkit.view.FloatingPointerStream$Companion Companion;
+}
+public final class io.github.wzgrx.clearkit.view.FloatingPointerStream$Companion {
+  public io.github.wzgrx.clearkit.view.FloatingPointerStream$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.FloatingViewportReflow {
+  public final boolean isInteracting();
+  public final void beginInteraction();
+  public final void endInteraction();
+  public final void requestOrDefer(kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public io.github.wzgrx.clearkit.view.FloatingViewportReflow();
+}
+public final class io.github.wzgrx.clearkit.view.HostActivityDestroyWatcher {
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> watch(android.app.Activity, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public static final io.github.wzgrx.clearkit.view.HostActivityDestroyWatcher INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostAdaptCard {
+  public final boolean isCollapsedToPill();
+  public final boolean isShowing();
+  public final io.github.wzgrx.clearkit.view.HostAdaptCardState getState();
+  public final void collapseToEdgePill(android.app.Activity, java.lang.String);
+  public final void dismiss();
+  public final void dismiss(boolean);
+  public final void dismiss(boolean, boolean);
+  public final void dismiss(boolean, boolean, boolean);
+  public final void moveTo(android.app.Activity);
+  public final void moveTo(android.app.Activity, boolean);
+  public final void show(android.app.Activity, io.github.wzgrx.clearkit.view.HostAdaptCardState);
+  public final void show(android.app.Activity, io.github.wzgrx.clearkit.view.HostAdaptCardState, boolean);
+  public final void updateColors(io.github.wzgrx.clearkit.view.ClearViewColors);
+  public final void updateProgress(float);
+  public final void updateProgress(float, java.lang.String);
+  public final void updateProgress(float, java.lang.String, java.lang.String);
+  public io.github.wzgrx.clearkit.view.HostAdaptCard(io.github.wzgrx.clearkit.view.ClearViewColors);
+  public static void dismiss$default(io.github.wzgrx.clearkit.view.HostAdaptCard, boolean, boolean, boolean, int, java.lang.Object);
+  public static void moveTo$default(io.github.wzgrx.clearkit.view.HostAdaptCard, android.app.Activity, boolean, int, java.lang.Object);
+  public static void show$default(io.github.wzgrx.clearkit.view.HostAdaptCard, android.app.Activity, io.github.wzgrx.clearkit.view.HostAdaptCardState, boolean, int, java.lang.Object);
+  public static void updateProgress$default(io.github.wzgrx.clearkit.view.HostAdaptCard, float, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostAdaptCard$CardHolder$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.view.HostAdaptCardMode extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostAdaptCardMode> {
+  public static final io.github.wzgrx.clearkit.view.HostAdaptCardMode ADAPTING;
+  public static final io.github.wzgrx.clearkit.view.HostAdaptCardMode NOTICE;
+  public static final io.github.wzgrx.clearkit.view.HostAdaptCardMode RESULT;
+  public static final io.github.wzgrx.clearkit.view.HostAdaptCardMode WARNING;
+  public static io.github.wzgrx.clearkit.view.HostAdaptCardMode valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostAdaptCardMode[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostAdaptCardMode> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostAdaptCardState {
+  public boolean equals(java.lang.Object);
+  public final boolean component7();
+  public final boolean getIndeterminate();
+  public final io.github.wzgrx.clearkit.view.HostAdaptCardMode component1();
+  public final io.github.wzgrx.clearkit.view.HostAdaptCardMode getMode();
+  public final io.github.wzgrx.clearkit.view.HostAdaptCardState copy(io.github.wzgrx.clearkit.view.HostAdaptCardMode, java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone, java.lang.Float, boolean, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, long, java.lang.String);
+  public final io.github.wzgrx.clearkit.view.HostToastTone component5();
+  public final io.github.wzgrx.clearkit.view.HostToastTone getTone();
+  public final java.lang.Float component6();
+  public final java.lang.Float getProgress();
+  public final java.lang.String component10();
+  public final java.lang.String component12();
+  public final java.lang.String component14();
+  public final java.lang.String component17();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component4();
+  public final java.lang.String component8();
+  public final java.lang.String component9();
+  public final java.lang.String getCollapsedPillLabel();
+  public final java.lang.String getCounterLeft();
+  public final java.lang.String getCounterRight();
+  public final java.lang.String getHeadActionLabel();
+  public final java.lang.String getPrimaryActionLabel();
+  public final java.lang.String getSecondaryActionLabel();
+  public final java.lang.String getStatusBadge();
+  public final java.lang.String getSubtitle();
+  public final java.lang.String getTitle();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component11();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component13();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component15();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnHeadAction();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnPrimaryAction();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnSecondaryAction();
+  public final long component16();
+  public final long getAutoCloseMs();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostAdaptCardState(io.github.wzgrx.clearkit.view.HostAdaptCardMode, java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone, java.lang.Float, boolean, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, java.lang.String, kotlin.jvm.functions.Function0, java.lang.String, kotlin.jvm.functions.Function0, long, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostAdaptCardState(io.github.wzgrx.clearkit.view.HostAdaptCardMode, java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone, java.lang.Float, boolean, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, long, java.lang.String);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostAdaptCardState copy$default(io.github.wzgrx.clearkit.view.HostAdaptCardState, io.github.wzgrx.clearkit.view.HostAdaptCardMode, java.lang.String, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone, java.lang.Float, boolean, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, java.lang.String, kotlin.jvm.functions.Function0, java.lang.String, kotlin.jvm.functions.Function0, long, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostAdaptSuppressionPolicy {
+  public final boolean isSuitable(android.app.Activity, boolean);
+  public final boolean isSuitable(boolean, boolean, boolean, boolean, boolean);
+  public static boolean isSuitable$default(io.github.wzgrx.clearkit.view.HostAdaptSuppressionPolicy, android.app.Activity, boolean, int, java.lang.Object);
+  public static boolean isSuitable$default(io.github.wzgrx.clearkit.view.HostAdaptSuppressionPolicy, boolean, boolean, boolean, boolean, boolean, int, java.lang.Object);
+  public static final io.github.wzgrx.clearkit.view.HostAdaptSuppressionPolicy INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostBackDedup {
+  public final boolean isRepeated(long);
+  public final void reset();
+  public io.github.wzgrx.clearkit.view.HostBackDedup();
+  public io.github.wzgrx.clearkit.view.HostBackDedup(long);
+  public io.github.wzgrx.clearkit.view.HostBackDedup(long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostBackDedup$Companion Companion;
+  public static final long DEFAULT_WINDOW_MS = 140l;
+}
+public final class io.github.wzgrx.clearkit.view.HostBackDedup$Companion {
+  public io.github.wzgrx.clearkit.view.HostBackDedup$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostBackDispatcherCompat {
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function2<? super java.lang.Float, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function2<? super java.lang.Float, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.app.Activity, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.view.View, android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.view.View, android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function2<? super java.lang.Float, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.view.View, android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function2<? super java.lang.Float, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.view.View, android.app.Activity, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> register(android.view.View, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public static final int EDGE_LEFT = 0;
+  public static final int EDGE_RIGHT = 1;
+  public static final io.github.wzgrx.clearkit.view.HostBackDispatcherCompat INSTANCE;
+  public static kotlin.jvm.functions.Function0 register$default(io.github.wzgrx.clearkit.view.HostBackDispatcherCompat, android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static kotlin.jvm.functions.Function0 register$default(io.github.wzgrx.clearkit.view.HostBackDispatcherCompat, android.view.View, android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostCapsuleConfig {
+  public boolean equals(java.lang.Object);
+  public final boolean component10();
+  public final boolean component11();
+  public final boolean component12();
+  public final boolean component3();
+  public final boolean component9();
+  public final boolean getActiveIndicator();
+  public final boolean getEnableDragToHide();
+  public final boolean getInitialRightEdge();
+  public final boolean getProtectTouch();
+  public final boolean getShowGridDotsIcon();
+  public final float component4();
+  public final float component6();
+  public final float component7();
+  public final float getCollapsedAlpha();
+  public final float getInitialVerticalFraction();
+  public final float getRestingAlpha();
+  public final io.github.wzgrx.clearkit.view.HostCapsuleConfig copy(java.lang.String, io.github.wzgrx.clearkit.view.HostCapsuleSize, boolean, float, long, float, float, java.lang.String, boolean, boolean, boolean, boolean);
+  public final io.github.wzgrx.clearkit.view.HostCapsuleSize component2();
+  public final io.github.wzgrx.clearkit.view.HostCapsuleSize getSize();
+  public final java.lang.String component1();
+  public final java.lang.String component8();
+  public final java.lang.String getBadgeText();
+  public final java.lang.String getContentDescription();
+  public final long component5();
+  public final long getIdleCollapseDelayMs();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostCapsuleConfig();
+  public io.github.wzgrx.clearkit.view.HostCapsuleConfig(java.lang.String, io.github.wzgrx.clearkit.view.HostCapsuleSize, boolean, float, long, float, float, java.lang.String, boolean, boolean, boolean, boolean);
+  public io.github.wzgrx.clearkit.view.HostCapsuleConfig(java.lang.String, io.github.wzgrx.clearkit.view.HostCapsuleSize, boolean, float, long, float, float, java.lang.String, boolean, boolean, boolean, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostCapsuleConfig copy$default(io.github.wzgrx.clearkit.view.HostCapsuleConfig, java.lang.String, io.github.wzgrx.clearkit.view.HostCapsuleSize, boolean, float, long, float, float, java.lang.String, boolean, boolean, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostCapsuleMetrics {
+  public final boolean snapToRightEdge(float, float, float);
+  public final kotlin.Pair<java.lang.Integer, java.lang.Integer> touchDp(io.github.wzgrx.clearkit.view.HostCapsuleSize, boolean);
+  public final kotlin.Pair<java.lang.Integer, java.lang.Integer> visualDp(io.github.wzgrx.clearkit.view.HostCapsuleSize, boolean);
+  public static final int HANDLE_HEIGHT_DP = 44;
+  public static final int HANDLE_WIDTH_DP = 6;
+  public static final int TOUCH_MIN_DP = 48;
+  public static final io.github.wzgrx.clearkit.view.HostCapsuleMetrics INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostCapsuleSize extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostCapsuleSize> {
+  public final int getVisualHeightDp();
+  public final int getVisualWidthDp();
+  public static final io.github.wzgrx.clearkit.view.HostCapsuleSize LARGE;
+  public static final io.github.wzgrx.clearkit.view.HostCapsuleSize MEDIUM;
+  public static final io.github.wzgrx.clearkit.view.HostCapsuleSize SMALL;
+  public static io.github.wzgrx.clearkit.view.HostCapsuleSize valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostCapsuleSize[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostCapsuleSize> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostContextIsolation {
+  public final android.content.Context viewContext(android.content.Context);
+  public final android.content.Context wrapTheme(android.content.Context, boolean);
+  public final float resolveReferenceDensity(java.lang.Float, float);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetrics(android.content.Context);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetrics(android.content.Context, boolean);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetrics(android.content.Context, boolean, float);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetricsPure(float, float, float);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetricsPure(float, float, float, float);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetricsPure(float, float, float, float, boolean);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetricsPure(float, float, float, float, boolean, boolean);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetricsPure(float, float, float, float, boolean, boolean, float);
+  public static final float MAX_DENSITY_DRIFT_RATIO = 0.15f;
+  public static final float MAX_FONT_SCALE = 1.35f;
+  public static final float MIN_FONT_SCALE = 0.85f;
+  public static final io.github.wzgrx.clearkit.view.HostContextIsolation INSTANCE;
+  public static io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetrics$default(io.github.wzgrx.clearkit.view.HostContextIsolation, android.content.Context, boolean, float, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostUiMetrics resolveSafeMetricsPure$default(io.github.wzgrx.clearkit.view.HostContextIsolation, float, float, float, float, boolean, boolean, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostDecorLayers {
+  public final void raise(android.view.View);
+  public final void raise(android.view.View, float);
+  public final void raise(android.view.View, float, boolean);
+  public static final float ELEVATION_ADAPT_CARD_DP = 10.0f;
+  public static final float ELEVATION_CAPSULE_DP = 6.0f;
+  public static final float ELEVATION_FLOATING_PANEL_DP = 16.0f;
+  public static final float ELEVATION_SHEET_DP = 18.0f;
+  public static final float ELEVATION_TOAST_DP = 8.0f;
+  public static final float ELEVATION_TOOL_PANEL_DP = 7.0f;
+  public static final int TOUCH_LAYER_ADAPT_CARD = 11;
+  public static final int TOUCH_LAYER_CAPSULE = 0;
+  public static final int TOUCH_LAYER_TOAST = 10;
+  public static final int TOUCH_LAYER_TOOL_PANEL = 5;
+  public static final io.github.wzgrx.clearkit.view.HostDecorLayers INSTANCE;
+  public static void raise$default(io.github.wzgrx.clearkit.view.HostDecorLayers, android.view.View, float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostDialog {
+  public final android.app.Dialog getDialog();
+  public final boolean isShowing();
+  public final void dismiss();
+  public io.github.wzgrx.clearkit.view.HostDialog(android.app.Dialog, kotlin.jvm.functions.Function0, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostDialog$Companion Companion;
+}
+public final class io.github.wzgrx.clearkit.view.HostDialog$Companion {
+  public final io.github.wzgrx.clearkit.view.HostDialog confirm(android.app.Activity, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostDialog input(android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostDialog multiChoice(android.app.Activity, java.lang.String, java.util.List<java.lang.String>, java.util.Set<java.lang.Integer>, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.util.List<java.lang.String>, java.lang.String, java.lang.String, java.lang.String, java.util.Set<java.lang.Integer>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.util.Set<java.lang.Integer>, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostDialog numberInput(android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, int, int, int, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Integer, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostDialog show(android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, boolean, boolean, int, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostDialog singleChoice(android.app.Activity, java.lang.String, java.util.List<java.lang.String>, int, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.util.List<java.lang.String>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostDialog textInput(android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostDialog threeAction(android.app.Activity, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void dismissOwned(android.app.Activity);
+  public io.github.wzgrx.clearkit.view.HostDialog$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+  public static io.github.wzgrx.clearkit.view.HostDialog confirm$default(io.github.wzgrx.clearkit.view.HostDialog$Companion, android.app.Activity, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostDialog input$default(io.github.wzgrx.clearkit.view.HostDialog$Companion, android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostDialog multiChoice$default(io.github.wzgrx.clearkit.view.HostDialog$Companion, android.app.Activity, java.lang.String, java.util.List, java.util.Set, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.util.List, java.lang.String, java.lang.String, java.lang.String, java.util.Set, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostDialog numberInput$default(io.github.wzgrx.clearkit.view.HostDialog$Companion, android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, int, int, int, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Integer, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostDialog show$default(io.github.wzgrx.clearkit.view.HostDialog$Companion, android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, boolean, boolean, int, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function2, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostDialog singleChoice$default(io.github.wzgrx.clearkit.view.HostDialog$Companion, android.app.Activity, java.lang.String, java.util.List, int, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.util.List, java.lang.String, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostDialog textInput$default(io.github.wzgrx.clearkit.view.HostDialog$Companion, android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostDialog threeAction$default(io.github.wzgrx.clearkit.view.HostDialog$Companion, android.app.Activity, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostEdgeInsets {
+  public boolean equals(java.lang.Object);
+  public final int component1();
+  public final int component2();
+  public final int component3();
+  public final int component4();
+  public final int getBottom();
+  public final int getLeft();
+  public final int getRight();
+  public final int getTop();
+  public final io.github.wzgrx.clearkit.view.HostEdgeInsets copy(int, int, int, int);
+  public final io.github.wzgrx.clearkit.view.HostTouchBox safeBounds(int, int, int, int);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostEdgeInsets();
+  public io.github.wzgrx.clearkit.view.HostEdgeInsets(int, int, int, int);
+  public io.github.wzgrx.clearkit.view.HostEdgeInsets(int, int, int, int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostEdgeInsets copy$default(io.github.wzgrx.clearkit.view.HostEdgeInsets, int, int, int, int, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostTouchBox safeBounds$default(io.github.wzgrx.clearkit.view.HostEdgeInsets, int, int, int, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostEditDiscardGuard {
+  public final boolean getConfirmingDiscard();
+  public final kotlin.Pair<java.lang.Boolean, java.lang.Boolean> onRequestDismiss();
+  public final void onExplicitDiscard();
+  public final void onKeepEditing();
+  public final void onReset();
+  public io.github.wzgrx.clearkit.view.HostEditDiscardGuard(kotlin.jvm.functions.Function0<java.lang.Boolean>);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingCapsule {
+  public final boolean isAttached();
+  public final boolean isCollapsed();
+  public final boolean isOnRightEdge();
+  public final boolean isSessionHidden();
+  public final float getPersistedVerticalFraction();
+  public final io.github.wzgrx.clearkit.view.HostTouchBox currentAnchorBox();
+  public final kotlin.jvm.functions.Function1<java.lang.Boolean, kotlin.Unit> getOnSessionHiddenChanged();
+  public final kotlin.jvm.functions.Function2<java.lang.Boolean, java.lang.Float, kotlin.Unit> getOnPositionChanged();
+  public final void attach(android.app.Activity);
+  public final void detach();
+  public final void hideForSession();
+  public final void hideForSession(boolean);
+  public final void raise();
+  public final void restoreFromSessionHide();
+  public final void setActiveIndicator(boolean);
+  public final void setCollapsed(boolean);
+  public final void setOnPositionChanged(kotlin.jvm.functions.Function2<? super java.lang.Boolean, ? super java.lang.Float, kotlin.Unit>);
+  public final void setOnSessionHiddenChanged(kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final void setVisible(boolean);
+  public final void updateColors(io.github.wzgrx.clearkit.view.ClearViewColors);
+  public io.github.wzgrx.clearkit.view.HostFloatingCapsule(io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostCapsuleConfig, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostFloatingCapsule(io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostCapsuleConfig, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostTouchBox, ? super java.lang.Boolean, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public static final int ACTION_HIDE_ID = 1128988673;
+  public static final io.github.wzgrx.clearkit.view.HostFloatingCapsule$Companion Companion;
+  public static void hideForSession$default(io.github.wzgrx.clearkit.view.HostFloatingCapsule, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingCapsule$Companion {
+  public io.github.wzgrx.clearkit.view.HostFloatingCapsule$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingColdStart<K> {
+  public final long sweep(K, long[], kotlin.jvm.functions.Function1<? super java.lang.Long, java.lang.Boolean>);
+  public final void retryForWindowToken(K, long, long[], kotlin.jvm.functions.Function0<java.lang.Boolean>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public io.github.wzgrx.clearkit.view.HostFloatingColdStart(io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker, kotlin.jvm.functions.Function2, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostFloatingColdStart(io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker<K>);
+  public io.github.wzgrx.clearkit.view.HostFloatingColdStart(io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker<K>, kotlin.jvm.functions.Function2<? super java.lang.Long, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.Unit>);
+  public static final io.github.wzgrx.clearkit.view.HostFloatingColdStart$Companion Companion;
+  public static long sweep$default(io.github.wzgrx.clearkit.view.HostFloatingColdStart, java.lang.Object, long[], kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static void retryForWindowToken$default(io.github.wzgrx.clearkit.view.HostFloatingColdStart, java.lang.Object, long, long[], kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingColdStart$Companion {
+  public final long[] getCOLD_SWEEP_MS();
+  public final long[] getTOKEN_RETRY_DELAYS_MS();
+  public io.github.wzgrx.clearkit.view.HostFloatingColdStart$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker<K> {
+  public final boolean claimAttach(K, long);
+  public final boolean confirmAttached(K, long);
+  public final boolean isGenerationCurrent(K, long);
+  public final boolean releaseAttachClaim(K, long);
+  public final io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State stateOf(K);
+  public final long detach(K);
+  public final long generationOf(K);
+  public final long requestAttach(K);
+  public final void clear();
+  public final void remove(K);
+  public io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker();
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State> {
+  public static final io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State ATTACHED;
+  public static final io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State DETACHED;
+  public static final io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State PENDING_ATTACH;
+  public static io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker$State> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingPanel {
+  public final boolean isShowing();
+  public final void dismiss();
+  public final void setLocked(boolean);
+  public final void setOpacityPct(int, boolean);
+  public final void updateColors(io.github.wzgrx.clearkit.view.ClearViewColors);
+  public io.github.wzgrx.clearkit.view.HostFloatingPanel(java.lang.ref.WeakReference, android.widget.FrameLayout, android.widget.FrameLayout, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostFloatingPanelConfig, kotlin.jvm.functions.Function4, kotlin.jvm.functions.Function0, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostFloatingPanel$Companion Companion;
+  public static void setOpacityPct$default(io.github.wzgrx.clearkit.view.HostFloatingPanel, int, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingPanel$Companion {
+  public final io.github.wzgrx.clearkit.view.HostFloatingPanel show(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostFloatingPanelConfig, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>, kotlin.jvm.functions.Function4<? super java.lang.Float, ? super java.lang.Float, ? super java.lang.Integer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>);
+  public io.github.wzgrx.clearkit.view.HostFloatingPanel$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+  public static io.github.wzgrx.clearkit.view.HostFloatingPanel show$default(io.github.wzgrx.clearkit.view.HostFloatingPanel$Companion, android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostFloatingPanelConfig, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function4, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function2, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingPanelConfig {
+  public boolean equals(java.lang.Object);
+  public final boolean component10();
+  public final boolean component11();
+  public final boolean component12();
+  public final boolean getLocked();
+  public final boolean getPassThroughOutside();
+  public final boolean getResizable();
+  public final float component14();
+  public final float component7();
+  public final float component8();
+  public final float getIdleAlpha();
+  public final float getInitialNormX();
+  public final float getInitialNormY();
+  public final int component3();
+  public final int component4();
+  public final int component5();
+  public final int component6();
+  public final int component9();
+  public final int getInitialHeightDp();
+  public final int getInitialWidthDp();
+  public final int getMinHeightDp();
+  public final int getMinWidthDp();
+  public final int getOpacityPct();
+  public final io.github.wzgrx.clearkit.view.HostFloatingPanelConfig copy(java.lang.String, java.lang.String, int, int, int, int, float, float, int, boolean, boolean, boolean, long, float);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getSubtitle();
+  public final java.lang.String getTitle();
+  public final long component13();
+  public final long getIdleFadeDelayMs();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostFloatingPanelConfig(java.lang.String, java.lang.String, int, int, int, int, float, float, int, boolean, boolean, boolean, long, float);
+  public io.github.wzgrx.clearkit.view.HostFloatingPanelConfig(java.lang.String, java.lang.String, int, int, int, int, float, float, int, boolean, boolean, boolean, long, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostFloatingPanelConfig copy$default(io.github.wzgrx.clearkit.view.HostFloatingPanelConfig, java.lang.String, java.lang.String, int, int, int, int, float, float, int, boolean, boolean, boolean, long, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingPanelMath {
+  public final int enforceReadabilityOpacityPct(int, boolean, boolean);
+  public final kotlin.Pair<java.lang.Float, java.lang.Float> normalizePosition(int, int, int, int, int, int, int, int, int);
+  public final kotlin.Pair<java.lang.Integer, java.lang.Integer> denormalizePosition(float, float, int, int, int, int, int, int, int);
+  public final kotlin.Triple<java.lang.Integer, java.lang.Integer, java.lang.Integer> computeDualCornerResize(boolean, int, int, int, int, int, int, int, int, int, int, int, int, int);
+  public static final int MAX_OPACITY_PCT = 100;
+  public static final int MIN_OPACITY_PCT = 20;
+  public static final io.github.wzgrx.clearkit.view.HostFloatingPanelMath INSTANCE;
+  public static int enforceReadabilityOpacityPct$default(io.github.wzgrx.clearkit.view.HostFloatingPanelMath, int, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingPosition {
+  public boolean equals(java.lang.Object);
+  public final boolean component1();
+  public final boolean getRightEdge();
+  public final float component2();
+  public final float getYFraction();
+  public final io.github.wzgrx.clearkit.view.HostFloatingPosition copy(boolean, float);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostFloatingPosition();
+  public io.github.wzgrx.clearkit.view.HostFloatingPosition(boolean, float);
+  public io.github.wzgrx.clearkit.view.HostFloatingPosition(boolean, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostFloatingPosition copy$default(io.github.wzgrx.clearkit.view.HostFloatingPosition, boolean, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingPositionStore {
+  public final io.github.wzgrx.clearkit.view.HostPositionSnapshot load();
+  public final io.github.wzgrx.clearkit.view.HostPositionSnapshot mergeSave(java.util.Map<java.lang.String, io.github.wzgrx.clearkit.view.HostFloatingPosition>);
+  public final io.github.wzgrx.clearkit.view.HostPositionSnapshot mergeSave(java.util.Map<java.lang.String, io.github.wzgrx.clearkit.view.HostFloatingPosition>, long);
+  public final io.github.wzgrx.clearkit.view.HostPositionSnapshot resetAll();
+  public io.github.wzgrx.clearkit.view.HostFloatingPositionStore(java.io.File);
+  public static final int MAX_KEY_LENGTH = 96;
+  public static final io.github.wzgrx.clearkit.view.HostFloatingPositionStore$Companion Companion;
+  public static final java.lang.String FORMAT_V2_HEADER = "# clearkit-pos-v2";
+  public static final java.lang.String RESET_KEY = "_reset";
+  public static final long MAX_FILE_BYTES = 65536l;
+  public static io.github.wzgrx.clearkit.view.HostPositionSnapshot mergeSave$default(io.github.wzgrx.clearkit.view.HostFloatingPositionStore, java.util.Map, long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingPositionStore$Companion {
+  public io.github.wzgrx.clearkit.view.HostFloatingPositionStore$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostGateOrder {
+  public final <T> T pick(java.util.List<? extends T>, kotlin.jvm.functions.Function1<? super T, java.lang.Integer>, kotlin.jvm.functions.Function1<? super T, java.lang.Boolean>);
+  public static final io.github.wzgrx.clearkit.view.HostGateOrder INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostGestureOwner<T> {
+  public final T getOwner();
+  public final T route(int, kotlin.jvm.functions.Function0<? extends T>);
+  public final void reset();
+  public io.github.wzgrx.clearkit.view.HostGestureOwner();
+  public static final int ACTION_CANCEL = 3;
+  public static final int ACTION_DOWN = 0;
+  public static final int ACTION_UP = 1;
+  public static final io.github.wzgrx.clearkit.view.HostGestureOwner$Companion Companion;
+}
+public final class io.github.wzgrx.clearkit.view.HostGestureOwner$Companion {
+  public io.github.wzgrx.clearkit.view.HostGestureOwner$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostGlassSurfaceColors {
+  public boolean equals(java.lang.Object);
+  public final boolean component6();
+  public final boolean isDark();
+  public final int component1();
+  public final int component2();
+  public final int component3();
+  public final int component4();
+  public final int component5();
+  public final int getBorderArgb();
+  public final int getDominantArgb();
+  public final int getOnSurfaceArgb();
+  public final int getOnSurfaceSecondaryArgb();
+  public final int getSurfaceArgb();
+  public final io.github.wzgrx.clearkit.view.HostGlassSurfaceColors copy(int, int, int, int, int, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostGlassSurfaceColors(int, int, int, int, int, boolean);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostGlassSurfaceColors copy$default(io.github.wzgrx.clearkit.view.HostGlassSurfaceColors, int, int, int, int, int, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostHaptic extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostHaptic> {
+  public static final io.github.wzgrx.clearkit.view.HostHaptic CONFIRM;
+  public static final io.github.wzgrx.clearkit.view.HostHaptic LONG_PRESS;
+  public static final io.github.wzgrx.clearkit.view.HostHaptic REJECT;
+  public static final io.github.wzgrx.clearkit.view.HostHaptic TICK;
+  public static final io.github.wzgrx.clearkit.view.HostHaptic TOGGLE_OFF;
+  public static final io.github.wzgrx.clearkit.view.HostHaptic TOGGLE_ON;
+  public static io.github.wzgrx.clearkit.view.HostHaptic valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostHaptic[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostHaptic> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostHaptics {
+  public final int resolveConstant(io.github.wzgrx.clearkit.view.HostHaptic, int);
+  public final void perform(android.view.View, io.github.wzgrx.clearkit.view.HostHaptic, boolean);
+  public static final io.github.wzgrx.clearkit.view.HostHaptics INSTANCE;
+  public static int resolveConstant$default(io.github.wzgrx.clearkit.view.HostHaptics, io.github.wzgrx.clearkit.view.HostHaptic, int, int, java.lang.Object);
+  public static void perform$default(io.github.wzgrx.clearkit.view.HostHaptics, android.view.View, io.github.wzgrx.clearkit.view.HostHaptic, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostHaptics$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.view.HostIcon extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostIcon> {
+  public final boolean getAutoMirror();
+  public static final io.github.wzgrx.clearkit.view.HostIcon Alert;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Back;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Check;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Chevron;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Close;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Copy;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Eye;
+  public static final io.github.wzgrx.clearkit.view.HostIcon GridDots;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Info;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Lock;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Minus;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Plus;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Refresh;
+  public static final io.github.wzgrx.clearkit.view.HostIcon ResizeLeft;
+  public static final io.github.wzgrx.clearkit.view.HostIcon ResizeRight;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Search;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Settings;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Sparkle;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Trash;
+  public static final io.github.wzgrx.clearkit.view.HostIcon Undo;
+  public static io.github.wzgrx.clearkit.view.HostIcon valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostIcon[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostIcon> getEntries();
+}
+public abstract class io.github.wzgrx.clearkit.view.HostIconPrimitive {
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostIconPrimitive$Arc extends io.github.wzgrx.clearkit.view.HostIconPrimitive {
+  public boolean equals(java.lang.Object);
+  public final float component1();
+  public final float component2();
+  public final float component3();
+  public final float component4();
+  public final float component5();
+  public final float component6();
+  public final float getBottom();
+  public final float getLeft();
+  public final float getRight();
+  public final float getStartAngle();
+  public final float getSweepAngle();
+  public final float getTop();
+  public final io.github.wzgrx.clearkit.view.HostIconPrimitive$Arc copy(float, float, float, float, float, float);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive$Arc(float, float, float, float, float, float);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostIconPrimitive$Arc copy$default(io.github.wzgrx.clearkit.view.HostIconPrimitive$Arc, float, float, float, float, float, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostIconPrimitive$Circle extends io.github.wzgrx.clearkit.view.HostIconPrimitive {
+  public boolean equals(java.lang.Object);
+  public final boolean component4();
+  public final boolean getFilled();
+  public final float component1();
+  public final float component2();
+  public final float component3();
+  public final float getCx();
+  public final float getCy();
+  public final float getR();
+  public final io.github.wzgrx.clearkit.view.HostIconPrimitive$Circle copy(float, float, float, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive$Circle(float, float, float, boolean);
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive$Circle(float, float, float, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostIconPrimitive$Circle copy$default(io.github.wzgrx.clearkit.view.HostIconPrimitive$Circle, float, float, float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostIconPrimitive$Line extends io.github.wzgrx.clearkit.view.HostIconPrimitive {
+  public boolean equals(java.lang.Object);
+  public final float component1();
+  public final float component2();
+  public final float component3();
+  public final float component4();
+  public final float getX1();
+  public final float getX2();
+  public final float getY1();
+  public final float getY2();
+  public final io.github.wzgrx.clearkit.view.HostIconPrimitive$Line copy(float, float, float, float);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive$Line(float, float, float, float);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostIconPrimitive$Line copy$default(io.github.wzgrx.clearkit.view.HostIconPrimitive$Line, float, float, float, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostIconPrimitive$Polyline extends io.github.wzgrx.clearkit.view.HostIconPrimitive {
+  public boolean equals(java.lang.Object);
+  public final boolean component2();
+  public final boolean getClosed();
+  public final float[] component1();
+  public final float[] getPoints();
+  public final io.github.wzgrx.clearkit.view.HostIconPrimitive$Polyline copy(float[], boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive$Polyline(float[], boolean);
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive$Polyline(float[], boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostIconPrimitive$Polyline copy$default(io.github.wzgrx.clearkit.view.HostIconPrimitive$Polyline, float[], boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostIconPrimitive$RoundRect extends io.github.wzgrx.clearkit.view.HostIconPrimitive {
+  public boolean equals(java.lang.Object);
+  public final boolean component6();
+  public final boolean getFilled();
+  public final float component1();
+  public final float component2();
+  public final float component3();
+  public final float component4();
+  public final float component5();
+  public final float getBottom();
+  public final float getLeft();
+  public final float getRight();
+  public final float getRx();
+  public final float getTop();
+  public final io.github.wzgrx.clearkit.view.HostIconPrimitive$RoundRect copy(float, float, float, float, float, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive$RoundRect(float, float, float, float, float, boolean);
+  public io.github.wzgrx.clearkit.view.HostIconPrimitive$RoundRect(float, float, float, float, float, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostIconPrimitive$RoundRect copy$default(io.github.wzgrx.clearkit.view.HostIconPrimitive$RoundRect, float, float, float, float, float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostIconView extends android.view.View {
+  protected void onDraw(android.graphics.Canvas);
+  protected void onMeasure(int, int);
+  public final void setIcon(io.github.wzgrx.clearkit.view.HostIcon);
+  public final void setTintColor(int);
+  public io.github.wzgrx.clearkit.view.HostIconView(android.content.Context, io.github.wzgrx.clearkit.view.HostIcon, int);
+  public io.github.wzgrx.clearkit.view.HostIconView(android.content.Context, io.github.wzgrx.clearkit.view.HostIcon, int, int);
+  public io.github.wzgrx.clearkit.view.HostIconView(android.content.Context, io.github.wzgrx.clearkit.view.HostIcon, int, int, float);
+  public io.github.wzgrx.clearkit.view.HostIconView(android.content.Context, io.github.wzgrx.clearkit.view.HostIcon, int, int, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostIcons {
+  public final int primitiveCount(io.github.wzgrx.clearkit.view.HostIcon);
+  public final io.github.wzgrx.clearkit.view.HostIconView view(android.content.Context, io.github.wzgrx.clearkit.view.HostIcon, int);
+  public final io.github.wzgrx.clearkit.view.HostIconView view(android.content.Context, io.github.wzgrx.clearkit.view.HostIcon, int, int);
+  public final io.github.wzgrx.clearkit.view.HostIconView view(android.content.Context, io.github.wzgrx.clearkit.view.HostIcon, int, int, float);
+  public final io.github.wzgrx.clearkit.view.HostVectorDrawable drawable(io.github.wzgrx.clearkit.view.HostIcon, int);
+  public final io.github.wzgrx.clearkit.view.HostVectorDrawable drawable(io.github.wzgrx.clearkit.view.HostIcon, int, float);
+  public final io.github.wzgrx.clearkit.view.HostVectorDrawable drawable(io.github.wzgrx.clearkit.view.HostIcon, int, float, float);
+  public static final float VIEWPORT_SIZE = 24.0f;
+  public static final io.github.wzgrx.clearkit.view.HostIcons INSTANCE;
+  public static io.github.wzgrx.clearkit.view.HostIconView view$default(io.github.wzgrx.clearkit.view.HostIcons, android.content.Context, io.github.wzgrx.clearkit.view.HostIcon, int, int, float, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostVectorDrawable drawable$default(io.github.wzgrx.clearkit.view.HostIcons, io.github.wzgrx.clearkit.view.HostIcon, int, float, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostIcons$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.view.HostInsets {
+  public final android.graphics.Rect safeViewport(android.app.Activity, boolean);
+  public final int bottom(android.view.View);
+  public final int imeBottom(android.view.View);
+  public final int left(android.view.View);
+  public final int navBarBottom(android.view.View);
+  public final int right(android.view.View);
+  public final int statusBarHeightFallback(android.content.Context);
+  public final int top(android.view.View);
+  public final io.github.wzgrx.clearkit.view.HostEdgeInsets edgeInsets(android.view.View, boolean);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> installDynamicBottomPadding(android.view.View, int, boolean, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> installImeAnimation(android.view.View, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> installSafeTopPadding(android.view.View, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> observeInsets(android.view.View, boolean, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.view.HostEdgeInsets, kotlin.Unit>);
+  public static android.graphics.Rect safeViewport$default(io.github.wzgrx.clearkit.view.HostInsets, android.app.Activity, boolean, int, java.lang.Object);
+  public static final io.github.wzgrx.clearkit.view.HostInsets INSTANCE;
+  public static io.github.wzgrx.clearkit.view.HostEdgeInsets edgeInsets$default(io.github.wzgrx.clearkit.view.HostInsets, android.view.View, boolean, int, java.lang.Object);
+  public static kotlin.jvm.functions.Function0 installDynamicBottomPadding$default(io.github.wzgrx.clearkit.view.HostInsets, android.view.View, int, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static kotlin.jvm.functions.Function0 installSafeTopPadding$default(io.github.wzgrx.clearkit.view.HostInsets, android.view.View, int, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static kotlin.jvm.functions.Function0 observeInsets$default(io.github.wzgrx.clearkit.view.HostInsets, android.view.View, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostMenuScrollView extends android.widget.ScrollView {
+  protected void onDetachedFromWindow();
+  protected void onScrollChanged(int, int, int, int);
+  public final void postWhenQuiet(kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void stopFlingSafely();
+  public io.github.wzgrx.clearkit.view.HostMenuScrollView(android.content.Context);
+}
+public final class io.github.wzgrx.clearkit.view.HostMotionPolicy {
+  public final boolean canUseBlur(android.content.Context);
+  public final boolean isReduceMotion();
+  public final boolean isReduceMotion(android.content.Context);
+  public final boolean resolveCanUseBlur(int, boolean, boolean);
+  public final boolean resolveReduceMotion(boolean);
+  public final boolean resolveReduceMotion(boolean, float);
+  public final java.lang.Boolean getReduceMotionOverride();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> observeBlurAvailability(android.content.Context, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final void setReduceMotionOverride(java.lang.Boolean);
+  public static boolean isReduceMotion$default(io.github.wzgrx.clearkit.view.HostMotionPolicy, android.content.Context, int, java.lang.Object);
+  public static boolean resolveReduceMotion$default(io.github.wzgrx.clearkit.view.HostMotionPolicy, boolean, float, int, java.lang.Object);
+  public static final io.github.wzgrx.clearkit.view.HostMotionPolicy INSTANCE;
+}
+public interface io.github.wzgrx.clearkit.view.HostNavController {
+  public abstract boolean pop();
+  public abstract int getDepth();
+  public abstract java.lang.String getCurrentRoute();
+  public abstract void dismiss();
+  public abstract void popToRoot();
+  public abstract void push(io.github.wzgrx.clearkit.view.HostNavPage);
+  public abstract void setFooter(kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>);
+  public abstract void showConfirmDialog(java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public static void showConfirmDialog$default(io.github.wzgrx.clearkit.view.HostNavController, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostNavController$DefaultImpls {
+  public static void showConfirmDialog$default(io.github.wzgrx.clearkit.view.HostNavController, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public interface io.github.wzgrx.clearkit.view.HostNavPage {
+  public abstract java.lang.String getRoute();
+  public abstract java.lang.String getTitle();
+  public abstract void render(io.github.wzgrx.clearkit.view.HostUi, android.widget.LinearLayout, java.lang.String, io.github.wzgrx.clearkit.view.HostNavController);
+  public default boolean getSearchable();
+  public default java.lang.String getSearchHint();
+  public default java.lang.String getSubtitle();
+}
+public final class io.github.wzgrx.clearkit.view.HostNavPage$DefaultImpls {
+  public static boolean getSearchable(io.github.wzgrx.clearkit.view.HostNavPage);
+  public static java.lang.String getSearchHint(io.github.wzgrx.clearkit.view.HostNavPage);
+  public static java.lang.String getSubtitle(io.github.wzgrx.clearkit.view.HostNavPage);
+}
+public final class io.github.wzgrx.clearkit.view.HostNavPanel {
+  public final boolean isShowing();
+  public final io.github.wzgrx.clearkit.view.HostNavController getController();
+  public final void dismiss();
+  public io.github.wzgrx.clearkit.view.HostNavPanel(kotlin.jvm.functions.Function0, io.github.wzgrx.clearkit.view.HostNavController, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostNavPanel$Companion Companion;
+}
+public final class io.github.wzgrx.clearkit.view.HostNavPanel$Companion {
+  public final io.github.wzgrx.clearkit.view.HostNavPanel show(android.app.Activity, io.github.wzgrx.clearkit.view.HostNavPage, io.github.wzgrx.clearkit.view.ClearViewColors, boolean, float, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public io.github.wzgrx.clearkit.view.HostNavPanel$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+  public static io.github.wzgrx.clearkit.view.HostNavPanel show$default(io.github.wzgrx.clearkit.view.HostNavPanel$Companion, android.app.Activity, io.github.wzgrx.clearkit.view.HostNavPage, io.github.wzgrx.clearkit.view.ClearViewColors, boolean, float, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostNavRouteStack<T> {
+  public final T getCurrent();
+  public final T pop();
+  public final boolean getCanPop();
+  public final int getCurrentScrollY();
+  public final int getDepth();
+  public final int popToRoot();
+  public final int savedScrollYOf(java.lang.String);
+  public final void push(T, int);
+  public final void replaceTop(T);
+  public final void saveScrollY(java.lang.String, int);
+  public io.github.wzgrx.clearkit.view.HostNavRouteStack(T, kotlin.jvm.functions.Function1<? super T, java.lang.String>);
+  public static void push$default(io.github.wzgrx.clearkit.view.HostNavRouteStack, java.lang.Object, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostOverlayRegistry<T> {
+  public final T top(kotlin.jvm.functions.Function1<? super T, java.lang.Boolean>);
+  public final boolean any(kotlin.jvm.functions.Function1<? super T, java.lang.Boolean>);
+  public final boolean remove(T);
+  public final int getSize();
+  public final void clear();
+  public final void prune(kotlin.jvm.functions.Function1<? super T, java.lang.Boolean>);
+  public final void push(T);
+  public io.github.wzgrx.clearkit.view.HostOverlayRegistry();
+}
+public final class io.github.wzgrx.clearkit.view.HostOverlayStack {
+  public final boolean covered(android.app.Activity);
+  public final io.github.wzgrx.clearkit.view.HostOverlayTarget topOverlayFor(android.app.Activity);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> trackForeignWindow(android.app.Activity, android.view.ViewGroup);
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> trackOwnWindow(android.app.Activity, android.view.Window);
+  public static final io.github.wzgrx.clearkit.view.HostOverlayStack INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostOverlayTarget {
+  public boolean equals(java.lang.Object);
+  public final android.view.ViewGroup component1();
+  public final android.view.ViewGroup getDecor();
+  public final android.view.Window component2();
+  public final android.view.Window getWindow();
+  public final boolean component3();
+  public final boolean getOwnedByPage();
+  public final io.github.wzgrx.clearkit.view.HostOverlayTarget copy(android.view.ViewGroup, android.view.Window, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostOverlayTarget(android.view.ViewGroup, android.view.Window, boolean);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostOverlayTarget copy$default(io.github.wzgrx.clearkit.view.HostOverlayTarget, android.view.ViewGroup, android.view.Window, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostOverlayTouchTarget implements io.github.wzgrx.clearkit.view.HostTouchTarget {
+  public boolean claims(float, float, long);
+  public final boolean getClosing();
+  public final void attach(android.view.Window);
+  public final void detach();
+  public final void setClosing(boolean);
+  public int getLayer();
+  public io.github.wzgrx.clearkit.view.HostOverlayTouchTarget(android.view.View, int);
+  public io.github.wzgrx.clearkit.view.HostOverlayTouchTarget(android.view.View, int, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostOverlayTouchTarget(android.view.View, int, kotlin.jvm.functions.Function0<kotlin.Pair<io.github.wzgrx.clearkit.view.HostTouchBox, java.lang.Long>>);
+  public io.github.wzgrx.clearkit.view.HostOverlayTouchTarget(android.view.View, int, kotlin.jvm.functions.Function0<kotlin.Pair<io.github.wzgrx.clearkit.view.HostTouchBox, java.lang.Long>>, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public void deliver(android.view.MotionEvent);
+}
+public final class io.github.wzgrx.clearkit.view.HostPageDelivery {
+  public final boolean isActive();
+  public final boolean post(long, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void cancel();
+  public io.github.wzgrx.clearkit.view.HostPageDelivery();
+  public io.github.wzgrx.clearkit.view.HostPageDelivery(android.os.Handler);
+  public io.github.wzgrx.clearkit.view.HostPageDelivery(android.os.Handler, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static boolean post$default(io.github.wzgrx.clearkit.view.HostPageDelivery, long, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPagedSlice<T> {
+  public boolean equals(java.lang.Object);
+  public final boolean getHasNext();
+  public final boolean getHasPrevious();
+  public final int component1();
+  public final int component2();
+  public final int component3();
+  public final int component4();
+  public final int getPage();
+  public final int getPageSize();
+  public final int getTotalItems();
+  public final int getTotalPages();
+  public final io.github.wzgrx.clearkit.view.HostPagedSlice<T> copy(int, int, int, int, java.util.List<? extends T>);
+  public final java.util.List<T> component5();
+  public final java.util.List<T> getItems();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostPagedSlice(int, int, int, int, java.util.List<? extends T>);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostPagedSlice copy$default(io.github.wzgrx.clearkit.view.HostPagedSlice, int, int, int, int, java.util.List, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPagination {
+  public final <T> io.github.wzgrx.clearkit.view.HostPagedSlice<T> slice(java.util.List<? extends T>, int, int);
+  public static final int PICKER_PAGE_SIZE = 12;
+  public static final int TREE_PAGE_SIZE = 32;
+  public static final io.github.wzgrx.clearkit.view.HostPagination INSTANCE;
+  public static io.github.wzgrx.clearkit.view.HostPagedSlice slice$default(io.github.wzgrx.clearkit.view.HostPagination, java.util.List, int, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPanelPlacement {
+  public final kotlin.Pair<java.lang.Integer, java.lang.Integer> place(io.github.wzgrx.clearkit.view.HostTouchBox, boolean, int, int, int, int, int, int, int);
+  public static final io.github.wzgrx.clearkit.view.HostPanelPlacement INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostPickerOption<T> {
+  public boolean equals(java.lang.Object);
+  public final T component1();
+  public final T getValue();
+  public final io.github.wzgrx.clearkit.view.HostPickerOption<T> copy(T, java.lang.String, java.lang.String, java.lang.String);
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String component4();
+  public final java.lang.String getDetail();
+  public final java.lang.String getKeywords();
+  public final java.lang.String getLabel();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostPickerOption(T, java.lang.String, java.lang.String, java.lang.String);
+  public io.github.wzgrx.clearkit.view.HostPickerOption(java.lang.Object, java.lang.String, java.lang.String, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostPickerOption copy$default(io.github.wzgrx.clearkit.view.HostPickerOption, java.lang.Object, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPinyinMatcher {
+  public final boolean matches(java.lang.String, java.lang.String);
+  public final int scoreMatch(java.lang.String, java.lang.String);
+  public final int scoreMatch(java.lang.String, java.lang.String, java.lang.String);
+  public final int scoreMatch(java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public final int scoreMatch(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
+  public final kotlin.Pair<java.lang.String, java.lang.String> of(java.lang.String);
+  public final void clearCache();
+  public static final io.github.wzgrx.clearkit.view.HostPinyinMatcher INSTANCE;
+  public static int scoreMatch$default(io.github.wzgrx.clearkit.view.HostPinyinMatcher, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPositionSnapshot {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.view.HostPositionSnapshot copy(long, java.util.Map<java.lang.String, io.github.wzgrx.clearkit.view.HostFloatingPosition>);
+  public final java.util.Map<java.lang.String, io.github.wzgrx.clearkit.view.HostFloatingPosition> component2();
+  public final java.util.Map<java.lang.String, io.github.wzgrx.clearkit.view.HostFloatingPosition> getEntries();
+  public final long component1();
+  public final long getResetRevision();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostPositionSnapshot();
+  public io.github.wzgrx.clearkit.view.HostPositionSnapshot(long, java.util.Map, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostPositionSnapshot(long, java.util.Map<java.lang.String, io.github.wzgrx.clearkit.view.HostFloatingPosition>);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostPositionSnapshot copy$default(io.github.wzgrx.clearkit.view.HostPositionSnapshot, long, java.util.Map, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewBlock {
+  public boolean equals(java.lang.Object);
+  public final boolean component5();
+  public final boolean component6();
+  public final boolean component9();
+  public final boolean getActive();
+  public final boolean getChanged();
+  public final boolean getTappable();
+  public final io.github.wzgrx.clearkit.view.HostPreviewBlock copy(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostPreviewStyle, io.github.wzgrx.clearkit.view.HostPreviewEffect, boolean, boolean, java.lang.String, java.lang.String, boolean, java.util.List<io.github.wzgrx.clearkit.view.HostPreviewBlock>);
+  public final io.github.wzgrx.clearkit.view.HostPreviewEffect component4();
+  public final io.github.wzgrx.clearkit.view.HostPreviewEffect getEffect();
+  public final io.github.wzgrx.clearkit.view.HostPreviewStyle component3();
+  public final io.github.wzgrx.clearkit.view.HostPreviewStyle getStyle();
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component7();
+  public final java.lang.String component8();
+  public final java.lang.String getId();
+  public final java.lang.String getLabel();
+  public final java.lang.String getMark();
+  public final java.lang.String getValueLabel();
+  public final java.util.List<io.github.wzgrx.clearkit.view.HostPreviewBlock> component10();
+  public final java.util.List<io.github.wzgrx.clearkit.view.HostPreviewBlock> getChildren();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostPreviewBlock(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostPreviewStyle, io.github.wzgrx.clearkit.view.HostPreviewEffect, boolean, boolean, java.lang.String, java.lang.String, boolean, java.util.List, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostPreviewBlock(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostPreviewStyle, io.github.wzgrx.clearkit.view.HostPreviewEffect, boolean, boolean, java.lang.String, java.lang.String, boolean, java.util.List<io.github.wzgrx.clearkit.view.HostPreviewBlock>);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostPreviewBlock copy$default(io.github.wzgrx.clearkit.view.HostPreviewBlock, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostPreviewStyle, io.github.wzgrx.clearkit.view.HostPreviewEffect, boolean, boolean, java.lang.String, java.lang.String, boolean, java.util.List, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewBlockVisual {
+  public boolean equals(java.lang.Object);
+  public final boolean component5();
+  public final boolean getStrikeThrough();
+  public final int component1();
+  public final int component2();
+  public final int component3();
+  public final int component4();
+  public final int component7();
+  public final int component8();
+  public final int getBackgroundColor();
+  public final int getBadgeBgColor();
+  public final int getBadgeTextColor();
+  public final int getBorderColor();
+  public final int getSecondaryTextColor();
+  public final int getTextColor();
+  public final io.github.wzgrx.clearkit.view.HostPreviewBlockVisual copy(int, int, int, int, boolean, java.lang.String, int, int);
+  public final java.lang.String component6();
+  public final java.lang.String getBadgeText();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostPreviewBlockVisual(int, int, int, int, boolean, java.lang.String, int, int);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostPreviewBlockVisual copy$default(io.github.wzgrx.clearkit.view.HostPreviewBlockVisual, int, int, int, int, boolean, java.lang.String, int, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewEffect extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostPreviewEffect> {
+  public static final io.github.wzgrx.clearkit.view.HostPreviewEffect ADD;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewEffect CONTEXT;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewEffect HIDE;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewEffect MARK;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewEffect VALUE;
+  public static io.github.wzgrx.clearkit.view.HostPreviewEffect valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostPreviewEffect[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostPreviewEffect> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewPage {
+  public boolean equals(java.lang.Object);
+  public final int component3();
+  public final int getChangedCount();
+  public final io.github.wzgrx.clearkit.view.HostPreviewPage copy(java.lang.String, java.lang.String, int, java.util.List<io.github.wzgrx.clearkit.view.HostPreviewBlock>);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getNote();
+  public final java.lang.String getTitle();
+  public final java.util.List<io.github.wzgrx.clearkit.view.HostPreviewBlock> component4();
+  public final java.util.List<io.github.wzgrx.clearkit.view.HostPreviewBlock> getBlocks();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostPreviewPage(java.lang.String, java.lang.String, int, java.util.List, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostPreviewPage(java.lang.String, java.lang.String, int, java.util.List<io.github.wzgrx.clearkit.view.HostPreviewBlock>);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostPreviewPage copy$default(io.github.wzgrx.clearkit.view.HostPreviewPage, java.lang.String, java.lang.String, int, java.util.List, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewStyle extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostPreviewStyle> {
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyle GROUP;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyle KEYBOARD;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyle LIST;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyle MEDIA;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyle OVERLAY;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyle PLAIN;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyle ROW;
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyle TABS;
+  public static io.github.wzgrx.clearkit.view.HostPreviewStyle valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostPreviewStyle[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostPreviewStyle> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewStyleMapper {
+  public final io.github.wzgrx.clearkit.view.HostPreviewBlockVisual resolve(io.github.wzgrx.clearkit.view.HostPreviewBlock, io.github.wzgrx.clearkit.view.ClearViewColors);
+  public static final io.github.wzgrx.clearkit.view.HostPreviewStyleMapper INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewStyleMapper$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewView extends android.widget.LinearLayout {
+  public final void render(io.github.wzgrx.clearkit.view.HostPreviewPage);
+  public final void render(io.github.wzgrx.clearkit.view.HostPreviewPage, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.view.HostPreviewBlock, kotlin.Unit>);
+  public final void render(io.github.wzgrx.clearkit.view.HostPreviewPage, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.view.HostPreviewBlock, kotlin.Unit>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.view.HostPreviewBlock, kotlin.Unit>);
+  public final void updateColors(io.github.wzgrx.clearkit.view.ClearViewColors);
+  public io.github.wzgrx.clearkit.view.HostPreviewView(android.content.Context, io.github.wzgrx.clearkit.view.ClearViewColors);
+  public static void render$default(io.github.wzgrx.clearkit.view.HostPreviewView, io.github.wzgrx.clearkit.view.HostPreviewPage, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostPreviewView$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+  public static final int[] $EnumSwitchMapping$1;
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressBarView extends android.widget.FrameLayout {
+  protected void onDetachedFromWindow();
+  protected void onSizeChanged(int, int, int, int);
+  public final float getProgress();
+  public final void setProgress(float);
+  public final void setProgress(float, boolean);
+  public final void setTone(io.github.wzgrx.clearkit.view.HostToastTone);
+  public io.github.wzgrx.clearkit.view.HostProgressBarView(android.content.Context, io.github.wzgrx.clearkit.view.HostUi, float, io.github.wzgrx.clearkit.view.HostToastTone, int);
+  public static void setProgress$default(io.github.wzgrx.clearkit.view.HostProgressBarView, float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressBarView$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.view.HostScrollQuietScheduler {
+  public final boolean isScrolling();
+  public final boolean offer(kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final int getPendingCount();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> pollIfQuiet();
+  public final long frameIntervalMs();
+  public final long quietDelayMs();
+  public final void clear();
+  public final void setScrolling(boolean);
+  public io.github.wzgrx.clearkit.view.HostScrollQuietScheduler();
+  public io.github.wzgrx.clearkit.view.HostScrollQuietScheduler(long, long);
+  public io.github.wzgrx.clearkit.view.HostScrollQuietScheduler(long, long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostScrollQuietScheduler$Companion Companion;
+  public static final long FRAME_MS = 16l;
+  public static final long QUIET_MS = 120l;
+}
+public final class io.github.wzgrx.clearkit.view.HostScrollQuietScheduler$Companion {
+  public io.github.wzgrx.clearkit.view.HostScrollQuietScheduler$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostSheet {
+  public final boolean requestDismiss();
+  public final void dismiss();
+  public io.github.wzgrx.clearkit.view.HostSheet(io.github.wzgrx.clearkit.view.HostSheet$SheetOverlayLayout, android.widget.LinearLayout, android.view.View, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostSheet$Companion Companion;
+}
+public final class io.github.wzgrx.clearkit.view.HostSheet$Companion {
+  public final <T> io.github.wzgrx.clearkit.view.HostSheet multiPicker(android.app.Activity, java.lang.String, java.util.List<io.github.wzgrx.clearkit.view.HostPickerOption<T>>, java.util.Set<? extends T>, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.util.Set<? extends T>, kotlin.Unit>);
+  public final <T> io.github.wzgrx.clearkit.view.HostSheet picker(android.app.Activity, java.lang.String, java.util.List<io.github.wzgrx.clearkit.view.HostPickerOption<T>>, T, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super T, kotlin.Unit>);
+  public final <T> java.util.List<io.github.wzgrx.clearkit.view.HostPickerOption<T>> filterHostPickerOptions(java.util.List<io.github.wzgrx.clearkit.view.HostPickerOption<T>>, java.lang.String);
+  public final io.github.wzgrx.clearkit.view.HostSheet confirm(android.app.Activity, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostSheet edit(android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<java.lang.Boolean>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<java.lang.Boolean>, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.HostSheet show(android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, boolean, float, kotlin.jvm.functions.Function0<java.lang.Boolean>, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>, kotlin.jvm.functions.Function2<? super io.github.wzgrx.clearkit.view.HostUi, ? super android.widget.LinearLayout, kotlin.Unit>);
+  public io.github.wzgrx.clearkit.view.HostSheet$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+  public static io.github.wzgrx.clearkit.view.HostSheet confirm$default(io.github.wzgrx.clearkit.view.HostSheet$Companion, android.app.Activity, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostSheet edit$default(io.github.wzgrx.clearkit.view.HostSheet$Companion, android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function2, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostSheet multiPicker$default(io.github.wzgrx.clearkit.view.HostSheet$Companion, android.app.Activity, java.lang.String, java.util.List, java.util.Set, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostSheet picker$default(io.github.wzgrx.clearkit.view.HostSheet$Companion, android.app.Activity, java.lang.String, java.util.List, java.lang.Object, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostSheet show$default(io.github.wzgrx.clearkit.view.HostSheet$Companion, android.app.Activity, java.lang.String, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, boolean, kotlin.jvm.functions.Function0, boolean, boolean, float, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function2, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostSheetBlurRefs<T> {
+  public final boolean acquire(T);
+  public final boolean isTracked(T);
+  public final boolean release(T);
+  public io.github.wzgrx.clearkit.view.HostSheetBlurRefs();
+}
+public final class io.github.wzgrx.clearkit.view.HostSheetDragMath {
+  public final boolean shouldDismiss(float, float, float, float, float);
+  public final float visualOffset(float, float);
+  public static boolean shouldDismiss$default(io.github.wzgrx.clearkit.view.HostSheetDragMath, float, float, float, float, float, int, java.lang.Object);
+  public static final io.github.wzgrx.clearkit.view.HostSheetDragMath INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostSheetMetrics {
+  public final int maxScrollBodyHeightPx(int, int, int, int, int);
+  public final int maxSheetHeightPx(int, int, int, float);
+  public static final float MAX_HEIGHT_FRACTION = 0.86f;
+  public static final int MIN_SCROLL_HEIGHT_DP = 96;
+  public static final int TOP_CLEARANCE_DP = 24;
+  public static final io.github.wzgrx.clearkit.view.HostSheetMetrics INSTANCE;
+  public static int maxScrollBodyHeightPx$default(io.github.wzgrx.clearkit.view.HostSheetMetrics, int, int, int, int, int, int, java.lang.Object);
+  public static int maxSheetHeightPx$default(io.github.wzgrx.clearkit.view.HostSheetMetrics, int, int, int, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostSpringInterpolator implements android.animation.TimeInterpolator {
+  public float getInterpolation(float);
+  public io.github.wzgrx.clearkit.view.HostSpringInterpolator();
+  public io.github.wzgrx.clearkit.view.HostSpringInterpolator(float, float);
+  public io.github.wzgrx.clearkit.view.HostSpringInterpolator(float, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostSpringPhysics {
+  public final boolean settled(io.github.wzgrx.clearkit.view.HostSpringPhysics$State, float, float);
+  public final float project(float, float, float);
+  public final io.github.wzgrx.clearkit.view.HostSpringPhysics$State advance(io.github.wzgrx.clearkit.view.HostSpringPhysics$State, float, float, float, float);
+  public static final io.github.wzgrx.clearkit.view.HostSpringPhysics INSTANCE;
+  public static float project$default(io.github.wzgrx.clearkit.view.HostSpringPhysics, float, float, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostSpringPhysics$State {
+  public boolean equals(java.lang.Object);
+  public final float component1();
+  public final float component2();
+  public final float getValue();
+  public final float getVelocity();
+  public final io.github.wzgrx.clearkit.view.HostSpringPhysics$State copy(float, float);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostSpringPhysics$State(float, float);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostSpringPhysics$State copy$default(io.github.wzgrx.clearkit.view.HostSpringPhysics$State, float, float, int, java.lang.Object);
+}
+public interface io.github.wzgrx.clearkit.view.HostTapObserver {
+  public abstract boolean eligible(float, float);
+  public abstract kotlin.jvm.functions.Function0<kotlin.Unit> onTap(float, float);
+}
+public final class io.github.wzgrx.clearkit.view.HostTapTracker {
+  public final boolean up(float, float, long);
+  public final void cancel();
+  public final void down(float, float, long, boolean);
+  public final void move(float, float);
+  public io.github.wzgrx.clearkit.view.HostTapTracker(float, long);
+  public io.github.wzgrx.clearkit.view.HostTapTracker(float, long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostTapTracker$Companion Companion;
+  public static final long MAX_TAP_MS = 350l;
+}
+public final class io.github.wzgrx.clearkit.view.HostTapTracker$Companion {
+  public io.github.wzgrx.clearkit.view.HostTapTracker$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostThemeMode extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostThemeMode> {
+  public static final io.github.wzgrx.clearkit.view.HostThemeMode DARK;
+  public static final io.github.wzgrx.clearkit.view.HostThemeMode LIGHT;
+  public static final io.github.wzgrx.clearkit.view.HostThemeMode SYSTEM;
+  public static final io.github.wzgrx.clearkit.view.HostThemeMode$Companion Companion;
+  public static io.github.wzgrx.clearkit.view.HostThemeMode valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostThemeMode[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostThemeMode> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostThemeMode$Companion {
+  public final io.github.wzgrx.clearkit.view.HostThemeMode fromName(java.lang.String);
+  public io.github.wzgrx.clearkit.view.HostThemeMode$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostThemeResolver {
+  public final boolean isHighContrast(android.content.Context);
+  public final boolean isHighContrastScore(float);
+  public final boolean isSystemDark(android.content.Context);
+  public final boolean resolveDark(io.github.wzgrx.clearkit.view.HostThemeMode, boolean);
+  public final io.github.wzgrx.clearkit.view.ClearViewColors resolveColors(android.content.Context);
+  public final io.github.wzgrx.clearkit.view.ClearViewColors resolveColors(android.content.Context, java.lang.String);
+  public final io.github.wzgrx.clearkit.view.ClearViewColors resolveColors(android.content.Context, java.lang.String, io.github.wzgrx.clearkit.view.HostThemeMode);
+  public final io.github.wzgrx.clearkit.view.ClearViewColors resolveColors(android.content.Context, java.lang.String, io.github.wzgrx.clearkit.view.HostThemeMode, io.github.wzgrx.clearkit.view.ViewAccent);
+  public final io.github.wzgrx.clearkit.view.ClearViewColors resolveColors(android.content.Context, java.lang.String, io.github.wzgrx.clearkit.view.HostThemeMode, io.github.wzgrx.clearkit.view.ViewAccent, java.lang.Boolean);
+  public static final float HIGH_CONTRAST_THRESHOLD = 0.5f;
+  public static final io.github.wzgrx.clearkit.view.HostThemeResolver INSTANCE;
+  public static io.github.wzgrx.clearkit.view.ClearViewColors resolveColors$default(io.github.wzgrx.clearkit.view.HostThemeResolver, android.content.Context, java.lang.String, io.github.wzgrx.clearkit.view.HostThemeMode, io.github.wzgrx.clearkit.view.ViewAccent, java.lang.Boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostThemeResolver$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.view.HostToast {
+  public final io.github.wzgrx.clearkit.view.ProgressToken progress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float);
+  public final io.github.wzgrx.clearkit.view.ProgressToken progress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.HostToastTone);
+  public final io.github.wzgrx.clearkit.view.ProgressToken progress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.ProgressToken progress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.ProgressToken, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void dismissIfMessage(java.lang.String);
+  public final void hideProgress();
+  public final void hideProgress(io.github.wzgrx.clearkit.view.ProgressToken);
+  public final void show(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, long, boolean, io.github.wzgrx.clearkit.view.HostToastTone, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public static final io.github.wzgrx.clearkit.view.HostToast INSTANCE;
+  public static io.github.wzgrx.clearkit.view.ProgressToken progress$default(io.github.wzgrx.clearkit.view.HostToast, android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.ProgressToken progress$default(io.github.wzgrx.clearkit.view.HostToast, android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.ProgressToken, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static void hideProgress$default(io.github.wzgrx.clearkit.view.HostToast, io.github.wzgrx.clearkit.view.ProgressToken, int, java.lang.Object);
+  public static void show$default(io.github.wzgrx.clearkit.view.HostToast, android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, long, boolean, io.github.wzgrx.clearkit.view.HostToastTone, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostToast$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+  public static final int[] $EnumSwitchMapping$1;
+}
+public final class io.github.wzgrx.clearkit.view.HostToastQueue<T> {
+  public final boolean removeByMessage(java.lang.String);
+  public final int getPendingCount();
+  public final io.github.wzgrx.clearkit.view.HostToastQueue$Entry<T> getCurrent();
+  public final io.github.wzgrx.clearkit.view.HostToastQueue$Entry<T> onDismissed();
+  public final io.github.wzgrx.clearkit.view.HostToastQueue$Outcome offer(java.lang.String, java.lang.String, java.lang.String, T, boolean, boolean, boolean);
+  public final void clear();
+  public final void dispatchNext(kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.view.HostToastQueue$Entry<T>, java.lang.Boolean>);
+  public io.github.wzgrx.clearkit.view.HostToastQueue();
+  public io.github.wzgrx.clearkit.view.HostToastQueue(int);
+  public io.github.wzgrx.clearkit.view.HostToastQueue(int, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static io.github.wzgrx.clearkit.view.HostToastQueue$Outcome offer$default(io.github.wzgrx.clearkit.view.HostToastQueue, java.lang.String, java.lang.String, java.lang.String, java.lang.Object, boolean, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostToastQueue$Entry<T> {
+  public boolean equals(java.lang.Object);
+  public final T component4();
+  public final T getPayload();
+  public final io.github.wzgrx.clearkit.view.HostToastQueue$Entry<T> copy(java.lang.String, java.lang.String, java.lang.String, T);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component3();
+  public final java.lang.String getAction();
+  public final java.lang.String getDetail();
+  public final java.lang.String getMessage();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostToastQueue$Entry(java.lang.String, java.lang.String, java.lang.String, T);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostToastQueue$Entry copy$default(io.github.wzgrx.clearkit.view.HostToastQueue$Entry, java.lang.String, java.lang.String, java.lang.String, java.lang.Object, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostToastQueue$Outcome extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostToastQueue$Outcome> {
+  public static final io.github.wzgrx.clearkit.view.HostToastQueue$Outcome ENQUEUED;
+  public static final io.github.wzgrx.clearkit.view.HostToastQueue$Outcome REFRESH_CURRENT;
+  public static final io.github.wzgrx.clearkit.view.HostToastQueue$Outcome SHOW_NOW;
+  public static io.github.wzgrx.clearkit.view.HostToastQueue$Outcome valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostToastQueue$Outcome[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostToastQueue$Outcome> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostToastTiming {
+  public final long afterRelease(long);
+  public final long timeout(long, boolean, java.lang.Long);
+  public static final io.github.wzgrx.clearkit.view.HostToastTiming INSTANCE;
+  public static final long AFTER_RELEASE_MIN_MS = 1500l;
+  public static final long MIN_ACTION_DURATION_MS = 4000l;
+  public static final long MIN_DURATION_MS = 1800l;
+  public static long timeout$default(io.github.wzgrx.clearkit.view.HostToastTiming, long, boolean, java.lang.Long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostToastTone extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostToastTone> {
+  public static final io.github.wzgrx.clearkit.view.HostToastTone DANGER;
+  public static final io.github.wzgrx.clearkit.view.HostToastTone INFO;
+  public static final io.github.wzgrx.clearkit.view.HostToastTone OK;
+  public static final io.github.wzgrx.clearkit.view.HostToastTone WARN;
+  public static io.github.wzgrx.clearkit.view.HostToastTone valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostToastTone[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostToastTone> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostToolColumnMode extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostToolColumnMode> {
+  public static final io.github.wzgrx.clearkit.view.HostToolColumnMode AUTO;
+  public static final io.github.wzgrx.clearkit.view.HostToolColumnMode ONE;
+  public static final io.github.wzgrx.clearkit.view.HostToolColumnMode THREE;
+  public static final io.github.wzgrx.clearkit.view.HostToolColumnMode TWO;
+  public static io.github.wzgrx.clearkit.view.HostToolColumnMode valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostToolColumnMode[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostToolColumnMode> getEntries();
+}
+public abstract class io.github.wzgrx.clearkit.view.HostToolItem {
+  public abstract boolean getEnabled();
+  public abstract java.lang.String getBadge();
+  public abstract java.lang.String getDisabledReason();
+  public abstract java.lang.String getId();
+  public abstract java.lang.String getSubtitle();
+  public abstract java.lang.String getTitle();
+  public io.github.wzgrx.clearkit.view.HostToolItem(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostToolItem$Action extends io.github.wzgrx.clearkit.view.HostToolItem {
+  public boolean equals(java.lang.Object);
+  public boolean getEnabled();
+  public final boolean component6();
+  public final boolean component8();
+  public final boolean getDanger();
+  public final io.github.wzgrx.clearkit.view.HostIcon component3();
+  public final io.github.wzgrx.clearkit.view.HostIcon getIcon();
+  public final io.github.wzgrx.clearkit.view.HostToolItem$Action copy(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostIcon, java.lang.String, java.lang.String, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component4();
+  public final java.lang.String component5();
+  public final java.lang.String component7();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component9();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnClick();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostToolItem$Action(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostIcon, java.lang.String, java.lang.String, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostToolItem$Action(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostIcon, java.lang.String, java.lang.String, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public java.lang.String getBadge();
+  public java.lang.String getDisabledReason();
+  public java.lang.String getId();
+  public java.lang.String getSubtitle();
+  public java.lang.String getTitle();
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostToolItem$Action copy$default(io.github.wzgrx.clearkit.view.HostToolItem$Action, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostIcon, java.lang.String, java.lang.String, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostToolItem$QuickSwitch extends io.github.wzgrx.clearkit.view.HostToolItem {
+  public boolean equals(java.lang.Object);
+  public boolean getEnabled();
+  public final boolean component3();
+  public final boolean component6();
+  public final boolean getChecked();
+  public final io.github.wzgrx.clearkit.view.HostToolItem$QuickSwitch copy(java.lang.String, java.lang.String, boolean, java.lang.String, java.lang.String, boolean, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component4();
+  public final java.lang.String component5();
+  public final java.lang.String component7();
+  public final kotlin.jvm.functions.Function1<java.lang.Boolean, kotlin.Unit> component8();
+  public final kotlin.jvm.functions.Function1<java.lang.Boolean, kotlin.Unit> getOnToggle();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostToolItem$QuickSwitch(java.lang.String, java.lang.String, boolean, java.lang.String, java.lang.String, boolean, java.lang.String, kotlin.jvm.functions.Function1, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostToolItem$QuickSwitch(java.lang.String, java.lang.String, boolean, java.lang.String, java.lang.String, boolean, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public java.lang.String getBadge();
+  public java.lang.String getDisabledReason();
+  public java.lang.String getId();
+  public java.lang.String getSubtitle();
+  public java.lang.String getTitle();
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostToolItem$QuickSwitch copy$default(io.github.wzgrx.clearkit.view.HostToolItem$QuickSwitch, java.lang.String, java.lang.String, boolean, java.lang.String, java.lang.String, boolean, java.lang.String, kotlin.jvm.functions.Function1, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostToolPanel {
+  public final boolean isShowing();
+  public final void dismiss();
+  public io.github.wzgrx.clearkit.view.HostToolPanel(io.github.wzgrx.clearkit.view.HostToolPanel$PanelOverlayLayout, io.github.wzgrx.clearkit.view.HostToolPanel$PanelCardLayout, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostToolPanel$Companion Companion;
+}
+public final class io.github.wzgrx.clearkit.view.HostToolPanel$Companion {
+  public final io.github.wzgrx.clearkit.view.HostToolPanel show(android.app.Activity, io.github.wzgrx.clearkit.view.HostTouchBox, boolean, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostToolPanelConfig, java.util.List<? extends io.github.wzgrx.clearkit.view.HostToolItem>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public io.github.wzgrx.clearkit.view.HostToolPanel$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+  public static io.github.wzgrx.clearkit.view.HostToolPanel show$default(io.github.wzgrx.clearkit.view.HostToolPanel$Companion, android.app.Activity, io.github.wzgrx.clearkit.view.HostTouchBox, boolean, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostToolPanelConfig, java.util.List, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostToolPanelConfig {
+  public boolean equals(java.lang.Object);
+  public final boolean component9();
+  public final boolean getResizable();
+  public final int component4();
+  public final int component5();
+  public final int component6();
+  public final int component7();
+  public final int component8();
+  public final int getMaxHeightDp();
+  public final int getMaxWidthDp();
+  public final int getMinWidthDp();
+  public final int getOpacityPct();
+  public final int getWidthDp();
+  public final io.github.wzgrx.clearkit.view.HostToolColumnMode component3();
+  public final io.github.wzgrx.clearkit.view.HostToolColumnMode getColumnMode();
+  public final io.github.wzgrx.clearkit.view.HostToolPanelConfig copy(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToolColumnMode, int, int, int, int, int, boolean, java.lang.String, java.lang.String);
+  public final java.lang.String component1();
+  public final java.lang.String component10();
+  public final java.lang.String component11();
+  public final java.lang.String component2();
+  public final java.lang.String getFooterPrimaryLabel();
+  public final java.lang.String getFooterSecondaryLabel();
+  public final java.lang.String getSubtitle();
+  public final java.lang.String getTitle();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostToolPanelConfig(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToolColumnMode, int, int, int, int, int, boolean, java.lang.String, java.lang.String);
+  public io.github.wzgrx.clearkit.view.HostToolPanelConfig(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToolColumnMode, int, int, int, int, int, boolean, java.lang.String, java.lang.String, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostToolPanelConfig copy$default(io.github.wzgrx.clearkit.view.HostToolPanelConfig, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToolColumnMode, int, int, int, int, int, boolean, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostToolPanelMath {
+  public final int resolveColumns(int, io.github.wzgrx.clearkit.view.HostToolColumnMode);
+  public final kotlin.Pair<java.lang.Float, java.lang.Float> computePivot(int, int, int, int, io.github.wzgrx.clearkit.view.HostTouchBox);
+  public static final io.github.wzgrx.clearkit.view.HostToolPanelMath INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostToolPanelMath$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchBox {
+  public boolean equals(java.lang.Object);
+  public final boolean contains(float, float);
+  public final float component1();
+  public final float component2();
+  public final float component3();
+  public final float component4();
+  public final float getBottom();
+  public final float getLeft();
+  public final float getRight();
+  public final float getTop();
+  public final io.github.wzgrx.clearkit.view.HostTouchBox copy(float, float, float, float);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostTouchBox(float, float, float, float);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostTouchBox copy$default(io.github.wzgrx.clearkit.view.HostTouchBox, float, float, float, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchGate implements android.view.Window$Callback {
+  public android.view.ActionMode onWindowStartingActionMode(android.view.ActionMode$Callback);
+  public android.view.ActionMode onWindowStartingActionMode(android.view.ActionMode$Callback, int);
+  public android.view.View onCreatePanelView(int);
+  public boolean dispatchGenericMotionEvent(android.view.MotionEvent);
+  public boolean dispatchKeyEvent(android.view.KeyEvent);
+  public boolean dispatchKeyShortcutEvent(android.view.KeyEvent);
+  public boolean dispatchPopulateAccessibilityEvent(android.view.accessibility.AccessibilityEvent);
+  public boolean dispatchTouchEvent(android.view.MotionEvent);
+  public boolean dispatchTrackballEvent(android.view.MotionEvent);
+  public boolean onCreatePanelMenu(int, android.view.Menu);
+  public boolean onMenuItemSelected(int, android.view.MenuItem);
+  public boolean onMenuOpened(int, android.view.Menu);
+  public boolean onPreparePanel(int, android.view.View, android.view.Menu);
+  public boolean onSearchRequested();
+  public boolean onSearchRequested(android.view.SearchEvent);
+  public final void remove(io.github.wzgrx.clearkit.view.HostTouchTarget);
+  public final void removeObserver(io.github.wzgrx.clearkit.view.HostTapObserver);
+  public final void replayTap(float, float);
+  public io.github.wzgrx.clearkit.view.HostTouchGate(android.view.Window$Callback, io.github.wzgrx.clearkit.view.HostTouchGate$WindowRegistry, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static final io.github.wzgrx.clearkit.view.HostTouchGate$Companion Companion;
+  public void onActionModeFinished(android.view.ActionMode);
+  public void onActionModeStarted(android.view.ActionMode);
+  public void onAttachedToWindow();
+  public void onContentChanged();
+  public void onDetachedFromWindow();
+  public void onPanelClosed(int, android.view.Menu);
+  public void onPointerCaptureChanged(boolean);
+  public void onProvideKeyboardShortcuts(java.util.List<android.view.KeyboardShortcutGroup>, android.view.Menu, int);
+  public void onWindowAttributesChanged(android.view.WindowManager$LayoutParams);
+  public void onWindowFocusChanged(boolean);
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchGate$Companion {
+  public final boolean dispatchInWindowCoords(android.view.View, android.view.MotionEvent);
+  public final boolean replayTap(android.view.Window, float, float);
+  public final io.github.wzgrx.clearkit.view.HostTouchGate observe(android.view.Window, io.github.wzgrx.clearkit.view.HostTapObserver);
+  public final io.github.wzgrx.clearkit.view.HostTouchGate of(android.view.Window);
+  public final io.github.wzgrx.clearkit.view.HostTouchGate register(android.view.Window, io.github.wzgrx.clearkit.view.HostTouchTarget);
+  public io.github.wzgrx.clearkit.view.HostTouchGate$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchGrace {
+  public final boolean claims(float, float, long, io.github.wzgrx.clearkit.view.HostTouchBox, io.github.wzgrx.clearkit.view.HostTouchBox, long);
+  public static final io.github.wzgrx.clearkit.view.HostTouchGrace INSTANCE;
+  public static final long COLLAPSE_GRACE_MS = 800l;
+}
+public interface io.github.wzgrx.clearkit.view.HostTouchTarget {
+  public abstract boolean claims(float, float, long);
+  public abstract void deliver(android.view.MotionEvent);
+  public default int getLayer();
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchTarget$DefaultImpls {
+  public static int getLayer(io.github.wzgrx.clearkit.view.HostTouchTarget);
+}
+public final class io.github.wzgrx.clearkit.view.HostUi {
+  public final android.content.Context getContext();
+  public final android.content.Context getViewContext();
+  public final android.graphics.drawable.Drawable insetPill(int);
+  public final android.graphics.drawable.Drawable insetPill(int, int);
+  public final android.graphics.drawable.Drawable insetPill(int, int, java.lang.Integer);
+  public final android.graphics.drawable.Drawable insetPill(int, int, java.lang.Integer, boolean);
+  public final android.graphics.drawable.Drawable pill(int, java.lang.Integer, boolean);
+  public final android.graphics.drawable.GradientDrawable rounded(int, float, java.lang.Integer, float);
+  public final android.graphics.drawable.GradientDrawable topRounded(int, float);
+  public final android.view.View divider(float);
+  public final android.view.View$AccessibilityDelegate checkableDelegate(java.lang.String, kotlin.jvm.functions.Function0<java.lang.Boolean>);
+  public final android.view.ViewGroup flowChipGroup(java.util.List<java.lang.String>, java.util.Set<java.lang.Integer>, boolean, kotlin.jvm.functions.Function2<? super java.lang.Integer, ? super java.util.Set<java.lang.Integer>, kotlin.Unit>);
+  public final android.widget.EditText textInput(java.lang.String, java.lang.String, boolean, boolean, int, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>);
+  public final android.widget.HorizontalScrollView chipRow(java.util.List<java.lang.String>, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final android.widget.LinearLayout actionRow(java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String, boolean, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout card(int, java.lang.Integer, int, kotlin.jvm.functions.Function1<? super android.widget.LinearLayout, kotlin.Unit>);
+  public final android.widget.LinearLayout card(java.util.List<? extends android.view.View>);
+  public final android.widget.LinearLayout card(java.util.List<? extends android.view.View>, java.lang.Integer);
+  public final android.widget.LinearLayout card(java.util.List<? extends android.view.View>, java.lang.Integer, int);
+  public final android.widget.LinearLayout card(java.util.List<? extends android.view.View>, java.lang.Integer, int, float);
+  public final android.widget.LinearLayout checkboxRow(java.lang.String, java.lang.String, boolean, boolean, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final android.widget.LinearLayout codeBlock(java.lang.String, java.lang.String, boolean, int, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>);
+  public final android.widget.LinearLayout emptyState(java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout errorState(java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout expandableCard(java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function1<? super android.widget.LinearLayout, kotlin.Unit>);
+  public final android.widget.LinearLayout hueActionRow(java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, java.lang.String, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout hueActionRow(java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout hueActionRow(java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout hueActionRow(java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout hueActionRow(java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout loadingRow(java.lang.String);
+  public final android.widget.LinearLayout logBlock(java.util.List<java.lang.String>, java.lang.String, int, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>);
+  public final android.widget.LinearLayout metricRow(java.util.List<? extends android.view.View>);
+  public final android.widget.LinearLayout metricTile(java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.Integer, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout notice(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone);
+  public final android.widget.LinearLayout optionRow(java.lang.String, boolean, boolean, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout pagerBar(int, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final android.widget.LinearLayout searchBar(java.lang.String, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>);
+  public final android.widget.LinearLayout sectionHeader(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.LinearLayout segmented(java.util.List<java.lang.String>, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final android.widget.LinearLayout sliderRow(java.lang.String, int, int, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, java.lang.String>, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>);
+  public final android.widget.LinearLayout stackedMetricBar(java.util.List<kotlin.Pair<java.lang.Float, java.lang.Integer>>, float, float);
+  public final android.widget.LinearLayout switchRow(java.lang.String, java.lang.String, boolean, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final android.widget.TextView badge(java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone);
+  public final android.widget.TextView chip(java.lang.String, boolean, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.TextView hideChip(java.lang.String, boolean, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final android.widget.TextView hideChip(java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final android.widget.TextView hueBadge(java.lang.String, io.github.wzgrx.clearkit.view.ViewHue);
+  public final android.widget.TextView hueTile(java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, int);
+  public final android.widget.TextView pillButton(java.lang.String, boolean, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final android.widget.TextView sectionLabel(java.lang.String);
+  public final android.widget.TextView text(java.lang.String, float, int, boolean, int);
+  public final boolean getIsolateContext();
+  public final float dpF(float);
+  public final float spPx(float);
+  public final int dp(float);
+  public final int dp(int);
+  public final io.github.wzgrx.clearkit.view.ClearViewColors getColors();
+  public final io.github.wzgrx.clearkit.view.HostIconView icon(io.github.wzgrx.clearkit.view.HostIcon);
+  public final io.github.wzgrx.clearkit.view.HostIconView icon(io.github.wzgrx.clearkit.view.HostIcon, int);
+  public final io.github.wzgrx.clearkit.view.HostIconView icon(io.github.wzgrx.clearkit.view.HostIcon, int, int);
+  public final io.github.wzgrx.clearkit.view.HostIconView icon(io.github.wzgrx.clearkit.view.HostIcon, int, int, float);
+  public final io.github.wzgrx.clearkit.view.HostProgressBarView progressBar(float, io.github.wzgrx.clearkit.view.HostToastTone, float);
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics getMetrics();
+  public final io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable smoothRounded(int, float, java.lang.Integer, float);
+  public final io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable smoothTopRounded(int, float);
+  public final io.github.wzgrx.clearkit.view.ToggleRow toggleRow(java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.ToggleRow toggleRow(java.lang.String, java.lang.String, boolean, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.ToggleRow toggleRow(java.lang.String, java.lang.String, boolean, boolean, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.ToggleRow toggleRow(java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.ToggleRow toggleRow(java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+  public final kotlin.Pair<android.widget.FrameLayout, kotlin.jvm.functions.Function1<java.lang.Boolean, kotlin.Unit>> switchThumb(boolean);
+  public final void compactTarget(android.view.View, int);
+  public final void compactTarget(android.view.View, int, int);
+  public final void compactTarget(android.view.View, int, int, java.lang.Integer);
+  public io.github.wzgrx.clearkit.view.HostUi(android.content.Context, io.github.wzgrx.clearkit.view.ClearViewColors);
+  public io.github.wzgrx.clearkit.view.HostUi(android.content.Context, io.github.wzgrx.clearkit.view.ClearViewColors, boolean);
+  public io.github.wzgrx.clearkit.view.HostUi(android.content.Context, io.github.wzgrx.clearkit.view.ClearViewColors, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public static android.graphics.drawable.Drawable insetPill$default(io.github.wzgrx.clearkit.view.HostUi, int, int, java.lang.Integer, boolean, int, java.lang.Object);
+  public static android.graphics.drawable.Drawable pill$default(io.github.wzgrx.clearkit.view.HostUi, int, java.lang.Integer, boolean, int, java.lang.Object);
+  public static android.graphics.drawable.GradientDrawable rounded$default(io.github.wzgrx.clearkit.view.HostUi, int, float, java.lang.Integer, float, int, java.lang.Object);
+  public static android.view.View divider$default(io.github.wzgrx.clearkit.view.HostUi, float, int, java.lang.Object);
+  public static android.view.ViewGroup flowChipGroup$default(io.github.wzgrx.clearkit.view.HostUi, java.util.List, java.util.Set, boolean, kotlin.jvm.functions.Function2, int, java.lang.Object);
+  public static android.widget.EditText textInput$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, boolean, boolean, int, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.HorizontalScrollView chipRow$default(io.github.wzgrx.clearkit.view.HostUi, java.util.List, int, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout actionRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String, boolean, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.LinearLayout card$default(io.github.wzgrx.clearkit.view.HostUi, int, java.lang.Integer, int, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout card$default(io.github.wzgrx.clearkit.view.HostUi, java.util.List, java.lang.Integer, int, float, int, java.lang.Object);
+  public static android.widget.LinearLayout checkboxRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, boolean, boolean, java.lang.String, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout codeBlock$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, boolean, int, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout emptyState$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.LinearLayout errorState$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.LinearLayout expandableCard$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout hueActionRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, java.lang.String, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.LinearLayout loadingRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, int, java.lang.Object);
+  public static android.widget.LinearLayout logBlock$default(io.github.wzgrx.clearkit.view.HostUi, java.util.List, java.lang.String, int, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout metricTile$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.Integer, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.LinearLayout notice$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone, int, java.lang.Object);
+  public static android.widget.LinearLayout optionRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, boolean, boolean, java.lang.String, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.LinearLayout searchBar$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout sectionHeader$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.LinearLayout segmented$default(io.github.wzgrx.clearkit.view.HostUi, java.util.List, int, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout sliderRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, int, int, int, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout stackedMetricBar$default(io.github.wzgrx.clearkit.view.HostUi, java.util.List, float, float, int, java.lang.Object);
+  public static android.widget.LinearLayout switchRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, boolean, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.TextView badge$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone, int, java.lang.Object);
+  public static android.widget.TextView chip$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, boolean, boolean, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.TextView hideChip$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.TextView hueTile$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, int, int, java.lang.Object);
+  public static android.widget.TextView pillButton$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, boolean, boolean, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static android.widget.TextView text$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, float, int, boolean, int, int, java.lang.Object);
+  public static final int TOUCH_MIN_DP = 48;
+  public static final io.github.wzgrx.clearkit.view.HostUi$Companion Companion;
+  public static io.github.wzgrx.clearkit.view.HostIconView icon$default(io.github.wzgrx.clearkit.view.HostUi, io.github.wzgrx.clearkit.view.HostIcon, int, int, float, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostProgressBarView progressBar$default(io.github.wzgrx.clearkit.view.HostUi, float, io.github.wzgrx.clearkit.view.HostToastTone, float, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable smoothRounded$default(io.github.wzgrx.clearkit.view.HostUi, int, float, java.lang.Integer, float, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.ToggleRow toggleRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, boolean, boolean, java.lang.String, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static void compactTarget$default(io.github.wzgrx.clearkit.view.HostUi, android.view.View, int, int, java.lang.Integer, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostUi$Companion {
+  public io.github.wzgrx.clearkit.view.HostUi$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostUi$SelectableOptionRow {
+  public final android.widget.LinearLayout getView();
+  public final void setSelectedState(boolean);
+  public io.github.wzgrx.clearkit.view.HostUi$SelectableOptionRow(android.widget.LinearLayout, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>);
+}
+public final class io.github.wzgrx.clearkit.view.HostUi$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
+public final class io.github.wzgrx.clearkit.view.HostUiMetrics {
+  public boolean equals(java.lang.Object);
+  public final boolean component4();
+  public final boolean isRtl();
+  public final float component1();
+  public final float component2();
+  public final float component3();
+  public final float getDensity();
+  public final float getFontScale();
+  public final float getScaledDensity();
+  public final io.github.wzgrx.clearkit.view.HostUiMetrics copy(float, float, float, boolean);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostUiMetrics(float, float, float, boolean);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostUiMetrics copy$default(io.github.wzgrx.clearkit.view.HostUiMetrics, float, float, float, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostVectorDrawable extends android.graphics.drawable.Drawable {
+  public boolean isAutoMirrored();
+  public final io.github.wzgrx.clearkit.view.HostIcon getIcon();
+  public final void setIcon(io.github.wzgrx.clearkit.view.HostIcon);
+  public final void setTintColor(int);
+  public int getOpacity();
+  public io.github.wzgrx.clearkit.view.HostVectorDrawable(io.github.wzgrx.clearkit.view.HostIcon, int, float, float, boolean);
+  public io.github.wzgrx.clearkit.view.HostVectorDrawable(io.github.wzgrx.clearkit.view.HostIcon, int, float, float, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public void draw(android.graphics.Canvas);
+  public void setAlpha(int);
+  public void setColorFilter(android.graphics.ColorFilter);
+}
+public final class io.github.wzgrx.clearkit.view.HostViewSpring implements android.view.Choreographer$FrameCallback {
+  public final boolean getRespectReduceMotion();
+  public final boolean getRunning();
+  public final float getVelocity();
+  public final void animate(float, float, float, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void cancel();
+  public final void setRespectReduceMotion(boolean);
+  public io.github.wzgrx.clearkit.view.HostViewSpring(float, float, float, boolean, kotlin.jvm.functions.Function1, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostViewSpring(float, float, float, boolean, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>);
+  public io.github.wzgrx.clearkit.view.HostViewSpring(float, float, float, kotlin.jvm.functions.Function1, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostViewSpring(float, float, float, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>);
+  public static void animate$default(io.github.wzgrx.clearkit.view.HostViewSpring, float, float, float, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public void doFrame(long);
+}
+public final class io.github.wzgrx.clearkit.view.HostWallpaperPalette {
+  public final double luminanceOf(int);
+  public final int extractDominantArgb(int[]);
+  public final int extractDominantArgb(int[], int);
+  public final io.github.wzgrx.clearkit.view.HostGlassSurfaceColors deriveGlassSurface(int);
+  public final io.github.wzgrx.clearkit.view.HostGlassSurfaceColors deriveGlassSurface(int, java.lang.Boolean);
+  public final io.github.wzgrx.clearkit.view.HostGlassSurfaceColors deriveGlassSurface(int, java.lang.Boolean, int);
+  public final io.github.wzgrx.clearkit.view.HostGlassSurfaceColors fromPixels(int[]);
+  public final io.github.wzgrx.clearkit.view.HostGlassSurfaceColors fromPixels(int[], java.lang.Boolean);
+  public final io.github.wzgrx.clearkit.view.HostGlassSurfaceColors fromPixels(int[], java.lang.Boolean, int);
+  public static final int DARK_MAX_CHANNEL = 92;
+  public static final int DEFAULT_SURFACE_ALPHA = 216;
+  public static final int LIGHT_MIN_CHANNEL = 170;
+  public static final io.github.wzgrx.clearkit.view.HostWallpaperPalette INSTANCE;
+  public static int extractDominantArgb$default(io.github.wzgrx.clearkit.view.HostWallpaperPalette, int[], int, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostGlassSurfaceColors deriveGlassSurface$default(io.github.wzgrx.clearkit.view.HostWallpaperPalette, int, java.lang.Boolean, int, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.HostGlassSurfaceColors fromPixels$default(io.github.wzgrx.clearkit.view.HostWallpaperPalette, int[], java.lang.Boolean, int, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostWindow {
+  public final void configureCleanDialogWindow(android.view.Window);
+  public final void configureCleanDialogWindow(android.view.Window, boolean);
+  public final void configureCleanDialogWindow(android.view.Window, boolean, boolean);
+  public static final io.github.wzgrx.clearkit.view.HostWindow INSTANCE;
+  public static void configureCleanDialogWindow$default(io.github.wzgrx.clearkit.view.HostWindow, android.view.Window, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.ProgressToken {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.view.ProgressToken copy(long);
+  public final long component1();
+  public final long getId();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.ProgressToken(long);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.ProgressToken copy$default(io.github.wzgrx.clearkit.view.ProgressToken, long, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.SmoothCornerMath {
+  public final float smoothExtent(float, float);
+  public final float[] clampRadii(float, float, float, float, float, float);
+  public final void buildPath(android.graphics.Path, android.graphics.RectF, float, float, float, float);
+  public static final float HANDLE_RATIO = 0.58f;
+  public static final float SMOOTHING_EXTEND = 1.28f;
+  public static final io.github.wzgrx.clearkit.view.SmoothCornerMath INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable extends android.graphics.drawable.Drawable {
+  protected void onBoundsChange(android.graphics.Rect);
+  public final void setFillColor(int);
+  public int getOpacity();
+  public io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable(int, float, float, float, float, java.lang.Integer, float);
+  public io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable(int, float, float, float, float, java.lang.Integer, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable(int, float, java.lang.Integer, float);
+  public io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable(int, float, java.lang.Integer, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public void draw(android.graphics.Canvas);
+  public void getOutline(android.graphics.Outline);
+  public void setAlpha(int);
+  public void setColorFilter(android.graphics.ColorFilter);
+}
+public final class io.github.wzgrx.clearkit.view.ToggleRow {
+  public final android.widget.LinearLayout getView();
+  public final android.widget.TextView getSummaryView();
+  public final boolean getChecked();
+  public final void setChecked(boolean);
+  public final void setChecked(boolean, boolean);
+  public final void setSummary(java.lang.String);
+  public io.github.wzgrx.clearkit.view.ToggleRow(android.widget.LinearLayout, android.widget.TextView, kotlin.jvm.functions.Function0<java.lang.Boolean>, kotlin.jvm.functions.Function2<? super java.lang.Boolean, ? super java.lang.Boolean, kotlin.Unit>);
+  public static void setChecked$default(io.github.wzgrx.clearkit.view.ToggleRow, boolean, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.ViewAccent {
+  public final int hero(boolean);
+  public final int onHero(boolean);
+  public final int onHeroSecondary(boolean);
+  public final int[] getDark();
+  public final int[] getLight();
+  public io.github.wzgrx.clearkit.view.ViewAccent(int[], int[]);
+  public static final io.github.wzgrx.clearkit.view.ViewAccent$Companion Companion;
+}
+public final class io.github.wzgrx.clearkit.view.ViewAccent$Companion {
+  public final io.github.wzgrx.clearkit.view.ViewAccent from(int);
+  public final io.github.wzgrx.clearkit.view.ViewAccent fromHex(java.lang.String, io.github.wzgrx.clearkit.view.ViewAccent);
+  public final io.github.wzgrx.clearkit.view.ViewAccent getCopper();
+  public final io.github.wzgrx.clearkit.view.ViewAccent getRose();
+  public final io.github.wzgrx.clearkit.view.ViewAccent getTeal();
+  public io.github.wzgrx.clearkit.view.ViewAccent$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+  public static io.github.wzgrx.clearkit.view.ViewAccent fromHex$default(io.github.wzgrx.clearkit.view.ViewAccent$Companion, java.lang.String, io.github.wzgrx.clearkit.view.ViewAccent, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.ViewHue extends java.lang.Enum<io.github.wzgrx.clearkit.view.ViewHue> {
+  public final int bg(boolean);
+  public final int fg(boolean);
+  public static final io.github.wzgrx.clearkit.view.ViewHue AMBER;
+  public static final io.github.wzgrx.clearkit.view.ViewHue BLUE;
+  public static final io.github.wzgrx.clearkit.view.ViewHue GRAY;
+  public static final io.github.wzgrx.clearkit.view.ViewHue GREEN;
+  public static final io.github.wzgrx.clearkit.view.ViewHue ORANGE;
+  public static final io.github.wzgrx.clearkit.view.ViewHue PINK;
+  public static final io.github.wzgrx.clearkit.view.ViewHue PURPLE;
+  public static final io.github.wzgrx.clearkit.view.ViewHue RED;
+  public static final io.github.wzgrx.clearkit.view.ViewHue TEAL;
+  public static io.github.wzgrx.clearkit.view.ViewHue valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.ViewHue[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.ViewHue> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.ViewMotion {
+  public final android.animation.TimeInterpolator physic(float, float);
+  public static android.animation.TimeInterpolator physic$default(io.github.wzgrx.clearkit.view.ViewMotion, float, float, int, java.lang.Object);
+  public static final float DIM = 0.5f;
+  public static final float PARALLAX = 0.25f;
+  public static final io.github.wzgrx.clearkit.view.ViewMotion INSTANCE;
+  public static final long PAGE_MS = 500l;
+}
+public final class io.github.wzgrx.clearkit.view.ViewRadius {
+  public static final float BLOCK = 8.0f;
+  public static final float CARD = 20.0f;
+  public static final float FIELD = 14.0f;
+  public static final float HERO = 24.0f;
+  public static final float ICON = 12.0f;
+  public static final float SHEET = 28.0f;
+  public static final float SMALL = 16.0f;
+  public static final io.github.wzgrx.clearkit.view.ViewRadius INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.ViewSpace {
+  public static final float CARD = 12.0f;
+  public static final float CHIP = 8.0f;
+  public static final float GUTTER = 16.0f;
+  public static final float SECTION = 20.0f;
+  public static final float SHEET_BOTTOM = 24.0f;
+  public static final float TIGHT = 4.0f;
+  public static final io.github.wzgrx.clearkit.view.ViewSpace INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.ViewType {
+  public static final float BODY = 14.0f;
+  public static final float CAPTION = 12.0f;
+  public static final float DISPLAY = 46.0f;
+  public static final float ITEM = 15.0f;
+  public static final float ITEM_STRONG = 16.0f;
+  public static final float LABEL = 13.0f;
+  public static final float MICRO = 11.0f;
+  public static final float MONO = 13.0f;
+  public static final float MONO_CAPTION = 12.0f;
+  public static final float PAGE_TITLE = 26.0f;
+  public static final float SECTION = 17.0f;
+  public static final float SMALL = 11.0f;
+  public static final float TITLE = 20.0f;
+  public static final io.github.wzgrx.clearkit.view.ViewType INSTANCE;
+}

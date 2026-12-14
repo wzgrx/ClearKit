@@ -3,8 +3,11 @@ package io.github.wzgrx.clearkit.view
 import android.app.Activity
 import android.content.Context
 import android.content.res.Resources
+import android.os.Build
 import android.view.ContextThemeWrapper
+import android.view.Display
 import android.view.View
+import android.view.WindowManager
 import kotlin.math.abs
 
 /**
@@ -23,12 +26,12 @@ data class HostUiMetrics(
  * 宿主进程 Context / Theme / Density / FontScale 隔离层（v2.5.0，零 AndroidX 依赖）：
  * - [viewContext] 解包 `Activity.baseContext` 绕过宿主多层重写的 `getResources()`/`getTheme()`，实现子 View 百倍构造加速；
  * - [wrapTheme] 包裹干净的平台原生主题，免疫宿主 AppCompat/自定义 EditText/SeekBar 样式污染；
- * - [resolveSafeMetrics] 对比 `Resources.getSystem().displayMetrics` 自动纠正 `AndroidAutoSize` 异常 `density`，并夹紧 `fontScale`。
+ * - [resolveSafeMetrics] 优先读取当前 `Display` 对应的物理基准密度（避免把外接屏/副屏合法低 DPI 误判为 AutoSize 污染），再纠正异常 `density` 并夹紧 `fontScale`。
  */
 object HostContextIsolation {
     const val MIN_FONT_SCALE = 0.85f
     const val MAX_FONT_SCALE = 1.35f
-    /** 宿主 `density` 与系统物理 `density` 偏离超过 15% 时视为 AutoSize 等第三方改写。 */
+    /** 宿主 `density` 与当前显示器物理 `density` 偏离超过 15% 时视为 AutoSize 等第三方改写。 */
     const val MAX_DENSITY_DRIFT_RATIO = 0.15f
 
     /**
@@ -52,7 +55,8 @@ object HostContextIsolation {
     }
 
     /**
-     * 解析不受宿主 `AndroidAutoSize` 与极端字体倍率污染的安全度量。
+     * 解析不受宿主 `AndroidAutoSize` 与极端字体倍率污染的安全度量，
+     * 并通过当前 `Display` 基准密度兼容外接显示器 / 副屏的合法低 DPI。
      */
     @JvmOverloads
     fun resolveSafeMetrics(
@@ -63,6 +67,7 @@ object HostContextIsolation {
         val res = context.resources
         val appDm = res?.displayMetrics
         val appCfg = res?.configuration
+        val displayDensity = resolveDisplayDensity(context)
         val sysRes = try {
             Resources.getSystem()
         } catch (_: Exception) {
@@ -74,16 +79,54 @@ object HostContextIsolation {
         val appFontScale = appCfg?.fontScale ?: 0f
         val sysDensity = sysDm?.density ?: 0f
         val sysFontScale = sysCfg?.fontScale ?: 0f
+        val referenceDensity = resolveReferenceDensity(displayDensity = displayDensity, systemDensity = sysDensity)
         val isRtl = appCfg != null && appCfg.layoutDirection == View.LAYOUT_DIRECTION_RTL
         return resolveSafeMetricsPure(
             appDensity = appDensity,
             appFontScale = appFontScale,
-            systemDensity = sysDensity,
+            systemDensity = referenceDensity,
             systemFontScale = sysFontScale,
             isRtl = isRtl,
             respectHostFontScale = respectHostFontScale,
             maxFontScale = maxFontScale,
         )
+    }
+
+    /**
+     * 选择对比基准密度（纯函数，100% JVM 可单测）：
+     * 优先采用当前 `Display` 的合法物理基准密度，避免外接屏/副屏合法低 DPI 与主屏系统密度不同而被误判为污染。
+     */
+    fun resolveReferenceDensity(displayDensity: Float?, systemDensity: Float): Float {
+        if (displayDensity != null && displayDensity.isFinite() && displayDensity in 0.5f..8f) {
+            return displayDensity
+        }
+        return systemDensity
+    }
+
+    private fun resolveDisplayDensity(context: Context): Float? {
+        val display = resolveDisplay(context) ?: return null
+        return try {
+            val appCtx = context.applicationContext ?: context
+            appCtx.createDisplayContext(display).resources?.displayMetrics?.density
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveDisplay(context: Context): Display? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                return context.display
+            } catch (_: Exception) {
+                // 非可视化 Context（如 Application）无绑定 Display，继续走回退路径。
+            }
+        }
+        return try {
+            @Suppress("DEPRECATION")
+            context.getSystemService(WindowManager::class.java)?.defaultDisplay
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** 纯函数度量解析与夹紧（100% JVM 可单测）。 */

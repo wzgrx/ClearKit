@@ -11,7 +11,6 @@ import io.github.clearkit.starter.hook.runtime.HostRestart
 import io.github.clearkit.starter.hook.runtime.HostVersion
 import io.github.clearkit.starter.hook.runtime.ModuleLog
 import io.github.clearkit.starter.hook.ui.AdaptCard
-import io.github.clearkit.starter.hook.ui.HostToast
 import io.github.clearkit.starter.model.HostBuild
 import io.github.libxposed.api.XposedModule
 import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
@@ -58,7 +57,7 @@ class ModuleEntry : XposedModule() {
             override fun onTimeout(versionName: String, detail: String) = AdaptCard.timeout(page(), versionName, detail)
         }
         HostActivities.onResumed { AdaptCard.moveTo(it) }
-        runCatching {
+        try {
             FeatureRuntime(
                 xposed = this,
                 features = AllFeatures.list,
@@ -70,16 +69,20 @@ class ModuleEntry : XposedModule() {
                 moduleVersion = moduleVersion,
                 hostApkIdentity = HostVersion.apkIdentity(pkg),
             ).also { runtime = it }.start()
-        }.onFailure { ModuleLog.e("runtime failed to start; the host runs unmodified", it) }
+        } catch (e: Exception) {
+            ModuleLog.e("runtime failed to start; the host runs unmodified", e)
+        }
     }
 
     // 模块在【宿主】进程里加载时还没有自己的 Context，只能借 ActivityThread 的系统 Context 读模块 APK 的版本名；
     // 反射失败时显示“?”，不影响功能（lint PrivateApi）。
     @android.annotation.SuppressLint("PrivateApi")
-    private fun moduleVersionName(): String = runCatching {
+    private fun moduleVersionName(): String = try {
         val context = Class.forName("android.app.ActivityThread").let { at ->
             at.getMethod("getSystemContext").invoke(at.getMethod("currentActivityThread").invoke(null)) as Context
         }
-        HostVersion.archiveInfo(context.packageManager, moduleApplicationInfo.sourceDir)?.versionName
-    }.getOrNull() ?: "?"
+        HostVersion.archiveInfo(context.packageManager, moduleApplicationInfo.sourceDir)?.versionName ?: "?"
+    } catch (_: Exception) {
+        "?"
+    }
 }

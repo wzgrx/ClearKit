@@ -2,10 +2,12 @@ package io.github.wzgrx.clearkit.view
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Application
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -41,6 +43,59 @@ object HostWindow {
         if (allowImeResize) {
             @Suppress("DEPRECATION")
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+    }
+}
+
+/**
+ * 纯平台 API 的 Activity 销毁监听绑定（零 AndroidX 依赖）：
+ * 监听目标 [activity] 的 `onActivityDestroyed` 自动收起弹层以防 `WindowLeaked`，
+ * 正常关闭时配对注销回调避免内存泄漏。
+ */
+internal object HostActivityDestroyWatcher {
+    fun watch(activity: Activity, onDestroy: () -> Unit): () -> Unit {
+        val app = activity.application ?: return {}
+        val targetRef = WeakReference(activity)
+        var unregistered = false
+        val callbacks = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(a: Activity) = Unit
+            override fun onActivityResumed(a: Activity) = Unit
+            override fun onActivityPaused(a: Activity) = Unit
+            override fun onActivityStopped(a: Activity) = Unit
+            override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(a: Activity) {
+                val target = targetRef.get()
+                if (target == null || a === target) {
+                    if (!unregistered) {
+                        unregistered = true
+                        try {
+                            app.unregisterActivityLifecycleCallbacks(this)
+                        } catch (_: Exception) {
+                            // 宿主 Application 异常时忽略。
+                        }
+                        if (a === target) {
+                            onDestroy()
+                        }
+                    }
+                }
+            }
+        }
+        return try {
+            app.registerActivityLifecycleCallbacks(callbacks)
+            val dispose: () -> Unit = {
+                if (!unregistered) {
+                    unregistered = true
+                    try {
+                        app.unregisterActivityLifecycleCallbacks(callbacks)
+                    } catch (_: Exception) {
+                        // 忽略重复注销异常。
+                    }
+                }
+            }
+            dispose
+        } catch (_: Exception) {
+            {}
         }
     }
 }
@@ -133,6 +188,7 @@ class HostDialog private constructor(
             var unobserveInsets: (() -> Unit)? = null
             var unobserveImeAnim: (() -> Unit)? = null
             var untrackOverlay: (() -> Unit)? = null
+            var unwatchDestroy: (() -> Unit)? = null
             var dialogRef: HostDialog? = null
 
             fun release() {
@@ -144,6 +200,8 @@ class HostDialog private constructor(
                 unobserveImeAnim = null
                 untrackOverlay?.invoke()
                 untrackOverlay = null
+                unwatchDestroy?.invoke()
+                unwatchDestroy = null
                 dialogRef?.let { untrackOwned(activity, it) }
             }
 
@@ -262,6 +320,9 @@ class HostDialog private constructor(
             val instance = HostDialog(dlg, ::release)
             dialogRef = instance
             trackOwned(activity, instance)
+            unwatchDestroy = HostActivityDestroyWatcher.watch(activity) {
+                dialogRef.dismiss()
+            }
             dlg.window?.let { win ->
                 untrackOverlay = HostOverlayStack.trackOwnWindow(activity, win)
             }
@@ -740,23 +801,18 @@ class HostDialog private constructor(
             val selected = LinkedHashSet(selectedIndices.filter { it in options.indices })
             var confirmed = false
             var ref: HostDialog? = null
-            var listHost: LinearLayout? = null
+            var confirmBtnRef: TextView? = null
+            val rowHandles = ArrayList<HostUi.SelectableOptionRow>(options.size)
 
-            fun renderOptions(ui: HostUi) {
-                val host = listHost ?: return
-                host.removeAllViews()
-                val rows = options.mapIndexed { idx, label ->
-                    ui.optionRow(
-                        label = label,
-                        selected = idx in selected,
-                        multi = true,
-                        detail = details.getOrNull(idx),
-                    ) {
-                        if (idx in selected) selected.remove(idx) else selected.add(idx)
-                        renderOptions(ui)
-                    }
+            fun updateConfirmLabel() {
+                confirmBtnRef?.text = if (selected.isEmpty()) confirmLabel else "$confirmLabel (${selected.size})"
+            }
+
+            fun syncAllRowsInPlace() {
+                rowHandles.forEachIndexed { idx, handle ->
+                    handle.setSelectedState(idx in selected)
                 }
-                host.addView(ui.card(rows, borderColor = colors.line, fillColor = colors.recessed))
+                updateConfirmLabel()
             }
 
             ref = show(
@@ -771,7 +827,7 @@ class HostDialog private constructor(
                             HostHaptics.perform(bar, HostHaptic.TICK)
                             selected.clear()
                             selected.addAll(defaultIndices.filter { it in options.indices })
-                            renderOptions(this)
+                            syncAllRowsInPlace()
                         }
                         bar.addView(
                             resetBtn,
@@ -793,15 +849,37 @@ class HostDialog private constructor(
                         ref?.dismiss()
                         onConfirm(selected.toSet())
                     }
+                    confirmBtnRef = okBtn
+                    updateConfirmLabel()
                     row.addView(cancelBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
                     row.addView(okBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     bar.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 },
             ) { body ->
-                val container = LinearLayout(viewContext).apply { orientation = LinearLayout.VERTICAL }
-                listHost = container
-                body.addView(container, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                renderOptions(this)
+                rowHandles.clear()
+                val views = options.mapIndexed { idx, label ->
+                    var handleRef: HostUi.SelectableOptionRow? = null
+                    val handle = selectableOptionRow(
+                        label = label,
+                        selected = idx in selected,
+                        multi = true,
+                        detail = details.getOrNull(idx),
+                    ) {
+                        val nowChecked = if (idx in selected) {
+                            selected.remove(idx)
+                            false
+                        } else {
+                            selected.add(idx)
+                            true
+                        }
+                        handleRef?.setSelectedState(nowChecked)
+                        updateConfirmLabel()
+                    }
+                    handleRef = handle
+                    rowHandles.add(handle)
+                    handle.view
+                }
+                body.addView(card(views, borderColor = colors.line, fillColor = colors.recessed))
             }
             return ref
         }

@@ -39,8 +39,9 @@ implementation(project(":clearkit-view"))
 | `HostFloatingCapsule` / `HostFloatingLifecycleTracker` / `HostFloatingColdStart` / `HostFloatingPositionStore` | 免权限悬浮球（底部拖藏热区+撤销 Toast、IME 避让不污染持久化 `yFraction`、2×2 圆点图标、`raise()`、TalkBack `ACTION_HIDE`）、防 `WindowLeaked` 世代状态机与 `FileChannel.lock` 跨进程原子位置存储 | 状态机/存储纯测 |
 | `HostFloatingPanel` / `HostToolPanel` / `FloatingViewportReflow` / `FloatingPointerStream` | 自由拖拽双角缩放浮窗与紧贴胶囊弹出的锚定工具面板（`QuickSwitch` + 带 `disabledReason` 的 `Action`、1/2/3/auto 列重排、Sticky Footer、多指防干扰与可读性透明底线） | 数学/防抖纯测 |
 | `HostNavPanel` / `HostNavRouteStack` / `HostMenuScrollView` | 宿主内多页可导航设置面板（路由栈 + 视差转场 + `scrollY` 记忆 + API 34+ 预测跟手返回 + 行内拼音搜索 + 动态 Sticky Footer + `PanelDialogLayer` 内建对话层 + 120ms 滚动静默调度） | 路由/调度纯测 |
-| `HostAdaptCard` / `HostAdaptSuppressionPolicy` | 跨 Activity 顶部适配与状态浮卡（进度条、状态标签、上滑收折为边沿小胶囊、跨页 `moveTo`、开屏/横屏/分屏/PiP 自动退避） | 策略纯测 |
-| `HostUi` / `ToggleRow` / `HostProgressBarView` / `HostPagedSlice` / `HostPagination` | 全套抗污染纯代码控件：新增 `card(rows)`、`toggleRow`、`compactTarget`、`hideChip`、`HostProgressBarView`、`pagerBar`、`icon`、`hueActionRow` 及 API 36 无障碍代理，修复 `searchBar` 44dp 清空热区、RTL `switchThumb` 与 `chipRow`/`flowChipGroup` 原地更新 | 分页纯测 |
+| `HostAdaptCard` / `HostAdaptSuppressionPolicy` | 跨 Activity 顶部适配与状态浮卡（进度条、状态标签、上滑收折为边沿小胶囊、跨页 `moveTo`、折叠期进度同步与原地刷新、开屏/横屏/分屏/PiP 自动退避并清理旧卡） | 策略纯测 |
+| `HostPreviewView` / `HostPreviewStyleMapper` | 零 Compose 拟真手机壳交互示意图组件（直接消费 `ClearViewPreviewPalette`、支持 `MEDIA`/`OVERLAY`/`GROUP`/`TABS`/`KEYBOARD`/`LIST`、删除线与 `✕` 标记、RTL 感知流式布局及热更新主题） | 样式纯测 |
+| `HostUi` / `ToggleRow` / `SelectableOptionRow` / `HostProgressBarView` / `HostPagedSlice` / `HostPagination` | 全套抗污染纯代码控件：新增 `card(rows)`、`toggleRow`、`selectableOptionRow`、`compactTarget`、`hideChip`、`HostProgressBarView`、`pagerBar`、`icon`、`hueActionRow` 及 API 36 无障碍代理，修复 `searchBar` 44dp 清空热区、RTL `switchThumb` 与 `chipRow`/`flowChipGroup` 原地更新 | 分页纯测 |
 
 ---
 
@@ -138,7 +139,7 @@ HostToast.hideProgress(token)
 
 ## 4. 宿主进程防污染与安全纪律
 
-1. **隔离宿主主题与 AutoSize 度量**：`HostUi` 默认启用 `isolateContext = true`，自动通过 `HostContextIsolation.wrapTheme` 隔离宿主自定义 `EditText`/`SeekBar` 主题、用 `HostContextIsolation.viewContext` 解包 `Activity.baseContext` 实现子 View 百倍构造加速，并通过 `resolveSafeMetrics` 修正 `AndroidAutoSize` 篡改的 `density` 与极端 `fontScale`。
+1. **隔离宿主主题与 AutoSize 度量**：`HostUi` 默认启用 `isolateContext = true`，自动通过 `HostContextIsolation.wrapTheme` 隔离宿主自定义 `EditText`/`SeekBar` 主题、用 `HostContextIsolation.viewContext` 解包 `Activity.baseContext` 实现子 View 百倍构造加速，并通过 `resolveReferenceDensity` 对比当前 `Display` 真实物理密度修正 `AndroidAutoSize` 篡改的 `density`（不误伤副屏/外接屏 DPI）与极端 `fontScale`。
 2. **禁止使用易变豆腐块的 Unicode 符号作图标**：全部控件图标统一走 `HostIcons` / `HostIconView` 纯 `Canvas`/`Path` 绘制，绝不依赖定制 ROM 字体覆盖率。
 3. **适配多窗口与 Android 13–16 返回机制**：所有浮层默认经由 `HostOverlayStack.topOverlayFor` 挂载，在宿主评论弹层之上清晰可见；非穿透面板与抽屉自动通过 `HostBackDispatcherCompat` 注册 `PRIORITY_OVERLAY` 回调，防止预测返回直接退出宿主 Activity。
 4. **严格防泄漏与多进程写安全**：`HostOverlayStack`、`HostTouchGate`、`HostFloatingCapsule` 与 `HostToast` 全程使用 `WeakReference`；悬浮球附着请结合 `HostFloatingLifecycleTracker` 世代状态机与 `HostFloatingPositionStore` 跨进程文件锁持久化；在宿主页面退出前可调用 `HostDialog.dismissOwned(activity)` 逆序释放挂起对话框。

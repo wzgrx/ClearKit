@@ -52,9 +52,9 @@ class HostShotsTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         open(activity)
         ShadowLooper.idleMainLooper()
-        val dialog = ShadowDialog.getLatestDialog() ?: return
-        val decor = dialog.window!!.decorView
-        val w = 780; val h = 1688
+        val decor = ShadowDialog.getLatestDialog()?.window?.decorView ?: activity.window?.decorView ?: return
+        val w = 780
+        val h = 1688
         decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         decor.layout(0, 0, w, h)
         ShadowLooper.idleMainLooper()

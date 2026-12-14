@@ -107,7 +107,7 @@ class HostFloatingCapsule(
     val isSessionHidden: Boolean get() = sessionHidden
     val persistedVerticalFraction: Float get() = verticalFraction
 
-    @SuppressLint("ClickableViewAccessibility")
+    @SuppressLint("ClickableViewAccessibility", "RtlHardcoded")
     fun attach(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
         val overlay = HostOverlayStack.topOverlayFor(activity) ?: return
@@ -117,7 +117,7 @@ class HostFloatingCapsule(
         val ui = HostUi(activity, colors)
         val (touchW, touchH) = HostCapsuleMetrics.touchDp(config.size, collapsed = false)
         val root = FrameLayout(ui.viewContext).apply {
-            layoutParams = FrameLayout.LayoutParams(ui.dp(touchW), ui.dp(touchH), Gravity.TOP or Gravity.START)
+            layoutParams = FrameLayout.LayoutParams(ui.dp(touchW), ui.dp(touchH), Gravity.TOP or Gravity.LEFT)
             elevation = ui.dpF(HostDecorLayers.ELEVATION_CAPSULE_DP)
             contentDescription = config.contentDescription
             isClickable = true
@@ -182,11 +182,28 @@ class HostFloatingCapsule(
         var dragging = false
         var longPressed = false
 
+        root.setOnClickListener { v ->
+            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (collapsed) {
+                setCollapsed(false)
+                scheduleIdleCollapse()
+            } else {
+                onTap(currentAnchorBox(), onRightEdge)
+                if (attached) scheduleIdleCollapse()
+            }
+        }
+        if (onLongPress != null) {
+            root.setOnLongClickListener { v ->
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                onLongPress.invoke()
+                true
+            }
+        }
+
         val longPressRunnable = Runnable {
-            if (!dragging && attached) {
+            if (!dragging && attached && !sessionHidden && root.isShown) {
                 longPressed = true
-                root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                onLongPress?.invoke()
+                root.performLongClick()
             }
         }
         activeLongPressTask = longPressRunnable
@@ -265,14 +282,7 @@ class HostFloatingCapsule(
                     when {
                         shouldHide -> hideForSession(showUndoToast = true)
                         ev.actionMasked == MotionEvent.ACTION_UP && !dragging && !longPressed -> {
-                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            if (collapsed) {
-                                setCollapsed(false)
-                                scheduleIdleCollapse()
-                            } else {
-                                onTap(currentAnchorBox(), onRightEdge)
-                                if (attached) scheduleIdleCollapse()
-                            }
+                            v.performClick()
                         }
                         else -> {
                             snapToNearestEdge(vx, vy)
@@ -366,6 +376,7 @@ class HostFloatingCapsule(
     fun hideForSession(showUndoToast: Boolean = true) {
         sessionHidden = true
         main.removeCallbacks(idleCollapseTask)
+        clearTouchGraceAndPending()
         hideDismissZone()
         containerRef?.get()?.visibility = View.GONE
         onSessionHiddenChanged?.invoke(true)
@@ -436,17 +447,29 @@ class HostFloatingCapsule(
     /** 临时显示或隐藏（如全屏播放视频时隐藏）。 */
     fun setVisible(visible: Boolean) {
         if (sessionHidden && visible) return
+        if (!visible) {
+            clearTouchGraceAndPending()
+            main.removeCallbacks(idleCollapseTask)
+        }
         containerRef?.get()?.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
-    /** 当前悬浮胶囊在窗口坐标系下的触控锚框，可直接传给 [HostPanelPlacement.place]。 */
+    private fun clearTouchGraceAndPending() {
+        recentExpandedBox = null
+        recentExpandedUntilMs = 0L
+        activeLongPressTask?.let(main::removeCallbacks)
+    }
+
+    /** 当前悬浮胶囊在窗口坐标系下的物理触控锚框，可直接传给 [HostPanelPlacement.place]。 */
     fun currentAnchorBox(): HostTouchBox {
         val root = containerRef?.get() ?: return HostTouchBox(0f, 0f, 0f, 0f)
+        val left = root.x
+        val top = root.y
         return HostTouchBox(
-            left = root.translationX,
-            top = root.translationY,
-            right = root.translationX + root.width,
-            bottom = root.translationY + root.height,
+            left = left,
+            top = top,
+            right = left + root.width,
+            bottom = top + root.height,
         )
     }
 
@@ -493,8 +516,8 @@ class HostFloatingCapsule(
 
     private fun updateDismissZoneHover(capsuleRoot: View, decor: ViewGroup, ui: HostUi) {
         val zone = dismissZoneRef?.get() ?: return
-        val cx = capsuleRoot.translationX + capsuleRoot.width * 0.5f
-        val cy = capsuleRoot.translationY + capsuleRoot.height * 0.5f
+        val cx = capsuleRoot.x + capsuleRoot.width * 0.5f
+        val cy = capsuleRoot.y + capsuleRoot.height * 0.5f
         val zoneTop = if (zone.height > 0) zone.top.toFloat() else (decor.height - ui.dp(96)).toFloat()
         val zoneLeft = if (zone.width > 0) zone.left.toFloat() - ui.dp(24) else decor.width * 0.2f
         val zoneRight = if (zone.width > 0) zone.right.toFloat() + ui.dp(24) else decor.width * 0.8f
@@ -536,7 +559,7 @@ class HostFloatingCapsule(
         recycleTracker()
         hideDismissZone(deferRemoval = fromDetachCallback)
         main.removeCallbacks(idleCollapseTask)
-        activeLongPressTask?.let(main::removeCallbacks)
+        clearTouchGraceAndPending()
         activeLongPressTask = null
         detachListenersCleanup?.invoke()
         detachListenersCleanup = null
@@ -577,6 +600,7 @@ class HostFloatingCapsule(
         }
     }
 
+    @SuppressLint("RtlHardcoded")
     private fun applyVisualState(ui: HostUi, animate: Boolean) {
         val root = containerRef?.get() ?: return
         val pillBox = pillContainerRef?.get() ?: return
@@ -588,8 +612,8 @@ class HostFloatingCapsule(
         lp.width = ui.dp(vw)
         lp.height = ui.dp(vh)
         lp.gravity = when {
-            collapsed && onRightEdge -> Gravity.END or Gravity.CENTER_VERTICAL
-            collapsed && !onRightEdge -> Gravity.START or Gravity.CENTER_VERTICAL
+            collapsed && onRightEdge -> Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            collapsed && !onRightEdge -> Gravity.LEFT or Gravity.CENTER_VERTICAL
             else -> Gravity.CENTER
         }
         pillBox.layoutParams = lp
@@ -624,7 +648,7 @@ class HostFloatingCapsule(
         val baseEdge = HostInsets.edgeInsets(decor, includeIme = false)
         val imeHeight = HostInsets.imeBottom(decor)
         val parentW = decor.width.coerceAtLeast(root.width)
-        val centerX = root.translationX + root.width / 2f
+        val centerX = root.x + root.width / 2f
         onRightEdge = HostCapsuleMetrics.snapToRightEdge(centerX, velocityX, parentW.toFloat())
 
         val safeTop = baseEdge.top + ui.dp(10)

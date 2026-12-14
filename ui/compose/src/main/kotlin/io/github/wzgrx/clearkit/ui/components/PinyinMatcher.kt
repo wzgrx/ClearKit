@@ -1,19 +1,23 @@
 package io.github.wzgrx.clearkit.ui.components
 
 import android.os.Build
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 线程安全的拼音全拼 / 首字母与多关键词加权匹配器（v2.5.0）：
  * - Android 10+（API 29+）复用系统 `android.icu.text.Transliterator("Han-Latin; Latin-ASCII; Lower")`，
- *   全程受 [icuLock] 同步保护，彻底消除多线程并发调用 ICU `Transliterator` 的状态竞态；
+ *   全程受 [icuLock] 同步保护，按完整 Unicode 码点遍历（支持扩展区汉字如 `𠮷`）；
+ * - 采用有界 LRU 淘汰缓存（上限 [MAX_CACHE_SIZE]）替代整表清空，避免稳定数据集反复冷启动；
  * - 支持全拼连写、首字母缩写、空格分隔多关键词 AND 匹配以及分层相关性权重打分
- *   （精确标题 > 前缀 > 子串 > 拼音 > 关键词 > 分组 > 摘要）；
- * - 缓存上限 [MAX_CACHE_SIZE] 防长期运行内存膨胀，API 28 自动平滑回退至直串匹配。
+ *   （精确标题 > 前缀 > 子串 > 拼音 > 关键词 > 分组 > 摘要）。
  */
 object ClearPinyinMatcher {
     private const val MAX_CACHE_SIZE = 4096
-    private val cache = ConcurrentHashMap<String, Pair<String, String>>()
+    private val TOKEN_SEPARATOR = Regex("\\s+")
+    private val cacheLock = Any()
+    private val cache = object : LinkedHashMap<String, Pair<String, String>>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, String>>?): Boolean =
+            size > MAX_CACHE_SIZE
+    }
     private val icuLock = Any()
 
     @Volatile
@@ -22,17 +26,17 @@ object ClearPinyinMatcher {
     @Volatile
     private var transliteratorFailed = false
 
-    /** 计算 [text] 的 `(全拼连写, 首字母缩写)`，线程安全并带结果缓存。 */
+    /** 计算 [text] 的 `(全拼连写, 首字母缩写)`，线程安全并带 LRU 缓存。 */
     fun of(text: String): Pair<String, String> {
         if (text.isEmpty()) return "" to ""
-        cache[text]?.let { return it }
+        getCache(text)?.let { return it }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || transliteratorFailed) {
             val asciiOnly = buildAsciiPinyin(text)
             putCache(text, asciiOnly)
             return asciiOnly
         }
         val computed = synchronized(icuLock) {
-            cache[text]?.let { return@synchronized it }
+            getCache(text)?.let { return@synchronized it }
             val tr = (transliterator as? android.icu.text.Transliterator) ?: run {
                 val created = try {
                     android.icu.text.Transliterator.getInstance("Han-Latin; Latin-ASCII; Lower")
@@ -46,39 +50,52 @@ object ClearPinyinMatcher {
                 transliterator = created
                 created
             }
-            ofWithTransliterator(text) { ch -> tr.transliterate(ch.toString()) }
+            ofWithCodePointTransliterator(text) { token -> tr.transliterate(token) }
         }
         putCache(text, computed)
         return computed
     }
 
-    /** 可注入单字转写函数的纯逻辑实现（供纯 JVM 单测校验全拼/首字母拼接规则）。 */
+    /** 可注入单字转写函数的纯逻辑实现（兼容 BMP 字符单测调用）。 */
     internal fun ofWithTransliterator(
         text: String,
         transliterateHan: (Char) -> String,
+    ): Pair<String, String> = ofWithCodePointTransliterator(text) { token ->
+        if (token.length == 1) transliterateHan(token[0]) else ""
+    }
+
+    /** 按完整 Unicode 码点遍历并转写汉字（支持代理对/扩展区汉字，供纯 JVM 单测校验）。 */
+    internal fun ofWithCodePointTransliterator(
+        text: String,
+        transliterateHan: (String) -> String,
     ): Pair<String, String> {
         if (text.isEmpty()) return "" to ""
         val full = StringBuilder(text.length * 3)
         val initials = StringBuilder(text.length)
         var inAsciiWord = false
-        for (ch in text) {
-            if (isHanChar(ch)) {
+        var idx = 0
+        while (idx < text.length) {
+            val cp = Character.codePointAt(text, idx)
+            val step = Character.charCount(cp)
+            if (isHanCodePoint(cp)) {
                 inAsciiWord = false
-                val syllable = transliterateHan(ch).trim().lowercase().filter(Char::isLetterOrDigit)
+                val token = text.substring(idx, idx + step)
+                val syllable = transliterateHan(token).trim().lowercase().filter(Char::isLetterOrDigit)
                 if (syllable.isNotEmpty()) {
                     full.append(syllable)
                     initials.append(syllable[0])
                 }
-            } else if (ch.isLetterOrDigit()) {
-                val lower = ch.lowercaseChar()
-                full.append(lower)
+            } else if (Character.isLetterOrDigit(cp)) {
+                val lowerCp = Character.toLowerCase(cp)
+                full.appendCodePoint(lowerCp)
                 if (!inAsciiWord) {
-                    initials.append(lower)
+                    initials.appendCodePoint(lowerCp)
                     inAsciiWord = true
                 }
             } else {
                 inAsciiWord = false
             }
+            idx += step
         }
         return full.toString() to initials.toString()
     }
@@ -195,7 +212,7 @@ object ClearPinyinMatcher {
     }
 
     private fun splitTokens(query: String): List<String> =
-        query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        query.trim().split(TOKEN_SEPARATOR).filter { it.isNotEmpty() }
 
     private fun normalizeAsciiQuery(token: String): String? {
         if (token.any { it.code > 0x7F }) return null
@@ -204,22 +221,23 @@ object ClearPinyinMatcher {
     }
 
     private fun buildAsciiPinyin(text: String): Pair<String, String> =
-        ofWithTransliterator(text) { "" }
+        ofWithCodePointTransliterator(text) { "" }
 
-    private fun isHanChar(ch: Char): Boolean {
-        val code = ch.code
-        return code in 0x4E00..0x9FFF || code in 0x3400..0x4DBF
+    private fun isHanCodePoint(cp: Int): Boolean =
+        Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN
+
+    private fun getCache(key: String): Pair<String, String>? = synchronized(cacheLock) {
+        cache[key]
     }
 
-    private fun putCache(key: String, value: Pair<String, String>) {
-        if (cache.size >= MAX_CACHE_SIZE) {
-            cache.clear()
-        }
+    private fun putCache(key: String, value: Pair<String, String>) = synchronized(cacheLock) {
         cache[key] = value
     }
 
+    internal fun cacheSize(): Int = synchronized(cacheLock) { cache.size }
+
     /** 清理内部拼音缓存（通常仅用于极端内存回收或测试隔离）。 */
-    fun clearCache() {
+    fun clearCache() = synchronized(cacheLock) {
         cache.clear()
     }
 }

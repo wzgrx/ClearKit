@@ -14,18 +14,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -89,6 +92,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import java.util.UUID
 import kotlin.math.roundToInt
 
 /** 页签页底部要让出的高度（悬浮底栏 + 系统导航条）；二级页是 0。 */
@@ -120,16 +124,25 @@ class ScrollBackdropBudget {
         private set
     var backdropAllowed by mutableStateOf(true)
         private set
+    internal var idleSequence by mutableIntStateOf(0)
+        private set
 
     fun setScrolling(key: String, scrolling: Boolean) {
         val changed = if (scrolling) activeKeys.add(key) else activeKeys.remove(key)
         if (!changed) return
         activeCount = activeKeys.size
+        idleSequence++
         if (activeCount > 0) backdropAllowed = false
     }
 
     fun restoreIfIdle() {
         if (activeCount == 0) backdropAllowed = true
+    }
+
+    internal fun restoreIfIdleAt(expectedSequence: Int) {
+        if (activeCount == 0 && idleSequence == expectedSequence) {
+            backdropAllowed = true
+        }
     }
 }
 
@@ -138,7 +151,7 @@ val LocalScrollBackdropBudget = compositionLocalOf<ScrollBackdropBudget?> { null
 /**
  * 公开滚动取景预算绑定器（v2.5.0）：将任意自定义 `LazyColumn` / `LazyVerticalGrid` / `ScrollState`
  * 的滚动状态接入 [LocalScrollBackdropBudget]。隐藏页签与压在二级页下的旧列表不会污染取景预算，
- * 滚动停止后静默 120ms 自动恢复（再次滚动会立即取消延迟）。
+ * 使用实例级令牌隔离重名绑定，并在全局滚动均静默满 120ms 后统一恢复。
  */
 @Composable
 fun BindScrollBackdropBudget(
@@ -149,20 +162,23 @@ fun BindScrollBackdropBudget(
     val budget = LocalScrollBackdropBudget.current ?: return
     val visible = if (onlyWhenTabVisible) LocalTabVisible.current && LocalPageDepth.current == 0 else true
     val currentScrolling = rememberUpdatedState(isScrolling)
-    LaunchedEffect(budget, key, visible) {
+    val bindingToken = remember { UUID.randomUUID().toString() }
+    val scopedKey = "$key#$bindingToken"
+    LaunchedEffect(budget, scopedKey, visible) {
         snapshotFlow { visible && currentScrolling.value() }
             .distinctUntilChanged()
             .collectLatest { active ->
-                budget.setScrolling(key, active)
-                if (!active) {
+                budget.setScrolling(scopedKey, active)
+                if (!active && budget.activeCount == 0) {
+                    val seq = budget.idleSequence
                     delay(120L)
-                    budget.restoreIfIdle()
+                    budget.restoreIfIdleAt(seq)
                 }
             }
     }
-    DisposableEffect(budget, key, visible) {
+    DisposableEffect(budget, scopedKey, visible) {
         onDispose {
-            budget.setScrolling(key, false)
+            budget.setScrolling(scopedKey, false)
             budget.restoreIfIdle()
         }
     }
@@ -206,7 +222,10 @@ class ClearShellController {
     var stackDepth by mutableIntStateOf(0)
         internal set
 
-    val isAttached: Boolean get() = boundNavigator != null
+    private var attachedState by mutableStateOf(false)
+
+    val isAttached: Boolean
+        get() = attachedState
 
     internal fun attach(
         navigator: Navigator,
@@ -218,6 +237,7 @@ class ClearShellController {
         boundTabs = tabs
         boundTabOf = tabOf
         boundSelectTab = selectTab
+        attachedState = true
         syncState(currentTabIndex, tabs, navigator)
         while (pendingActions.isNotEmpty()) {
             pendingActions.removeFirst().invoke()
@@ -227,12 +247,15 @@ class ClearShellController {
     internal fun detach(navigator: Navigator) {
         if (boundNavigator === navigator) {
             boundNavigator = null
+            boundTabs = emptyList()
             boundTabOf = null
             boundSelectTab = null
+            attachedState = false
         }
     }
 
     internal fun syncState(tabIndex: Int, tabs: List<ShellTab>, navigator: Navigator) {
+        boundTabs = tabs
         currentTabIndex = tabIndex
         activeTabKey = tabs.getOrNull(tabIndex)?.key
         topRoute = navigator.top
@@ -335,27 +358,42 @@ fun ClearShell(
     val outerConfirm = LocalClearConfirm.current
     val fallbackConfirm = rememberClearConfirmController()
     val resolvedConfirm = outerConfirm ?: fallbackConfirm
+    // 生成内容快照以完整感知 SnapshotStateList 原地替换/重排/增删
+    val tabsSnapshot = tabs.toList()
     var current by rememberSaveable { mutableIntStateOf(tabOf(resolvedEntry) ?: 0) }
-    val reselectCounts = remember { mutableStateMapOf<Int, Int>() }
+    val safeCurrent = if (tabsSnapshot.isEmpty()) 0 else current.coerceIn(0, tabsSnapshot.lastIndex)
+    LaunchedEffect(tabsSnapshot.size) {
+        if (tabsSnapshot.isNotEmpty() && current !in tabsSnapshot.indices) {
+            current = current.coerceIn(0, tabsSnapshot.lastIndex)
+        }
+    }
+    val reselectCounts = remember { mutableStateMapOf<String, Int>() }
     val view = LocalView.current
+    val latestTabs by rememberUpdatedState(tabs)
+    val latestTabOf by rememberUpdatedState(tabOf)
 
     fun selectTab(index: Int) {
-        if (tabs.isEmpty()) return
-        val clamped = index.coerceIn(0, tabs.lastIndex)
-        if (clamped == current) {
-            reselectCounts[clamped] = (reselectCounts[clamped] ?: 0) + 1
+        val currentTabs = latestTabs
+        if (currentTabs.isEmpty()) return
+        val clamped = index.coerceIn(0, currentTabs.lastIndex)
+        // 实时读取最新 current 状态并夹紧，防止同帧连续切页（如 0 -> 1 -> 0）误把第二次判为重选
+        val liveCurrent = current.coerceIn(0, currentTabs.lastIndex)
+        val targetKey = currentTabs[clamped].key
+        if (clamped == liveCurrent) {
+            reselectCounts[targetKey] = (reselectCounts[targetKey] ?: 0) + 1
         } else {
             current = clamped
         }
     }
+    val latestSelectTab by rememberUpdatedState(::selectTab)
 
     if (controller != null) {
-        DisposableEffect(controller, nav, tabs) {
-            controller.attach(nav, tabs, tabOf, ::selectTab)
+        DisposableEffect(controller, nav) {
+            controller.attach(nav, tabsSnapshot, { latestTabOf(it) }, { latestSelectTab(it) })
             onDispose { controller.detach(nav) }
         }
-        LaunchedEffect(controller, current, tabs, nav.top, nav.depth) {
-            controller.syncState(current, tabs, nav)
+        LaunchedEffect(controller, safeCurrent, tabsSnapshot, nav.top, nav.depth) {
+            controller.syncState(safeCurrent, tabsSnapshot, nav)
         }
     }
 
@@ -364,8 +402,8 @@ fun ClearShell(
     val guarded = nav.guard != null
     val root = if (single) 1 else 0
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
-    BackHandler(enabled = !single && stack.isEmpty() && current != 0) { current = 0 }
-    BackHandler(enabled = !single && stack.isEmpty() && current == 0 && !doubleBackToExitText.isNullOrEmpty()) {
+    BackHandler(enabled = !single && tabsSnapshot.isNotEmpty() && stack.isEmpty() && safeCurrent != 0) { current = 0 }
+    BackHandler(enabled = !single && stack.isEmpty() && safeCurrent == 0 && !doubleBackToExitText.isNullOrEmpty()) {
         val now = SystemClock.elapsedRealtime()
         if (lastBackPressMs != 0L && now - lastBackPressMs <= 2000L) {
             lastBackPressMs = 0L
@@ -392,9 +430,9 @@ fun ClearShell(
     val density = LocalDensity.current
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val dynamicTabSpace = TabBarSize.spaceFor(density.fontScale)
-    // 从二级页回到页签的次数（见 rememberTabReturns）
+    // 从二级页回到页签的次数（见 rememberTabReturns）；随 stack 实例更新避免旧栈残留
     val returns = remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { snapshotFlow { stack.isEmpty() }.drop(1).collect { if (it) returns.intValue++ } }
+    LaunchedEffect(stack) { snapshotFlow { stack.isEmpty() }.drop(1).collect { if (it) returns.intValue++ } }
     DropWindowBackground()
 
     val windowWidthDp = with(density) {
@@ -405,10 +443,10 @@ fun ClearShell(
 
     var dockHeightPx by remember { mutableIntStateOf(0) }
     val dockInset = if (bottomDock != null) with(density) { dockHeightPx.toDp() } else 0.dp
-    val showBottomTabBar = stack.isEmpty() && !single && !useRail
+    val showBottomTabBar = stack.isEmpty() && !single && !useRail && tabsSnapshot.isNotEmpty()
     val baseBottomInset = if (showBottomTabBar) dynamicTabSpace + navBar else navBar
     val toastBottom = (if (showBottomTabBar) dynamicTabSpace + navBar + 4.dp else navBar + 16.dp) + dockInset
-    val activeTabKey = if (single) null else tabs.getOrNull(current.coerceIn(0, tabs.lastIndex.coerceAtLeast(0)))?.key
+    val activeTabKey = if (single || tabsSnapshot.isEmpty()) null else tabsSnapshot[safeCurrent].key
 
     CompositionLocalProvider(
         LocalNavigator provides nav,
@@ -432,8 +470,8 @@ fun ClearShell(
                 base = if (single) null else { shown ->
                     CompositionLocalProvider(LocalTabReturns provides returns) {
                         TabBase(
-                            tabs = tabs,
-                            current = current,
+                            tabs = tabsSnapshot,
+                            current = safeCurrent,
                             shown = shown,
                             inset = if (useRail) navBar else dynamicTabSpace + navBar,
                             navBar = navBar,
@@ -442,7 +480,7 @@ fun ClearShell(
                             maxMediumContentWidth = maxMediumContentWidth,
                             glassReady = glassReady,
                             scrollBudget = scrollBudget,
-                            reselectCountOf = { idx -> reselectCounts[idx] ?: 0 },
+                            reselectCountOf = { tabKey -> reselectCounts[tabKey] ?: 0 },
                             onSelect = ::selectTab,
                         ) { t ->
                             saved.SaveableStateProvider("tab:${t.key}") { tab(t) }
@@ -499,6 +537,23 @@ fun DropWindowBackground() {
     }
 }
 
+/** 按稳定业务键过滤并去重需要保持组合的页签键列表（纯函数，避免动态缩减/空列表引发键冲突或越界崩溃）。 */
+internal fun resolveRenderedTabKeys(
+    visitedKeys: List<String>,
+    selectedKey: String?,
+    availableKeys: Set<String>,
+): List<String> {
+    if (availableKeys.isEmpty()) return emptyList()
+    val out = LinkedHashSet<String>()
+    for (k in visitedKeys) {
+        if (k in availableKeys) out += k
+    }
+    if (selectedKey != null && selectedKey in availableKeys) {
+        out += selectedKey
+    }
+    return out.toList()
+}
+
 /**
  * 页签那一层（页面栈的最底层）：当前页签和它上面浮着的液态玻璃底栏（或大屏侧边导航轨），压上二级页时一起退移、压暗。
  * v2.5.0：
@@ -519,24 +574,31 @@ private fun TabBase(
     maxMediumContentWidth: Dp,
     glassReady: Boolean,
     scrollBudget: ScrollBackdropBudget,
-    reselectCountOf: (Int) -> Int,
+    reselectCountOf: (String) -> Int,
     onSelect: (Int) -> Unit,
     tab: @Composable (ShellTab) -> Unit,
 ) {
+    if (tabs.isEmpty()) return
+    // 直接按当前元素构造映射，避免 SnapshotStateList 原地更新时 remember(tabs) 命中旧引用导致空白页或旧配置
+    val available = tabs.associateBy { it.key }
+    val safeCurrent = current.coerceIn(0, tabs.lastIndex)
+    val selectedKey = tabs[safeCurrent].key
     val backdrop = rememberLayerBackdrop()
     val capture = glassReady && Clear.glass && Glass.supported && shown.value && LocalTabBackdropEnabled.current() && scrollBudget.backdropAllowed
-    val visited = remember { mutableStateListOf(current) }
-    LaunchedEffect(current) {
-        if (current !in visited) visited += current
+    val visitedKeys = remember { mutableStateListOf<String>() }
+    LaunchedEffect(selectedKey, available.keys) {
+        if (selectedKey !in visitedKeys) visitedKeys += selectedKey
+        visitedKeys.removeAll { it !in available }
     }
-    val renderIndices = if (current in visited) visited else visited + current
+    val renderKeys = resolveRenderedTabKeys(visitedKeys, selectedKey, available.keys)
 
     @Composable
     fun RenderTabs(modifier: Modifier) {
         Box(modifier) {
-            renderIndices.forEach { i ->
-                key(i) {
-                    val isCurrent by rememberUpdatedState(i == current)
+            renderKeys.forEach { tabKey ->
+                val item = available[tabKey] ?: return@forEach
+                key(tabKey) {
+                    val isCurrent by rememberUpdatedState(tabKey == selectedKey)
                     val tabVisible = isCurrent && shown.value
                     Box(
                         Modifier
@@ -553,9 +615,9 @@ private fun TabBase(
                         CompositionLocalProvider(
                             LocalTabBarInset provides inset,
                             LocalTabVisible provides tabVisible,
-                            LocalTabReselect provides reselectCountOf(i),
+                            LocalTabReselect provides reselectCountOf(tabKey),
                         ) {
-                            tab(tabs[i.coerceIn(0, tabs.lastIndex)])
+                            tab(item)
                         }
                     }
                 }
@@ -582,7 +644,7 @@ private fun TabBase(
             CompositionLocalProvider(LocalGlassBackdrop provides if (capture) backdrop else null) {
                 GlassNavRail(
                     tabs = tabs,
-                    selected = current,
+                    selected = safeCurrent,
                     onSelect = onSelect,
                     modifier = Modifier.align(Alignment.CenterStart),
                 )
@@ -593,7 +655,7 @@ private fun TabBase(
     Box(Modifier.fillMaxSize()) {
         RenderTabs(Modifier.fillMaxSize().then(if (capture) Modifier.layerBackdrop(backdrop) else Modifier))
         CompositionLocalProvider(LocalGlassBackdrop provides if (capture) backdrop else null) {
-            GlassTabBar(tabs, current, bottom = navBar, modifier = Modifier.align(Alignment.BottomCenter)) { onSelect(it) }
+            GlassTabBar(tabs, safeCurrent, bottom = navBar, modifier = Modifier.align(Alignment.BottomCenter)) { onSelect(it) }
         }
     }
 }
@@ -815,9 +877,17 @@ fun PageFrame(
             }
             if (bottom != null) {
                 val bottomMod = when {
-                    back && bottomInset == null -> Modifier.navigationBarsPadding().imePadding().consumeWindowInsets(WindowInsets.navigationBars)
-                    !back && tabInset > 0.dp -> Modifier.padding(bottom = tabInset + dockInset).imePadding().consumeWindowInsets(WindowInsets.navigationBars)
-                    else -> Modifier.padding(bottom = dockInset).imePadding().consumeWindowInsets(WindowInsets.navigationBars)
+                    back && bottomInset == null -> Modifier
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.add(WindowInsets(bottom = dockInset)).union(WindowInsets.ime),
+                        )
+                        .consumeWindowInsets(WindowInsets.navigationBars)
+                    !back && tabInset > 0.dp -> Modifier
+                        .windowInsetsPadding(WindowInsets(bottom = tabInset + dockInset).union(WindowInsets.ime))
+                        .consumeWindowInsets(WindowInsets.navigationBars)
+                    else -> Modifier
+                        .windowInsetsPadding(WindowInsets(bottom = dockInset).union(WindowInsets.ime))
+                        .consumeWindowInsets(WindowInsets.navigationBars)
                 }
                 CompositionLocalProvider(
                     LocalBottomSlotManagesInsets provides true,

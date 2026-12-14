@@ -3,9 +3,10 @@ package io.github.clearkit.starter.hook.features.example
 import android.app.Activity
 import io.github.clearkit.starter.hook.runtime.Feature
 import io.github.clearkit.starter.hook.runtime.FeatureScope
-import io.github.clearkit.starter.hook.ui.HostToast
+import io.github.clearkit.starter.hook.ui.HostTheme
 import io.github.clearkit.starter.model.settings.Settings
 import io.github.clearkit.starter.symbols.example.ExampleSymbols
+import io.github.wzgrx.clearkit.view.HostToast
 
 /**
  * 示例：用 DexAdapt 找到的方法挂钩子（见 ClearKit docs/11-cookbook.md「挂一个方法」）。
@@ -24,7 +25,7 @@ object ExampleHookFeature : Feature("misc.exampleToast", "示例：打开首页�
             val result = call.proceed()
             // 设置在钩子里实时读：用户在 App 里改了不用重开
             val n = settings[Settings.Misc.exampleCount]
-            (call.thisObject as? Activity)?.let { HostToast.show(it, "示例功能生效了", "示例数值现在是 $n") }
+            (call.thisObject as? Activity)?.let { HostToast.show(it, HostTheme.colors(it), "示例功能生效了", "示例数值现在是 $n") }
             result
         }
     }

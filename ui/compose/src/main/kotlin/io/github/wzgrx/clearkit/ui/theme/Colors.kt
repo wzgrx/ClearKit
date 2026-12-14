@@ -215,12 +215,27 @@ fun contrastRatio(a: Color, b: Color): Double {
     return if (la >= lb) la / lb else lb / la
 }
 
-/** 根据任意背景色自动选择高对比前景色（深墨水 [dark] 或亮白 [light]）。 */
+/** 根据任意背景色自动选择高对比前景色（深墨水 [dark] 或亮白 [light]；若首选均未达 WCAG AA 4.5:1 则自动兜底纯白/纯黑）。 */
 fun bestOnColor(
     bg: Color,
     dark: Color = Color(0xFF0E1418),
     light: Color = Color.White,
-): Color = if (contrastRatio(light, bg) >= contrastRatio(dark, bg)) light else dark
+): Color {
+    val preferred = if (contrastRatio(light, bg) >= contrastRatio(dark, bg)) light else dark
+    if (contrastRatio(preferred, bg) >= 4.5) return preferred
+    var best = preferred
+    var bestRatio = contrastRatio(preferred, bg)
+    val whiteRatio = contrastRatio(Color.White, bg)
+    if (whiteRatio > bestRatio) {
+        best = Color.White
+        bestRatio = whiteRatio
+    }
+    val blackRatio = contrastRatio(Color.Black, bg)
+    if (blackRatio > bestRatio) {
+        best = Color.Black
+    }
+    return best
+}
 
 private fun ensureContrast(initial: Color, background: Color, target: Color, minRatio: Double = 4.5): Color {
     var cur = initial
@@ -229,7 +244,13 @@ private fun ensureContrast(initial: Color, background: Color, target: Color, min
         cur = mix(initial, target, step / 24f)
         if (contrastRatio(cur, background) >= minRatio) return cur
     }
-    return cur
+    if (contrastRatio(cur, background) >= minRatio) return cur
+    val fallback = if (contrastRatio(Color.White, background) >= contrastRatio(Color.Black, background)) {
+        Color.White
+    } else {
+        Color.Black
+    }
+    return if (contrastRatio(fallback, background) > contrastRatio(cur, background)) fallback else cur
 }
 
 private fun ensureContrastOnBoth(
@@ -245,15 +266,23 @@ private fun ensureContrastOnBoth(
         cur = mix(initial, target, step / 24f)
         if (contrastRatio(cur, backgroundA) >= minRatio && contrastRatio(cur, backgroundB) >= minRatio) return cur
     }
-    return cur
+    val curMin = minOf(contrastRatio(cur, backgroundA), contrastRatio(cur, backgroundB))
+    if (curMin >= minRatio) return cur
+    val whiteMin = minOf(contrastRatio(Color.White, backgroundA), contrastRatio(Color.White, backgroundB))
+    val blackMin = minOf(contrastRatio(Color.Black, backgroundA), contrastRatio(Color.Black, backgroundB))
+    val fallback = if (whiteMin >= blackMin) Color.White else Color.Black
+    val fallbackMin = maxOf(whiteMin, blackMin)
+    return if (fallbackMin > curMin) fallback else cur
 }
 
 internal fun mix(a: Color, b: Color, t: Float) = Color(a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f)
 
-/** 强调色 RRGGBB / AARRGGBB（可带 #）→ 颜色；空或写错返回 null（用模块的默认强调色）。 */
+private val ACCENT_HEX_REGEX = Regex("^(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+
+/** 强调色 RRGGBB / AARRGGBB（可带 #）→ 颜色；空或写错（含非法正负号）返回 null（用模块的默认强调色）。 */
 fun parseAccent(text: String): Color? {
     val hex = text.trim().removePrefix("#")
-    if (hex.length != 6 && hex.length != 8) return null
+    if (!ACCENT_HEX_REGEX.matches(hex)) return null
     val v = hex.toLongOrNull(16) ?: return null
     return Color(if (hex.length == 6) 0xFF000000L or v else v).copy(alpha = 1f)
 }
@@ -263,6 +292,17 @@ fun parseAccent(text: String): Color? {
 fun clearColors(accent: ClearAccent, dark: Boolean, highContrast: Boolean = false): ClearColors {
     val a = if (dark) accent.dark else accent.light
     val opposite = if (dark) accent.light else accent.dark
+    val effectiveOnHero = if (highContrast) {
+        val preferred = bestOnColor(a.hero, dark = Color.Black, light = Color.White)
+        if (contrastRatio(preferred, a.hero) > contrastRatio(a.onHero, a.hero)) preferred else a.onHero
+    } else {
+        a.onHero
+    }
+    val effectiveOnHeroSecondary = if (highContrast) {
+        ensureContrast(a.onHeroSecondary, a.hero, effectiveOnHero, minRatio = 7.0)
+    } else {
+        a.onHeroSecondary
+    }
     return if (dark) {
         val surface = Color(0xFF18191B)
         val inverseBg = Color(0xFFECEDEE)
@@ -289,7 +329,7 @@ fun clearColors(accent: ClearAccent, dark: Boolean, highContrast: Boolean = fals
             switchOff = if (highContrast) Color(0xFF52555C) else Color(0xFF3A3C40),
             chipBorder = if (highContrast) Color(0xFF5C6068) else Color(0xFF333539),
             warnSoft = Color(0xFF32270F), onWarnSoft = Color(0xFFF5D597), dangerSoft = Color(0xFF381A17), onDangerSoft = Color(0xFFFFB3A8),
-            hero = a.hero, onHero = a.onHero, onHeroSecondary = a.onHeroSecondary,
+            hero = a.hero, onHero = effectiveOnHero, onHeroSecondary = effectiveOnHeroSecondary,
             glass = Color(0xC21C1D20), glassLine = if (highContrast) Color(0x3DFFFFFF) else Color(0x1AFFFFFF), scrim = Color(0x99000000),
             isDark = true,
             onOkSoft = Color(0xFF8BE5B7), onWarn = Color(0xFF2A1E00), onDanger = Color(0xFF3A0A08),
@@ -302,7 +342,7 @@ fun clearColors(accent: ClearAccent, dark: Boolean, highContrast: Boolean = fals
             codeBorder = if (highContrast) Color(0xFF4A4D55) else Color(0xFF2B2E35),
             onInverseAccent = bestOnColor(inverseAcc),
             highlight = Color(0xFF5C4A12),
-            heroLiveDotColor = computeHeroLiveDotColor(a.hero, a.onHero),
+            heroLiveDotColor = computeHeroLiveDotColor(a.hero, effectiveOnHero),
             preview = ClearPreviewPalette.Dark,
         )
     } else {
@@ -331,7 +371,7 @@ fun clearColors(accent: ClearAccent, dark: Boolean, highContrast: Boolean = fals
             switchOff = if (highContrast) Color(0xFFAEB0AA) else Color(0xFFD4D5D1),
             chipBorder = if (highContrast) Color(0xFF9A9C96) else Color(0xFFDADAD5),
             warnSoft = Color(0xFFFAF0DC), onWarnSoft = Color(0xFF5A3B00), dangerSoft = Color(0xFFFBE9E6), onDangerSoft = Color(0xFF8A1F14),
-            hero = a.hero, onHero = a.onHero, onHeroSecondary = a.onHeroSecondary,
+            hero = a.hero, onHero = effectiveOnHero, onHeroSecondary = effectiveOnHeroSecondary,
             glass = Color(0xF0FAFAF8), glassLine = if (highContrast) Color(0x33000000) else Color(0x14000000), scrim = Color(0x59101112),
             isDark = false,
             onOkSoft = Color(0xFF145937), onWarn = Color.White, onDanger = Color.White,
@@ -344,7 +384,7 @@ fun clearColors(accent: ClearAccent, dark: Boolean, highContrast: Boolean = fals
             codeBorder = if (highContrast) Color(0xFFB8B9B2) else Color(0xFFDFDFD8),
             onInverseAccent = bestOnColor(inverseAcc),
             highlight = Color(0xFFFBE7A6),
-            heroLiveDotColor = computeHeroLiveDotColor(a.hero, a.onHero),
+            heroLiveDotColor = computeHeroLiveDotColor(a.hero, effectiveOnHero),
             preview = ClearPreviewPalette.Light,
         )
     }
