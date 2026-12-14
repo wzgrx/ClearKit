@@ -1,5 +1,31 @@
 # 更新日志
 
+## 2.7.0（2026-12-14）
+
+### 真窗组合集成测试、44 张像素黄金图、设计契约、性能基准与外部消费验证（CK-01 ~ CK-09，100% 向后兼容）
+- **CK-01 纯 View 真实窗口生命周期组合集成测试（`HostViewWindowLifecycleIntegrationTest`）**：
+  - 在 `:catalog` 测试源集基于 Robolectric 真实 `ActivityController` / `Dialog` / `Window` / `DecorView` / `Configuration` / `WindowInsets` / `OnBackAnimationCallback` 自动化实测全部 8 个组合场景（生产 `:clearkit-view` 仍严守零 Compose / 零 AndroidX / 零 `R.*`）：`Activity → Dialog → HostSheet` 分层返回不误关底层、`HostSheet.edit → IME 展开 → 旋屏重建` 草稿保留与旧回调失效、`HostFloatingCapsule` 跨重建防重复挂载与防旧窗残留、预测返回开始 → 取消 → 再返回完整复位、5 类浮层 100 次高频开关引用/监听器收敛、分屏与副屏 `DisplayMetrics` 坐标隔离、`ANIMATOR_DURATION_SCALE = 0` 减敏回调确定执行，以及宿主替换 `Window.Callback` 后浮层退出恢复最新有效回调。
+- **CK-02 确定性像素级黄金图体系（`CatalogGoldenScreenshotTest`，44 张基准图）**：
+  - 基于 Robolectric Native Graphics 固定字体、密度（xhdpi）、视口、语言与无动效时钟，录制并严格校验 44 张高价值 PNG 黄金图（覆盖浅/深/高对比/中灰 `#777777`/极端种子、G² 圆角与字阶、高频控件、弹层与 `ClearEditSheet` 脏态、`ClearShell`/`AdaptiveListDetail`/`LazyPage`/`LivePreviewCanvas`、宿主纯 View 五大容器、大字号 `1.5×` 与 `RTL` 镜像）；
+  - 默认运行在严格比对模式（绝不自动覆盖黄金图，缺图或像素差异超阈即报错并将 `actual` + `diff` PNG 写入 `catalog/build/reports/goldens-diff/` 供 CI 归档），仅在显式 `-Pclearkit.recordGoldens=true` 时录制基线；保留原 `CatalogVisualRegressionTest` 作为快速烟雾检查。
+- **CK-03 跨平台 CI 与严格制品断言（`.github/workflows/ci.yml`）**：
+  - 新增 `windows-tools-and-build`（`windows-latest` 执行 Python 工具测试、API/文档门禁与 Gradle 单测/稳定性/ABI）；
+  - 新增 `starter-e2e`（按 `starter/gradle/dexadapt.commit` 固定拉取 DexAdapt 并执行 `scripts/verify.sh --full`）；
+  - 强化 Catalog Release APK 存在与非空断言（`if-no-files-found: error`），并自动归档黄金图 diff 报告与性能基线 JSON。
+- **CK-04 独立外部 Maven 消费者兼容性校验（`tools/verify_external_consumers.py` + Gradle `verifyExternalConsumers`）**：
+  - 将 `clearkit-bom`/`clearkit-ui`/`clearkit-view` 发布至隔离临时仓库 `build/tmp-consumer-maven`，审计 POM/Module 元数据与 `clearkit-view` AAR 三零边界，并完全独立构建验证 3 个外部消费者工程（Compose App 经 BOM 消费、Pure View App 全配置零 AndroidX/Compose 传递依赖校验、Release R8 混淆压缩构建）。
+- **CK-05 1,234 项公开 API 分级治理与四下游热力图（`docs/api-stability.md` + `@ClearExperimentalApi`）**：
+  - 只读扫描 `WeClear`、`ShuClear`、`BiliClear`、`OmniClear`（4,355 个 Kotlin 文件）产出四下游真实调用热力图与四级稳定性治理规范；
+  - 双端增量新增纯注解 `@ClearExperimentalApi`（不改动任何既有稳定 API，0 BREAKING）。
+- **CK-06 WeClear 700 项设置规模性能与 `SavedState` 体积基准（`ClearKitScaleBenchmarkTest`）**：
+  - 模拟 700 项设置目录，实测双端拼音搜索 P50/P95 延迟、500 条规则批量解析校验、浅/深色切换、`AdaptiveListDetail` 连续 24 页切换与真实 Android `Parcel` `SavedState` 字节体积上限（≤ 64 KB），产出结构化基线报告 `catalog/build/reports/benchmarks/clearkit-scale-baseline.json`。
+- **CK-07 双端共享设计契约规范（`ui/design-contract.json`）**：
+  - 不新建运行时共享模块，将色板、对比度底线、极端/中灰种子、预览色板、场景色、圆角、间距、热区、字阶与窗口/动效行为契约版本化沉淀至 `ui/design-contract.json`，由 `:clearkit-ui`（`DesignContractParityTest`）与 `:clearkit-view`（`ViewDesignContractParityTest`）双端单测共同强制校验。
+- **CK-08 动态无障碍交互与多输入设备审计（`CatalogAccessibilityAuditTest`）**：
+  - 新增 5 项动态审计：Dialog/Sheet 焦点迁移与关闭回焦、`Toast`/`Notice` 动态播报去重、大字号 `2.0×` 按钮可达与防裁切、外接键盘 `Tab`/方向键/`Enter`/`Escape` 导航，以及 `reduceMotion = true` 即时确定状态反馈。
+- **CK-09 外部开发者 10 分钟接入指南与兼容性矩阵（`docs/13-consumer-integration.md`）**：
+  - 补齐已验证工具链兼容矩阵、BOM 独立消费最小示例、相邻版本迁移指南与正式发布前自检清单；同步 `starter/gradle/libs.versions.toml` 至 `DexAdapt 0.19.0`。
+
 ## 2.6.0（2026-12-14）
 
 ### 核心库 100% 审计 P0/P1 根治（`:clearkit-ui`、`:clearkit-view`、`:catalog`，100% 向后兼容）

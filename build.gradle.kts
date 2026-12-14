@@ -62,6 +62,12 @@ subprojects {
                             }
                         }
                     }
+                    repositories {
+                        maven {
+                            name = "tmpConsumerMaven"
+                            url = rootProject.layout.buildDirectory.dir("tmp-consumer-maven").get().asFile.toURI()
+                        }
+                    }
                 }
             }
         }
@@ -366,6 +372,56 @@ tasks.register("checkBinaryAbi") {
         }
         if (diffs.isNotEmpty()) {
             throw GradleException(diffs.joinToString("\n"))
+        }
+    }
+}
+
+/** 清理外部消费者隔离临时 Maven 仓库，确保 Gradle 入口亦无旧同版本产物残留。 */
+val cleanTmpConsumerMaven = tasks.register<Delete>("cleanTmpConsumerMaven") {
+    group = "verification"
+    description = "清空 build/tmp-consumer-maven 防止同版本旧制品残留"
+    delete(layout.buildDirectory.dir("tmp-consumer-maven"))
+}
+
+listOf(
+    ":clearkit-bom:publishAllPublicationsToTmpConsumerMavenRepository",
+    ":clearkit-ui:publishAllPublicationsToTmpConsumerMavenRepository",
+    ":clearkit-view:publishAllPublicationsToTmpConsumerMavenRepository",
+).forEach { pubPath ->
+    gradle.projectsEvaluated {
+        tasks.findByPath(pubPath)?.mustRunAfter(cleanTmpConsumerMaven)
+    }
+}
+
+/** 独立外部 Maven 消费者兼容性校验（CK-04）：发布至隔离临时仓库并构建 3 个独立消费者工程。 */
+tasks.register("verifyExternalConsumers") {
+    group = "verification"
+    description = "清空并发布至 build/tmp-consumer-maven，独立构建默认元数据与 POM-only 外部消费者"
+    dependsOn(
+        cleanTmpConsumerMaven,
+        ":clearkit-bom:publishAllPublicationsToTmpConsumerMavenRepository",
+        ":clearkit-ui:publishAllPublicationsToTmpConsumerMavenRepository",
+        ":clearkit-view:publishAllPublicationsToTmpConsumerMavenRepository",
+    )
+    val rootDir = layout.projectDirectory.asFile
+    doLast {
+        val isWindows = System.getProperty("os.name").lowercase().contains("win")
+        val pyCandidates = if (isWindows) listOf("python", "python3") else listOf("python3", "python")
+        val pyBin = pyCandidates.firstOrNull { cand ->
+            try {
+                ProcessBuilder(cand, "--version").start().waitFor() == 0
+            } catch (_: Exception) {
+                false
+            }
+        } ?: throw GradleException("未找到可用的 Python 3 以执行 tools/verify_external_consumers.py")
+        val script = File(rootDir, "tools/verify_external_consumers.py")
+        val proc = ProcessBuilder(pyBin, script.absolutePath, "--skip-publish")
+            .directory(rootDir)
+            .inheritIO()
+            .start()
+        val exitCode = proc.waitFor()
+        if (exitCode != 0) {
+            throw GradleException("独立外部消费者验证失败（退出码 $exitCode）")
         }
     }
 }

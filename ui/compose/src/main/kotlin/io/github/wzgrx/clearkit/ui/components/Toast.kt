@@ -3,6 +3,8 @@ package io.github.wzgrx.clearkit.ui.components
 import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
@@ -272,8 +274,8 @@ fun ClearToastHost(
     ) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = if (reduce) fadeIn() else fadeIn() + slideInVertically { it / 2 },
-            exit = if (reduce) fadeOut() else fadeOut() + slideOutVertically { it / 2 },
+            enter = if (reduce) EnterTransition.None else fadeIn() + slideInVertically { it / 2 },
+            exit = if (reduce) ExitTransition.None else fadeOut() + slideOutVertically { it / 2 },
         ) {
             renderedItem?.let { toast ->
                 val isInteractive = item?.id == toast.id

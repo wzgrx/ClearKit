@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   python-and-governance:
-    name: Python Tools, Docs & Public API Guard
+    name: Python Tools, Docs & Public API Guard (Linux)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ClearKit
@@ -29,7 +29,7 @@ jobs:
         run: python3 tools/check_docs.py
 
   android-libraries-and-catalog:
-    name: UI / View / Catalog Unit, Visual Tests & Release Lint
+    name: UI / View / Catalog Unit, Goldens, Benchmarks & Release Lint (Linux)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ClearKit
@@ -41,7 +41,7 @@ jobs:
           java-version: '21'
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-      - name: Run Unit Tests, Visual Regression, Release Lint & Publish Maven Local
+      - name: Run Unit Tests, Pixel Goldens, Scale Benchmarks, Release Lint & Publish Maven Local
         run: |
           chmod +x gradlew
           ./gradlew \
@@ -88,6 +88,32 @@ jobs:
               sys.exit(1)
           print("✓ Zero Release Lint issues across all modules")
           PY
+      - name: Assert Catalog Release APK Exists
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys
+          apk = pathlib.Path("catalog/build/outputs/apk/release/catalog-release.apk")
+          if not apk.is_file() or apk.stat().st_size == 0:
+              print(f"::error::Missing or empty Catalog Release APK: {apk}", file=sys.stderr)
+              sys.exit(1)
+          print(f"✓ Catalog Release APK verified ({apk.stat().st_size} bytes)")
+          PY
+      - name: Assert Scale Benchmark Baseline Exists
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys
+          report = pathlib.Path("catalog/build/reports/benchmarks/clearkit-scale-baseline.json")
+          if not report.is_file() or report.stat().st_size == 0:
+              print(f"::error::Missing or empty Scale Benchmark Baseline: {report}", file=sys.stderr)
+              sys.exit(1)
+          data = json.loads(report.read_text(encoding="utf-8"))
+          if data.get("savedStateBytes", 0) <= 0 or data.get("catalogItemCount", 0) < 700:
+              print(f"::error::Invalid Scale Benchmark Baseline content: {data}", file=sys.stderr)
+              sys.exit(1)
+          print(f"✓ Scale Benchmark Baseline verified ({report.stat().st_size} bytes, savedStateBytes={data['savedStateBytes']})")
+          PY
+      - name: Verify Isolated External Maven Consumers (Compose BOM / Pure View / R8 Release)
+        run: python3 tools/verify_external_consumers.py
       - name: Upload Release Lint Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -98,9 +124,104 @@ jobs:
             ui/view/build/reports/lint-results-release.*
             catalog/build/reports/lint-results-release.*
           if-no-files-found: ignore
+      - name: Upload Golden Diff Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clearkit-goldens-diff
+          path: catalog/build/reports/goldens-diff/**
+          if-no-files-found: ignore
+      - name: Upload Scale Benchmark Baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clearkit-scale-benchmarks
+          path: catalog/build/reports/benchmarks/**
+          if-no-files-found: ignore
       - name: Upload Catalog Release APK
         uses: actions/upload-artifact@v4
         with:
           name: clearkit-catalog-release-apk
           path: catalog/build/outputs/apk/release/catalog-release.apk
-          if-no-files-found: warn
+          if-no-files-found: error
+
+  windows-tools-and-build:
+    name: Windows Tools, Docs, API Guard & Gradle Unit / ABI Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout ClearKit
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Run Python tool & starter hygiene tests on Windows
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify Public API snapshots on Windows
+        shell: pwsh
+        run: |
+          python tools/check_api.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify Markdown links & version consistency on Windows
+        shell: pwsh
+        run: |
+          python tools/check_docs.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run Gradle Unit Tests, Stability & Binary ABI on Windows
+        shell: pwsh
+        run: |
+          .\gradlew.bat :clearkit-ui:testDebugUnitTest :clearkit-view:testDebugUnitTest :catalog:testDebugUnitTest verifyComposeStability checkBinaryAbi --console=plain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload Windows Golden Diff Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clearkit-windows-goldens-diff
+          path: catalog/build/reports/goldens-diff/**
+          if-no-files-found: ignore
+
+  starter-e2e:
+    name: Starter Template Full E2E (scripts/verify.sh --full)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ClearKit
+        uses: actions/checkout@v4
+        with:
+          path: ClearKit
+      - name: Read Pinned DexAdapt Commit
+        id: dexadapt_pin
+        shell: bash
+        run: |
+          COMMIT="$(tr -d '[:space:]' < ClearKit/starter/gradle/dexadapt.commit)"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+          echo "Pinned DexAdapt commit: $COMMIT"
+      - name: Checkout Pinned DexAdapt
+        uses: actions/checkout@v4
+        with:
+          repository: wzgrx/dexadapt
+          ref: ${{ steps.dexadapt_pin.outputs.commit }}
+          path: dexadapt
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Run ClearKit verify.sh --full
+        working-directory: ClearKit
+        run: bash scripts/verify.sh --full

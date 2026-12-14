@@ -52,6 +52,13 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all {
+                it.systemProperty(
+                    "clearkit.recordGoldens",
+                    providers.gradleProperty("clearkit.recordGoldens").orElse("false").get(),
+                )
+                it.systemProperty("clearkit.projectDir", projectDir.absolutePath)
+            }
         }
     }
 }

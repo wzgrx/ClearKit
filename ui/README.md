@@ -28,7 +28,7 @@ implementation("io.github.wzgrx.clearkit:clearkit-view")
 在 ClearKit 根目录执行 `./gradlew publishToMavenLocal`，业务模块即可通过 BOM 统一对齐版本引入（含 sources jar）：
 
 ```kotlin
-implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.6.0"))
+implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.7.0"))
 implementation("io.github.wzgrx.clearkit:clearkit-ui")
 implementation("io.github.wzgrx.clearkit:clearkit-view")
 ```
@@ -80,7 +80,7 @@ LivePreviewCanvas(
 
 ## 4. 宿主端（View）：`io.github.wzgrx.clearkit.view`
 
-详细文档与安全纪律见 [../docs/12-host-view-kit.md](../docs/12-host-view-kit.md)。核心能力（v2.6.0）：
+详细文档与安全纪律见 [../docs/12-host-view-kit.md](../docs/12-host-view-kit.md)，外部 10 分钟接入指南与兼容矩阵见 [../docs/13-consumer-integration.md](../docs/13-consumer-integration.md)，双端共享设计契约见 [design-contract.json](design-contract.json)，公开 API 稳定性分级见 [../docs/api-stability.md](../docs/api-stability.md)。核心能力（v2.7.0）：
 - **配色 1:1 对齐、抗宿主污染与动效策略**：`clearViewColors(..., highContrast)`、`ViewAccent.from(seedArgb)`（含极端种子对比度保护）、`ClearViewPreviewPalette`、`HostContextIsolation`（Theme 隔离 + 抗 `AndroidAutoSize` + `viewContext` 百倍加速）、`HostMotionPolicy`（动效减敏 + 模糊动态降级）、`HostIcons` / `HostVectorDrawable` / `HostIconView`（24×24 纯 Canvas 矢量图标）、`HostBackDispatcherCompat`（API 33–36 返回分发）、`HostOverlayStack` + `HostTouchGate` + `HostDecorLayers`、`HostPinyinMatcher`、`HostWallpaperPalette`。
 - **生产级宿主浮层与导航容器**：`HostFloatingCapsule`（拖藏+撤销/IME 避让/2×2 图标/`raise()`/TalkBack `ACTION_HIDE`）、`HostFloatingLifecycleTracker` / `HostFloatingColdStart` / `HostPageDelivery`、`HostFloatingPositionStore`（跨进程 `FileChannel.lock` 原子持久化）、锚定 `HostToolPanel`（1/2/3/auto 列重排 + 双角缩放 + Sticky Footer）、多页可导航 `HostNavPanel`（路由栈 + 视差转场 + 行内搜索 + `PanelDialogLayer` + `HostMenuScrollView`）、跨 Activity 顶卡 `HostAdaptCard`、纯 View 交互示意图 `HostPreviewView`。
 - **加固基础弹层与全套控件**：防键盘高度卡死的 `HostDialog`（含 `singleChoice`/`multiChoice`/`textInput`/`numberInput`/`threeAction`/`dismissOwned`）、带 `ProgressToken` 所有权令牌的 `HostToast`、防连点含拼音搜索 `HostSheet.picker`/`multiPicker`、API 30+ `HostInsets.installImeAnimation` 与升级版 `HostUi`（`card(rows)`、`ToggleRow`、`compactTarget`、`hideChip`、`HostProgressBarView`、`HostPagedSlice` + `pagerBar`、API 36 无障碍代理、RTL `switchThumb` 与原地更新芯片组）。
@@ -95,6 +95,12 @@ LivePreviewCanvas(
 
 # 运行全套单测 + Robolectric 视觉回归 + Release Lint(0 问题) + Compose 稳定性 + 二进制 ABI + API/文档门禁 + MavenLocal 发布
 bash scripts/verify.sh
+
+# 运行独立外部 Maven 消费者兼容性验证（Compose BOM / Pure View 零依赖 / Release R8）
+python3 tools/verify_external_consumers.py
+
+# 显式录制像素黄金图基线（默认严格校验模式绝不自动覆盖）
+./gradlew :catalog:testDebugUnitTest --tests "*.CatalogGoldenScreenshotTest" -Pclearkit.recordGoldens=true
 
 # 有意变更公开 Kotlin API 或二进制 ABI 后刷新基线
 python3 tools/check_api.py --update

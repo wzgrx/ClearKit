@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -88,6 +89,7 @@ fun PillButton(
     val outlineColor = if (visualActive) c.fieldBorder else c.line
     Box(
         modifier = modifier
+            .widthIn(min = 44.dp)
             .heightIn(min = height)
             .clip(shape)
             .background(bg)

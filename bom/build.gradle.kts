@@ -46,4 +46,10 @@ publishing {
             }
         }
     }
+    repositories {
+        maven {
+            name = "tmpConsumerMaven"
+            url = rootProject.layout.buildDirectory.dir("tmp-consumer-maven").get().asFile.toURI()
+        }
+    }
 }

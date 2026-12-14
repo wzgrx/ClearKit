@@ -1,4 +1,6 @@
 # ClearKit Release AAR JVM 二进制 ABI 快照（KT-83410 待 Kotlin 2.5.20 切原生 abiValidation）
+public interface io.github.wzgrx.clearkit.ui.ClearExperimentalApi extends java.lang.annotation.Annotation {
+}
 public final class io.github.wzgrx.clearkit.ui.components.ButtonsKt {
   public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalBottomSlotManagesInsets();
   public static final void BottomActions(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);

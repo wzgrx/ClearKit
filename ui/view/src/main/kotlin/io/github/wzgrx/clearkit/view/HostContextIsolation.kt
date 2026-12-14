@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.res.Resources
 import android.os.Build
+import android.util.DisplayMetrics
 import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.View
@@ -105,9 +106,25 @@ object HostContextIsolation {
 
     private fun resolveDisplayDensity(context: Context): Float? {
         val display = resolveDisplay(context) ?: return null
+        // 直接从 Display 读取物理逻辑密度至全新 DisplayMetrics，避免宿主 AutoSize 原地篡改共享 Resources.displayMetrics 后污染基准值。
+        val physicalDensity = try {
+            val dm = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            display.getRealMetrics(dm)
+            dm.density.takeIf { it.isFinite() && it in 0.5f..8f }
+        } catch (_: Exception) {
+            null
+        }
+        if (physicalDensity != null) return physicalDensity
         return try {
             val appCtx = context.applicationContext ?: context
-            appCtx.createDisplayContext(display).resources?.displayMetrics?.density
+            val displayRes = appCtx.createDisplayContext(display).resources
+            val cfgDpi = displayRes?.configuration?.densityDpi ?: 0
+            if (cfgDpi > 0) {
+                cfgDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
+            } else {
+                displayRes?.displayMetrics?.density
+            }
         } catch (_: Exception) {
             null
         }

@@ -482,6 +482,7 @@ io.github.wzgrx.clearkit.view :: ViewType.const val PAGE_TITLE
 io.github.wzgrx.clearkit.view :: ViewType.const val SECTION
 io.github.wzgrx.clearkit.view :: ViewType.const val SMALL
 io.github.wzgrx.clearkit.view :: ViewType.const val TITLE
+io.github.wzgrx.clearkit.view :: annotation class ClearExperimentalApi
 io.github.wzgrx.clearkit.view :: class FloatingPointerStream
 io.github.wzgrx.clearkit.view :: class FloatingViewportReflow
 io.github.wzgrx.clearkit.view :: class HostAdaptCard(private var colors: ClearViewColors)

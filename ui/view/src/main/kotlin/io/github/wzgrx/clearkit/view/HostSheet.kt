@@ -118,6 +118,7 @@ class HostSheet private constructor(
     private var blurredTarget: View? = null
     private var detachCleanup: (() -> Unit)? = null
     private var finishFallback: Runnable? = null
+    private var isHostDead: () -> Boolean = { false }
 
     private val springY = HostViewSpring(stiffness = 460f, dampingRatio = 0.90f) { y ->
         sheetContainer.translationY = y
@@ -149,7 +150,7 @@ class HostSheet private constructor(
             onDismissCallback?.invoke()
         }
 
-        if (HostMotionPolicy.isReduceMotion(overlayRoot.context) || !overlayRoot.isAttachedToWindow) {
+        if (HostMotionPolicy.isReduceMotion(overlayRoot.context) || !overlayRoot.isAttachedToWindow || isHostDead()) {
             completeDismiss()
             return
         }
@@ -632,7 +633,12 @@ class HostSheet private constructor(
             }
             applyViewportMetrics()
 
+            val activityRef = WeakReference(activity)
             val instance = HostSheet(overlay, sheet, scrim, dismissGuard, onDismiss)
+            instance.isHostDead = {
+                val host = activityRef.get()
+                host == null || host.isFinishing || host.isDestroyed
+            }
             instanceRef = instance
 
             val unobserveInsets = HostInsets.observeInsets(overlay, includeIme = true) { next ->
@@ -705,7 +711,12 @@ class HostSheet private constructor(
                 {}
             }
 
+            val unwatchDestroy = HostActivityDestroyWatcher.watch(activity) {
+                instance.dismiss()
+            }
+
             instance.attachCleanup {
+                unwatchDestroy()
                 unobserveInsets()
                 unobserveImeAnim()
                 unregisterBack()

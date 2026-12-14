@@ -29,6 +29,7 @@ svg2vector = _load_module("svg2vector", KIT / "tools" / "svg2vector.py")
 new_module = _load_module("new_module", KIT / "tools" / "new_module.py")
 check_api = _load_module("check_api", KIT / "tools" / "check_api.py")
 check_docs = _load_module("check_docs", KIT / "tools" / "check_docs.py")
+verify_ext = _load_module("verify_external_consumers", KIT / "tools" / "verify_external_consumers.py")
 
 
 class Svg2VectorTest(unittest.TestCase):
@@ -854,6 +855,71 @@ class RepoGovernanceToolsTest(unittest.TestCase):
         for script in [KIT / "tools" / "check_api.py", KIT / "tools" / "check_docs.py"]:
             proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False)
             self.assertEqual(proc.returncode, 0, f"{script.name} 失败：\n{proc.stdout}\n{proc.stderr}")
+
+    def test_view_aar_bytecode_constant_pool_scanner_and_libs_jar(self):
+        import io
+        import struct
+        import zipfile
+
+        def make_class_bytes(class_names: list[str], descriptors: list[str] | None = None) -> bytes:
+            descriptors = descriptors or []
+            # 常量池布局：utf8 列表 + CONSTANT_Class 列表 + CONSTANT_NameAndType 列表
+            utf8s = list(class_names) + list(descriptors)
+            if descriptors:
+                utf8s.append("m")
+            name_idx_for_nat = len(utf8s)  # 最后一个 utf8 为方法名 "m"
+            cp_entries: list[bytes] = []
+            for text in utf8s:
+                raw = text.encode("utf-8")
+                cp_entries.append(struct.pack(">BH", 1, len(raw)) + raw)
+            for i in range(len(class_names)):
+                cp_entries.append(struct.pack(">BH", 7, i + 1))
+            for j in range(len(descriptors)):
+                cp_entries.append(struct.pack(">BHH", 12, name_idx_for_nat, len(class_names) + j + 1))
+            cp_count = len(cp_entries) + 1
+            return struct.pack(">IHHH", 0xCAFEBABE, 0, 61, cp_count) + b"".join(cp_entries)
+
+        def make_jar_bytes(files: dict[str, bytes]) -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as jf:
+                for k, v in files.items():
+                    jf.writestr(k, v)
+            return buf.getvalue()
+
+        # 1. 合法类：仅引用 java/lang/Object、android/R$style 与允许的 SDK RecentlyNullable 桩注解
+        clean_cls = make_class_bytes(
+            ["io/github/wzgrx/clearkit/view/Clean", "android/R$style", "androidx/annotation/RecentlyNullable"],
+            ["(Landroid/content/Context;)V"],
+        )
+        self.assertEqual(verify_ext.audit_class_bytecode("Clean.class", clean_cls), [])
+
+        # 2. 仅通过 CONSTANT_Class 引用 androidx 内部名（无 L...; 描述符）必须被拦截
+        bad_androidx_cls = make_class_bytes(["io/github/wzgrx/clearkit/view/Bad", "androidx/core/app/ActivityCompat"])
+        hits = verify_ext.audit_class_bytecode("Bad.class", bad_androidx_cls)
+        self.assertTrue(any("CONSTANT_Class" in h and "androidx/core/app/ActivityCompat" in h for h in hits), hits)
+
+        # 3. 外部 R$id 引用必须被拦截（非 android/R）
+        bad_r_cls = make_class_bytes(["io/github/wzgrx/clearkit/view/BadR", "com/example/host/R$id"])
+        hits_r = verify_ext.audit_class_bytecode("BadR.class", bad_r_cls)
+        self.assertTrue(any("com/example/host/R$id" in h for h in hits_r), hits_r)
+
+        # 4. AAR 内 libs/nested.jar 藏匿 androidx 引用必须被 audit_view_aar 拦截
+        with tempfile.TemporaryDirectory() as td:
+            aar_path = Path(td) / "bad-view.aar"
+            with zipfile.ZipFile(aar_path, "w") as zf:
+                zf.writestr("R.txt", "")
+                zf.writestr("classes.jar", make_jar_bytes({"io/github/wzgrx/clearkit/view/Clean.class": clean_cls}))
+                zf.writestr("libs/nested.jar", make_jar_bytes({"com/hidden/Sneaky.class": bad_androidx_cls}))
+            with self.assertRaises(AssertionError) as cm:
+                verify_ext.audit_view_aar(aar_path)
+            self.assertIn("libs/nested.jar", str(cm.exception))
+
+    def test_windows_ci_pwsh_steps_do_not_swallow_python_exit_codes(self):
+        ci_text = (KIT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        win_section = ci_text.split("windows-tools-and-build:", 1)[1].split("starter-e2e:", 1)[0]
+        # 校验 Windows job 中每条 python 调用均配有独立退出码传播或独立 step，严禁连写三条无检查命令
+        self.assertIn("if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }", win_section)
+        self.assertNotIn("python -m unittest discover -s tests -v\n          python tools/check_api.py", win_section)
 
 
 if __name__ == "__main__":

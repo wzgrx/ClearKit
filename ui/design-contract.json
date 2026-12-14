@@ -1,0 +1,251 @@
+{
+  "contractVersion": "2.7.0",
+  "description": "ClearKit 双端（:clearkit-ui Compose 与 :clearkit-view 纯 View）共享设计契约规范：严禁新建运行时共享依赖模块，两端单测共同加载本文件做严格数值与行为对齐校验。",
+  "colors": {
+    "contrastFloors": {
+      "textMinRatio": 4.5,
+      "nonTextMinRatio": 3.0,
+      "highContrastMinRatio": 7.0
+    },
+    "neutrals": {
+      "light": {
+        "ground": "#FFF6F6F3",
+        "surface": "#FFFFFFFF",
+        "muted": "#FFEFEFEB",
+        "text": "#FF16171A",
+        "textSecondary": "#FF5C5F66",
+        "textTertiary": "#FF676A71",
+        "textDisabled": "#FFB0B2B6",
+        "line": "#FFE8E8E3",
+        "seg": "#FFEFEFEB",
+        "segOn": "#FFFFFFFF",
+        "outline": "#FF74777D",
+        "switchOff": "#FFD4D5D1",
+        "chipBorder": "#FFDADAD5",
+        "ok": "#FF1F7A4D",
+        "okSoft": "#FFE4F2EA",
+        "onOk": "#FFFFFFFF",
+        "onOkSoft": "#FF145937",
+        "warn": "#FF9A5A00",
+        "warnSoft": "#FFFAF0DC",
+        "onWarn": "#FFFFFFFF",
+        "onWarnSoft": "#FF5A3B00",
+        "danger": "#FFC2362B",
+        "dangerSoft": "#FFFBE9E6",
+        "onDanger": "#FFFFFFFF",
+        "onDangerSoft": "#FF8A1F14",
+        "info": "#FF1B64C2",
+        "infoSoft": "#FFE7F0FD",
+        "onInfoSoft": "#FF174A8B",
+        "recessed": "#FFF1F1ED",
+        "surfaceElevated": "#FFFFFFFF",
+        "fieldBorder": "#FFC8C9C4",
+        "codeSurface": "#FFF3F4F0",
+        "codeText": "#FF1C2026",
+        "codeBorder": "#FFDFDFD8",
+        "highlight": "#FFFBE7A6",
+        "scrim": "#59101112"
+      },
+      "lightHighContrast": {
+        "ground": "#FFEEEEEC",
+        "surface": "#FFFFFFFF",
+        "muted": "#FFE5E5E0",
+        "text": "#FF0A0B0D",
+        "textSecondary": "#FF32353B",
+        "textTertiary": "#FF44474F",
+        "line": "#FFB8B9B2",
+        "outline": "#FF4C4F55",
+        "switchOff": "#FFAEB0AA",
+        "chipBorder": "#FF9A9C96",
+        "fieldBorder": "#FF7D7F7A",
+        "codeBorder": "#FFB8B9B2"
+      },
+      "dark": {
+        "ground": "#FF0E0F10",
+        "surface": "#FF18191B",
+        "muted": "#FF232427",
+        "text": "#FFECEDEE",
+        "textSecondary": "#FFA2A5AB",
+        "textTertiary": "#FF8C9098",
+        "textDisabled": "#FF5A5D63",
+        "line": "#FF2A2B2F",
+        "seg": "#FF232427",
+        "segOn": "#FF37393D",
+        "outline": "#FF8A8D93",
+        "switchOff": "#FF3A3C40",
+        "chipBorder": "#FF333539",
+        "ok": "#FF5CC994",
+        "okSoft": "#FF15301F",
+        "onOk": "#FF0A2A1A",
+        "onOkSoft": "#FF8BE5B7",
+        "warn": "#FFF0B456",
+        "warnSoft": "#FF32270F",
+        "onWarn": "#FF2A1E00",
+        "onWarnSoft": "#FFF5D597",
+        "danger": "#FFFF8A7E",
+        "dangerSoft": "#FF381A17",
+        "onDanger": "#FF3A0A08",
+        "onDangerSoft": "#FFFFB3A8",
+        "info": "#FF6BB1FF",
+        "infoSoft": "#FF152940",
+        "onInfoSoft": "#FF9ACBFF",
+        "recessed": "#FF131416",
+        "surfaceElevated": "#FF1F2024",
+        "fieldBorder": "#FF3C3E44",
+        "codeSurface": "#FF111215",
+        "codeText": "#FFE2E6EC",
+        "codeBorder": "#FF2B2E35",
+        "highlight": "#FF5C4A12",
+        "scrim": "#99000000"
+      },
+      "darkHighContrast": {
+        "ground": "#FF050607",
+        "surface": "#FF18191B",
+        "muted": "#FF282A2E",
+        "text": "#FFFFFFFF",
+        "textSecondary": "#FFD2D5DC",
+        "textTertiary": "#FFB5B9C2",
+        "line": "#FF4A4D55",
+        "outline": "#FFB0B4BC",
+        "switchOff": "#FF52555C",
+        "chipBorder": "#FF5C6068",
+        "fieldBorder": "#FF6B6F78",
+        "codeBorder": "#FF4A4D55"
+      }
+    },
+    "accentPresets": {
+      "Teal": {
+        "lightAccent": "#FF0B6E69",
+        "lightOnAccent": "#FFFFFFFF",
+        "lightAccentSoft": "#FFDCF1EE",
+        "lightAccentInk": "#FF08524E",
+        "darkAccent": "#FF4FD1C5",
+        "darkOnAccent": "#FF00302C",
+        "darkAccentSoft": "#FF1C3B39",
+        "darkAccentInk": "#FF7FE3DA"
+      },
+      "Rose": {
+        "lightAccent": "#FFD6336C",
+        "lightOnAccent": "#FFFFFFFF",
+        "lightAccentSoft": "#FFFDECF2",
+        "lightAccentInk": "#FFB8245A",
+        "darkAccent": "#FFFF6F98",
+        "darkOnAccent": "#FF3A0A1C",
+        "darkAccentSoft": "#FF3A1E2A",
+        "darkAccentInk": "#FFFF8DAE"
+      }
+    },
+    "seedContrastVectors": [
+      "#FFFFFFFF",
+      "#FFFFFF00",
+      "#FF000000",
+      "#FF777777",
+      "#FFE0F2FE",
+      "#FF1F8A5B",
+      "#FFA95728"
+    ],
+    "previewPalette": {
+      "mediaStage": "#FF1A1B1E",
+      "mediaSurface": "#FF23262A",
+      "onMedia": "#FFFFFFFF",
+      "onMediaSecondary": "#CCFFFFFF",
+      "onMediaMuted": "#80FFFFFF",
+      "overlayChip": "#40FFFFFF",
+      "overlayChipStruck": "#33FFFFFF",
+      "overlayChipContext": "#1AFFFFFF",
+      "onOverlayContext": "#99FFFFFF",
+      "overlayDanger": "#FFFFB4AB",
+      "lightPhoneBezel": "#FFD4D5D1",
+      "lightHomeIndicator": "#FF8C9098",
+      "darkPhoneBezel": "#FF333539",
+      "darkHomeIndicator": "#FF6E727A"
+    },
+    "hues": {
+      "RED": { "lightBg": "#FFFDE7E5", "lightFg": "#FFC0392B", "darkBg": "#FF3A1D1D", "darkFg": "#FFFF8F86" },
+      "ORANGE": { "lightBg": "#FFFDEBDD", "lightFg": "#FFB85A12", "darkBg": "#FF3A2716", "darkFg": "#FFFFB27A" },
+      "AMBER": { "lightBg": "#FFFBF0D3", "lightFg": "#FF8A6200", "darkBg": "#FF352C12", "darkFg": "#FFF2C46B" },
+      "GREEN": { "lightBg": "#FFE2F3E6", "lightFg": "#FF237A3B", "darkBg": "#FF17321F", "darkFg": "#FF7ED69B" },
+      "TEAL": { "lightBg": "#FFDCF1EE", "lightFg": "#FF0B6E69", "darkBg": "#FF13332F", "darkFg": "#FF6FD8CB" },
+      "BLUE": { "lightBg": "#FFE1ECFD", "lightFg": "#FF2457A6", "darkBg": "#FF172A44", "darkFg": "#FF8DB8FF" },
+      "PURPLE": { "lightBg": "#FFEEE7FD", "lightFg": "#FF6542B5", "darkBg": "#FF2B2042", "darkFg": "#FFC3A6FF" },
+      "PINK": { "lightBg": "#FFFDECF2", "lightFg": "#FFB8245A", "darkBg": "#FF3A1E2A", "darkFg": "#FFFF8DAE" },
+      "GRAY": { "lightBg": "#FFEEF0F2", "lightFg": "#FF5E636B", "darkBg": "#FF24262A", "darkFg": "#FFA3A7AE" }
+    }
+  },
+  "dimensions": {
+    "radiusDp": {
+      "block": 8.0,
+      "icon": 12.0,
+      "field": 14.0,
+      "small": 16.0,
+      "card": 20.0,
+      "hero": 24.0,
+      "sheet": 28.0
+    },
+    "spaceDp": {
+      "tight": 4.0,
+      "chip": 8.0,
+      "card": 12.0,
+      "gutter": 16.0,
+      "section": 20.0,
+      "sheetBottom": 24.0
+    },
+    "touchTargetsDp": {
+      "minTouchTarget": 48.0,
+      "compactTouchTarget": 44.0,
+      "capsuleTouchMin": 48.0,
+      "capsuleHandleWidth": 6.0,
+      "capsuleHandleHeight": 44.0
+    },
+    "rowHeightsDp": {
+      "compact": 52.0,
+      "relaxed": 60.0
+    },
+    "dividerThicknessDp": 0.5
+  },
+  "typography": {
+    "minFontSizeSp": 11.0,
+    "hostFontScaleClamp": {
+      "min": 0.85,
+      "max": 1.35
+    },
+    "scaleSp": {
+      "display": 46.0,
+      "pageTitle": 26.0,
+      "title": 20.0,
+      "section": 17.0,
+      "itemStrong": 16.0,
+      "item": 15.0,
+      "body": 14.0,
+      "label": 13.0,
+      "caption": 12.0,
+      "micro": 11.0,
+      "mono": 13.0,
+      "monoCaption": 12.0
+    }
+  },
+  "behavior": {
+    "sheet": {
+      "maxHeightFraction": 0.86,
+      "topClearanceDp": 24,
+      "minScrollHeightDp": 96
+    },
+    "toast": {
+      "minDurationMs": 1800,
+      "minActionDurationMs": 4000,
+      "afterReleaseMinMs": 1500
+    },
+    "windowCoordination": {
+      "backDedupWindowMs": 140,
+      "collapseGraceMs": 800,
+      "densityDriftMaxRatio": 0.15
+    },
+    "motionAndAccessibility": {
+      "reduceMotionDisablesSprings": true,
+      "reduceMotionExecutesEndCallbacksImmediately": true,
+      "rtlAutoMirrorEnabled": true,
+      "modalExposesPaneTitle": true,
+      "toastAndRestartExposeLiveRegion": true
+    }
+  }
+}

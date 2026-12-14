@@ -3,6 +3,7 @@ package io.github.wzgrx.clearkit.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -82,8 +89,47 @@ fun ClearDialog(
         ),
     ) {
         val backdropInteraction = remember { MutableInteractionSource() }
+        val dialogFocusRequester = remember { FocusRequester() }
+        var dialogHasFocus by remember { mutableStateOf(false) }
+        var escapePressed by remember { mutableStateOf(false) }
+        val latestOnDismiss by rememberUpdatedState(onDismiss)
+        LaunchedEffect(Unit) {
+            if (!dialogHasFocus) {
+                try {
+                    dialogFocusRequester.requestFocus()
+                } catch (_: Exception) {
+                    // 单元测试或无焦点宿主环境下安全忽略
+                }
+            }
+        }
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .onKeyEvent { event ->
+                    // 采用冒泡期 onKeyEvent，确保内部编辑器或子组件优先消费 Escape；单次按键序列防重并在 KeyUp 复位，
+                    // 宿主拒绝首次关闭后后续 Escape 仍可正常触发 onDismiss
+                    if (dismissOnBackPress && event.key == Key.Escape) {
+                        when (event.type) {
+                            KeyEventType.KeyDown -> {
+                                if (event.nativeKeyEvent.repeatCount == 0) {
+                                    escapePressed = true
+                                }
+                                true
+                            }
+                            KeyEventType.KeyUp -> {
+                                val shouldDismiss = escapePressed && !event.nativeKeyEvent.isCanceled
+                                escapePressed = false
+                                if (shouldDismiss) {
+                                    latestOnDismiss()
+                                }
+                                true
+                            }
+                            else -> false
+                        }
+                    } else {
+                        false
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             if (dismissOnClickOutside) {
@@ -115,6 +161,9 @@ fun ClearDialog(
                         .background(c.surface)
                         .border(0.5.dp, c.line, shape)
                         .pointerInput(Unit) { }
+                        .onFocusChanged { dialogHasFocus = it.hasFocus }
+                        .focusRequester(dialogFocusRequester)
+                        .focusable()
                         .semantics { paneTitle = title }
                         .padding(horizontal = 20.dp, vertical = 18.dp),
                 ) {

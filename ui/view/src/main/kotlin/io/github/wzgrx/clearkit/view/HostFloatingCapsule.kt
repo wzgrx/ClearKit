@@ -324,7 +324,14 @@ class HostFloatingCapsule(
         }
         touchTarget = target
 
+        val unwatchDestroy = HostActivityDestroyWatcher.watch(activity) {
+            if (activityRef?.get() === activity) {
+                detach()
+            }
+        }
+
         detachListenersCleanup = {
+            unwatchDestroy()
             unobserveInsets()
             target?.detach()
             touchTarget = null

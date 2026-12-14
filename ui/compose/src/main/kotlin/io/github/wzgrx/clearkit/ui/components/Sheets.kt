@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -127,12 +131,26 @@ fun ClearSheet(
             }
         },
     ) {
+        val sheetFocusRequester = remember { FocusRequester() }
+        var sheetHasFocus by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (!sheetHasFocus) {
+                try {
+                    sheetFocusRequester.requestFocus()
+                } catch (_: Exception) {
+                    // 单元测试或无焦点宿主环境下安全忽略
+                }
+            }
+        }
         Column(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxSheetHeight)
                 .imePadding()
                 .navigationBarsPadding()
+                .onFocusChanged { sheetHasFocus = it.hasFocus }
+                .focusRequester(sheetFocusRequester)
+                .focusable()
                 .semantics { paneTitle = title },
         ) {
             SheetHeaderRow(

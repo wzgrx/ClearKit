@@ -480,9 +480,10 @@ class HostToolPanel private constructor(
                     bodyCol.maxPanelHeightPx = availH
                     bodyCol.requestLayout()
                 }
-                val minWPx = ui.dp(safeMinWidthDp)
-                val maxW = (safeVp.width() - marginPx * 2).coerceAtLeast(minWPx)
-                val clampedW = widthPx.coerceIn(minWPx, minOf(ui.dp(safeMaxWidthDp), maxW))
+                val availW = (safeVp.width() - marginPx * 2).coerceAtLeast(1)
+                val minWPx = minOf(ui.dp(safeMinWidthDp), availW)
+                val maxW = minOf(ui.dp(safeMaxWidthDp), availW).coerceAtLeast(minWPx)
+                val clampedW = widthPx.coerceIn(minWPx, maxW)
                 val clampedEstH = estHeightPx.coerceIn(ui.dp(120), availH)
                 val (rawPx, py) = HostPanelPlacement.place(
                     anchor = anchor,
