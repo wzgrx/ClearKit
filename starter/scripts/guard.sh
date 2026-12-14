@@ -37,7 +37,7 @@ count_head=$(git grep -h -c '@Test' HEAD -- '*/src/test/*' 2>/dev/null | awk '{s
 if $staged; then
   count_now=$(git grep --cached -h -c '@Test' -- '*/src/test/*' 2>/dev/null | awk '{s+=$1} END {print s+0}')
 else
-  count_now=$(git ls-files -co --exclude-standard -- '*/src/test/*' | while read -r f; do [[ -f "$f" ]] && { grep -c '@Test' "$f" || true; }; done | awk '{s+=$1} END {print s+0}')
+  count_now=$(git ls-files -co --exclude-standard -- '*/src/test/*' | while IFS= read -r f; do [[ -f "$f" ]] && { grep -c '@Test' "$f" || true; }; done | awk '{s+=$1} END {print s+0}')
 fi
 (( count_now < count_head )) && err "测试从 $count_head 个变成了 $count_now 个。不许删测试让检查通过；测试失败说明代码有问题，改代码"
 grep -qE '^\+.*(@([a-z]+\.)*(Ignore|Disabled)\b|assumeTrue\(false\)|assumeTrue\(\s*false)' <<<"$diff_text" && err "加了 @Ignore / @Disabled / assumeTrue(false)：不许跳过测试"

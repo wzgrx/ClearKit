@@ -1,48 +1,33 @@
 package io.github.clearkit.starter.hook.runtime
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import io.github.wzgrx.dexadapt.android.HostApkInspector
+import io.github.wzgrx.dexadapt.android.HostVersion as DexHostVersion
 
+/**
+ * 宿主版本与 APK 安装信息读取门面：委托给 DexAdapt v0.18.0 `dexadapt:android-runtime`
+ * 的 [DexHostVersion] 与 [HostApkInspector]（自动兼容 Android 13–17 HiddenAPI 收紧与 Split-APK）。
+ */
 object HostVersion {
-    /**
-     * Reads the host's versionCode before its Application exists, through the system context of
-     * the current ActivityThread (available as soon as the process is bound).
-     *
-     * 宿主 Application 创建前没有公开 API 能拿到 Context，只能反射 ActivityThread；失败时返回 null，
-     * 按“未知版本”处理（lint PrivateApi）。
-     */
-    @SuppressLint("PrivateApi")
-    fun read(packageName: String): Long? = runCatching {
-        val activityThread = Class.forName("android.app.ActivityThread")
-        val thread = activityThread.getMethod("currentActivityThread").invoke(null)
-        val context = activityThread.getMethod("getSystemContext").invoke(thread) as Context
-        packageInfo(context.packageManager, packageName).longVersionCode
-    }.onFailure { ModuleLog.w("host version unreadable", it) }.getOrNull()
+    fun read(packageName: String, context: Context? = null, fallbackSourceDir: String? = null): Long? =
+        DexHostVersion.readVersionCode(packageName, context ?: DexHostVersion.ownContext(packageName), fallbackSourceDir)
 
-    /** 宿主的版本名（“9.50.0”）；没内置适配的新版本也能在提示和 App 首页显示可读的版本，读不到时 null。 */
-    @SuppressLint("PrivateApi")
-    fun readName(packageName: String): String? = runCatching {
-        val activityThread = Class.forName("android.app.ActivityThread")
-        val thread = activityThread.getMethod("currentActivityThread").invoke(null)
-        val context = activityThread.getMethod("getSystemContext").invoke(thread) as Context
-        packageInfo(context.packageManager, packageName).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() }
+    fun readName(packageName: String, context: Context? = null, fallbackSourceDir: String? = null): String? =
+        DexHostVersion.readVersionName(packageName, context ?: DexHostVersion.ownContext(packageName), fallbackSourceDir)
+            ?.takeIf { it.isNotBlank() }
 
-    /** 宿主安装包身份（和 App 生成本机符号表时记下的同一格式，见 SymbolTable.apkIdentity）；读不到时 null。 */
-    @SuppressLint("PrivateApi")
-    fun apkIdentity(packageName: String): String? = runCatching {
-        val activityThread = Class.forName("android.app.ActivityThread")
-        val thread = activityThread.getMethod("currentActivityThread").invoke(null)
-        val context = activityThread.getMethod("getSystemContext").invoke(thread) as Context
-        val info = packageInfo(context.packageManager, packageName)
-        val apk = java.io.File(info.applicationInfo?.sourceDir ?: return@runCatching null)
-        io.github.wzgrx.dexadapt.SymbolTable.apkIdentity(apk.path, apk.length(), info.lastUpdateTime)
-    }.onFailure { ModuleLog.w("host apk identity unreadable", it) }.getOrNull()
+    fun apkIdentity(packageName: String, context: Context? = null, fallbackSourceDir: String? = null): String? =
+        DexHostVersion.apkIdentity(packageName, context ?: DexHostVersion.ownContext(packageName), fallbackSourceDir)
 
-    /** PackageInfoFlags 重载是 Android 13 才有的；之前的系统用 int 版本（minSdk 28），否则会 NoSuchMethodError，模块认不出宿主。 */
+    fun ownContext(packageName: String? = null): Context? = DexHostVersion.ownContext(packageName)
+
+    fun inspectInstalled(context: Context, packageName: String): HostApkInspector.InstalledHostInfo? =
+        HostApkInspector.inspectInstalled(context, packageName)
+
+    /** PackageInfoFlags 重载从 Android 13 起可用；旧系统（minSdk 28）回退 int 重载。 */
     fun packageInfo(pm: PackageManager, packageName: String): PackageInfo =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
         else @Suppress("DEPRECATION") pm.getPackageInfo(packageName, 0)

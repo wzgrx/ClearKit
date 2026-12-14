@@ -15,22 +15,46 @@ for arg in "$@"; do
   esac
 done
 
-echo "==> [1/3] 运行 Python 工具单测、公开 API 守护与文档死链校验"
-python3 -m unittest discover -s "$REPO/tests" -v
-python3 "$REPO/tools/check_api.py"
-python3 "$REPO/tools/check_docs.py"
+PYTHON=""
+for cand in python3 python; do
+  if command -v "$cand" >/dev/null 2>&1 && "$cand" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
+    PYTHON="$cand"
+    break
+  fi
+done
+if [[ -z "$PYTHON" ]]; then
+  echo "错误：未找到可用的 Python 3（已尝试 python3 与 python）" >&2
+  exit 1
+fi
 
-: "${ANDROID_HOME:=$HOME/Android/Sdk}"
+echo "==> [1/3] 运行 Python 工具单测、公开 API 守护与文档死链校验"
+"$PYTHON" -m unittest discover -s "$REPO/tests" -v
+"$PYTHON" "$REPO/tools/check_api.py"
+"$PYTHON" "$REPO/tools/check_docs.py"
+
+if [[ -z "${ANDROID_HOME:-}" ]]; then
+  if [[ -n "${ANDROID_SDK_ROOT:-}" && -d "$ANDROID_SDK_ROOT" ]]; then
+    ANDROID_HOME="$ANDROID_SDK_ROOT"
+  elif [[ -d "$HOME/Android/Sdk" ]]; then
+    ANDROID_HOME="$HOME/Android/Sdk"
+  elif [[ -n "${LOCALAPPDATA:-}" && -d "$LOCALAPPDATA/Android/Sdk" ]]; then
+    ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"
+  elif [[ -d "$HOME/Library/Android/sdk" ]]; then
+    ANDROID_HOME="$HOME/Library/Android/sdk"
+  else
+    ANDROID_HOME="$HOME/Android/Sdk"
+  fi
+fi
 export ANDROID_HOME
 if [[ ! -d "$ANDROID_HOME" ]]; then
   echo "错误：未找到 ANDROID_HOME ($ANDROID_HOME)" >&2
   exit 1
 fi
 
-TEMP_MOD=""
+TEMP_ROOT=""
 cleanup() {
-  if [[ -n "$TEMP_MOD" && -d "$TEMP_MOD" ]]; then
-    rm -rf "$TEMP_MOD"
+  if [[ -n "$TEMP_ROOT" && -d "$TEMP_ROOT" ]]; then
+    rm -rf "$TEMP_ROOT"
   fi
 }
 trap cleanup EXIT
@@ -59,7 +83,16 @@ for mod in "$REPO/ui/compose" "$REPO/ui/view" "$REPO/catalog"; do
   if [[ "$n" -gt 0 ]]; then
     lint_issues=$((lint_issues + n))
     echo "Lint 问题（$mod）：" >&2
-    grep -o 'id="[^"]*"\|file="[^"]*"\|line="[^"]*"' "$xml" | paste -sd' ' | sed 's/ id=/\nid=/g' >&2
+    "$PYTHON" - "$xml" <<'PY' >&2
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for issue in root.findall(".//issue"):
+    iid = issue.attrib.get("id", "")
+    loc = issue.find("location")
+    f = loc.attrib.get("file", "") if loc is not None else ""
+    ln = loc.attrib.get("line", "") if loc is not None else ""
+    print(f'id="{iid}" file="{f}" line="{ln}"')
+PY
   fi
 done
 if [[ "$lint_issues" -gt 0 ]]; then
@@ -70,14 +103,24 @@ echo "✓ :clearkit-ui / :clearkit-view / :catalog 单测、视觉回归、Relea
 
 if $FULL; then
   PARENT="$(dirname "$REPO")"
-  if [[ ! -d "$PARENT/dexadapt" ]]; then
-    echo "错误：--full 需要与 ClearKit 并排存在 $PARENT/dexadapt" >&2
+  DEXADAPT_PATH="${DEXADAPT_DIR:-$PARENT/dexadapt}"
+  if [[ ! -d "$DEXADAPT_PATH" ]]; then
+    echo "错误：--full 需要与 ClearKit 并排存在 $PARENT/dexadapt（或通过 DEXADAPT_DIR 指定）" >&2
     exit 1
   fi
-  TEMP_MOD="$(mktemp -d "$PARENT/.clearkit-starter-verify.XXXXXX")"
-  rm -rf "$TEMP_MOD"
+  to_host_path() {
+    if command -v cygpath >/dev/null 2>&1; then
+      cygpath -m "$1"
+    else
+      printf '%s\n' "$1"
+    fi
+  }
+  export CLEARKIT_DIR="$(to_host_path "$REPO")"
+  export DEXADAPT_DIR="$(to_host_path "$DEXADAPT_PATH")"
+  TEMP_ROOT="$(mktemp -d "$PARENT/.clearkit-starter-verify.XXXXXX")"
+  TEMP_MOD="$TEMP_ROOT/mod"
   echo "==> [3/3] 生成临时模块项目并执行完整 verify.sh + guard.sh 越界验证"
-  python3 "$REPO/tools/new_module.py" \
+  "$PYTHON" "$REPO/tools/new_module.py" \
     --out "$TEMP_MOD" \
     --name "验证净界" \
     --host "验证宿主" \
@@ -97,7 +140,7 @@ if $FULL; then
     git commit -q -m "从 ClearKit 模板生成"
     bash scripts/verify.sh
 
-    python3 - <<'PY'
+    "$PYTHON" - <<'PY'
 import hashlib, json, pathlib, xml.etree.ElementTree as ET
 tests = skipped = failures = errors = 0
 for p in pathlib.Path('.').glob('**/build/test-results/*/TEST-*.xml'):

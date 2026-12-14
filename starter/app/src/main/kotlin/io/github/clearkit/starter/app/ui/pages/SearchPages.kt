@@ -78,7 +78,7 @@ private fun groupLabel(key: String) = SettingPages.groupLabel(key)
 /** 判断 [q] 是否匹配 [text]（直接委托 ClearKit 线程安全拼音匹配器 [ClearPinyinMatcher]）。 */
 internal fun matches(text: String, q: String): Boolean = ClearPinyinMatcher.matches(text, q)
 
-/** 搜索设置：按名字、说明、设置键与拼音首字母搜索，结果按页面分组。 */
+/** 搜索设置：按名字、说明、设置键与拼音首字母搜索，结果按页面分组；关键词或筛选变化时自动回到顶部。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsSearchPage() {
@@ -90,14 +90,16 @@ fun SettingsSearchPage() {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableIntStateOf(0) }
     var limit by remember { mutableIntStateOf(60) }
+    val scrollState = rememberScrollState()
     fun keep(q: String) {
         val t = q.trim()
         if (t.length < 2) return
         history = (listOf(t) + history.filter { it != t }).take(8)
         prefs.edit { putString("q", history.joinToString("\n")) }
     }
-    val candidates = Settings.all.filter { it.key !in INTERNAL && !it.comingSoon }
+    val candidates = remember { Settings.all.filter { it.key !in INTERNAL && !it.comingSoon } }
     val q = query.trim()
+    LaunchedEffect(q, filter) { scrollState.scrollTo(0) }
     val base = candidates.filter { s -> q.isEmpty() || matches(s.title, q) || s.summary.orEmpty().contains(q, true) || s.key.contains(q, true) }
     val onCount = base.count { isOn(it, values[it.key]) }
     val restartCount = base.count { it.needsRestart }
@@ -152,7 +154,7 @@ fun SettingsSearchPage() {
         }
         FilterPills(listOf("全部 ${base.size}", "开着的 $onCount", "需重开的 $restartCount"), filter) { filter = it }
         CompositionLocalProvider(LocalCardFlow provides remember { CardFlow() }) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp).navigationBarsPadding()) {
+            Column(Modifier.weight(1f).verticalScroll(scrollState).padding(top = 8.dp).navigationBarsPadding()) {
                 if (q.isEmpty() && history.isNotEmpty() && filter == 0) {
                     Heading("最近搜索", "清空") { history = emptyList(); prefs.edit { remove("q") } }
                     FlowRow(
@@ -238,7 +240,7 @@ fun SettingDetailPage(route: String) {
         ValueRow("生效时机", null, if (s.needsRestart) "重开【宿主】" else "立即")
         ValueRow("数据影响", "只改这项设置，不清数据，不自动联网", "")
         ValueRow("设置键", s.legacyKey?.let { "旧版：${it.substringAfterLast('&')}" }, s.key)
-        val stored = app.settings.stored()
+        val stored = remember(values) { app.settings.stored() }
         ConfigScope.LAYERS.drop(1).forEach { (l, label) ->
             stored[ConfigScope.key(l, s.key)]?.let { ValueRow("$label 覆盖", null, ConfigDocument.describe(s, it)) }
         }

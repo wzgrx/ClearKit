@@ -3,8 +3,10 @@ package io.github.clearkit.starter.hook.runtime
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import io.github.wzgrx.dexadapt.hooks.SafeHook as DexSafeHook
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -98,33 +100,55 @@ object HostActivities {
         return undo
     }
 
-    /** [PerActivity] 第一次存值时登记，页面销毁时由这里清掉它的值。不随安装撤销（对象本身是长期的）。 */
+    /** [PerActivity] 存值时登记，清空时注销，页面销毁时由这里清掉它的值。 */
     internal fun track(holder: PerActivity<*>) {
         perActivity.addIfAbsent(holder)
+    }
+
+    internal fun untrack(holder: PerActivity<*>) {
+        perActivity.remove(holder)
     }
 
     internal fun dispatchCreated(activity: Activity) = notify(created, activity, "created")
 
     internal fun dispatchResumed(activity: Activity) {
-        last = WeakReference(activity)
-        front = last
+        val ref = WeakReference(activity)
+        last = ref
+        front = ref
         notify(resumedListeners, activity, "resumed")
     }
 
     internal fun dispatchDestroyed(activity: Activity) {
+        if (front?.get() === activity) front = null
         notify(destroyed, activity, "destroyed")
-        perActivity.forEach { runCatching { it.destroyed(activity) }.onFailure { e -> ModuleLog.w("per-activity cleanup failed", e) } }
+        for (holder in perActivity) {
+            try {
+                holder.destroyed(activity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ModuleLog.w("per-activity cleanup failed", e)
+            }
+        }
         if (last?.get() === activity) last = null
     }
 
     private fun notify(list: List<(Activity) -> Unit>, activity: Activity, what: String) {
-        list.forEach { runCatching { it(activity) }.onFailure { e -> ModuleLog.w("activity $what listener failed", e) } }
+        for (listener in list) {
+            try {
+                listener(activity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ModuleLog.w("activity $what listener failed", e)
+            }
+        }
     }
 }
 
 /**
  * 每个页面一份的值（悬浮按钮、视图监听……）：页面销毁时自动移除，并对值调用 [dispose]。
- * 值可以强引用页面本身（不会因此泄漏，销毁时就清掉了）。只在主线程用。
+ * 值可以强引用页面本身（不会因此泄漏，销毁时就清掉了）。清空后自动从全局跟踪表注销。只在主线程用。
  */
 class PerActivity<T : Any>(private val dispose: (T) -> Unit = {}) {
     private val values = WeakHashMap<Activity, T>()
@@ -139,11 +163,17 @@ class PerActivity<T : Any>(private val dispose: (T) -> Unit = {}) {
     fun getOrPut(activity: Activity, create: () -> T): T = values[activity] ?: create().also { set(activity, it) }
 
     /** 移除并返回（不调用 [dispose]，由调用方处理）。 */
-    fun remove(activity: Activity): T? = values.remove(activity)
+    fun remove(activity: Activity): T? {
+        val removed = values.remove(activity)
+        if (values.isEmpty()) HostActivities.untrack(this)
+        return removed
+    }
 
     /** 移除并调用 [dispose]。 */
     fun discard(activity: Activity) {
-        values.remove(activity)?.let(dispose)
+        val removed = values.remove(activity)
+        if (values.isEmpty()) HostActivities.untrack(this)
+        removed?.let(dispose)
     }
 
     val activities: List<Activity> get() = values.keys.toList()
@@ -154,8 +184,7 @@ class PerActivity<T : Any>(private val dispose: (T) -> Unit = {}) {
 
 /**
  * 功能 `install()` 期间登记的撤销动作（钩子、页面订阅、设置监听、待执行的 onApplication）。
- * 运行时在调用 install 时开始登记，安装抛异常就按相反顺序全部撤销，避免半装的功能留下钩子，
- * 之后再装时重复挂上。不在安装期间（没有登记者）时什么都不做。按线程登记，安装都在主线程。
+ * 底层复用 DexAdapt v0.18.0 `SafeHook.InstallRecorder` 的事务与逆序回滚能力。
  */
 object InstallRecorder {
     private val sink = ThreadLocal<MutableList<() -> Unit>?>()
@@ -170,12 +199,24 @@ object InstallRecorder {
         try {
             return block()
         } finally {
-            sink.set(previous)
+            if (previous == null) sink.remove() else sink.set(previous)
         }
     }
 
-    /** 按登记的相反顺序撤销；单个撤销失败不影响其它。 */
+    /** 按登记的相反顺序撤销；单个撤销失败不影响其它，严格透传致命 VM 错误与取消异常。 */
     internal fun rollback(undo: List<() -> Unit>) {
-        undo.asReversed().forEach { runCatching(it).onFailure { e -> ModuleLog.w("install rollback step failed", e) } }
+        val recorder = DexSafeHook.InstallRecorder()
+        undo.forEach { step ->
+            recorder.record {
+                try {
+                    step()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ModuleLog.w("install rollback step failed", e)
+                }
+            }
+        }
+        recorder.uninstallAll()
     }
 }

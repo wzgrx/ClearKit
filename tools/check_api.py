@@ -182,8 +182,60 @@ def tokenize(src: str) -> list[Token]:
     return tokens
 
 
+def _collapse_whitespace_outside_strings(s: str) -> str:
+    """仅合并字符串与字符字面量之外的连续空白，保留字面量内部原始空白（P2-08）。"""
+    out: list[str] = []
+    n = len(s)
+    i = 0
+    pending_space = False
+    while i < n:
+        if s.startswith('"""', i):
+            if pending_space and out:
+                out.append(" ")
+            pending_space = False
+            start = i
+            i += 3
+            while i < n:
+                if s.startswith('"""', i):
+                    i += 3
+                    while i < n and s[i] == '"':
+                        i += 1
+                    break
+                i += 1
+            out.append(s[start:i])
+            continue
+        ch = s[i]
+        if ch in ('"', "'"):
+            if pending_space and out:
+                out.append(" ")
+            pending_space = False
+            quote = ch
+            start = i
+            i += 1
+            while i < n:
+                if s[i] == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if s[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            out.append(s[start:i])
+            continue
+        if ch.isspace():
+            pending_space = True
+            i += 1
+            continue
+        if pending_space and out:
+            out.append(" ")
+        pending_space = False
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def format_tokens(toks: list[Token]) -> str:
-    """将 Token 序列规范化为紧凑且可读的单行 Kotlin 声明签名。"""
+    """将 Token 序列规范化为紧凑且可读的单行 Kotlin 声明签名（保留字符串字面量内部空白）。"""
     parts: list[str] = []
     for t in toks:
         if t.kind == "NL":
@@ -207,17 +259,18 @@ def format_tokens(toks: list[Token]) -> str:
     s = re.sub(r"@\s+", "@", s)
     s = re.sub(r"(\bfun|\bclass|\binterface|\btypealias)<", r"\1 <", s)
     s = re.sub(r">\(", "> (", s)
-    s = re.sub(r"\s+", " ", s).strip()
+    s = _collapse_whitespace_outside_strings(s).strip()
     return s
 
 
 class KotlinApiParser:
-    def __init__(self, tokens: list[Token]):
+    def __init__(self, tokens: list[Token], include_visibility_details: bool = False):
         self.tokens = tokens
         self.n = len(tokens)
         self.i = 0
         self.pkg = ""
         self.entries: list[str] = []
+        self.include_visibility_details = include_visibility_details
 
     def peek(self, offset: int = 0) -> Token | None:
         idx = self.i + offset
@@ -523,6 +576,7 @@ class KotlinApiParser:
 
         self.skip_nl()
         ctor_private = False
+        ctor_vis: str | None = None
         ctor_anns: list[str] = []
         saved = self.i
         ctor_mods: list[str] = []
@@ -536,6 +590,7 @@ class KotlinApiParser:
             self.i += 1
             self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == "constructor":
+            ctor_vis = next((m for m in ctor_mods if m in ("private", "internal", "protected")), None)
             ctor_private = any(m in SKIP_VISIBILITY for m in ctor_mods)
             self.i += 1
             self.skip_nl()
@@ -565,7 +620,10 @@ class KotlinApiParser:
         public_type = self.is_public(mods)
         if public_type and not is_companion:
             merged_anns = anns + ([] if ctor_private else ctor_anns)
-            self.record(owners, format_tokens(header), merged_anns)
+            decl_text = format_tokens(header)
+            if self.include_visibility_details and ctor_vis is not None:
+                decl_text = f"{decl_text}; {ctor_vis} constructor"
+            self.record(owners, decl_text, merged_anns)
 
         self.skip_nl()
         if self.i < self.n and self.tokens[self.i].text == "{":
@@ -763,6 +821,7 @@ class KotlinApiParser:
             self.skip_statement_expr()
 
         getter_anns: list[str] = []
+        setter_vis: str | None = None
         while self.i < self.n:
             saved = self.i
             self.skip_nl()
@@ -778,20 +837,27 @@ class KotlinApiParser:
                 self.i += 1
                 self.skip_nl()
             if self.i < self.n and self.tokens[self.i].text in ("get", "set"):
+                acc_kw = self.tokens[self.i].text
                 nxt = self.peek(1)
                 if nxt is not None and nxt.text == "(":
-                    if self.tokens[self.i].text == "get":
+                    if acc_kw == "get":
                         getter_anns.extend(acc_anns)
+                    else:
+                        setter_vis = next((m for m in acc_mods if m in ("private", "internal", "protected")), setter_vis)
                     self.skip_accessor()
                     continue
-                if self.tokens[self.i].text == "set" and (nxt is None or nxt.kind == "NL" or nxt.text in (";", "}")):
+                if acc_kw == "set" and (nxt is None or nxt.kind == "NL" or nxt.text in (";", "}")):
+                    setter_vis = next((m for m in acc_mods if m in ("private", "internal", "protected")), setter_vis)
                     self.i += 1
                     continue
             self.i = saved
             break
 
         if self.is_public(mods) and "override" not in mods:
-            self.record(owners, format_tokens(header), anns + getter_anns)
+            decl_text = format_tokens(header)
+            if self.include_visibility_details and kw == "var" and setter_vis is not None:
+                decl_text = f"{decl_text}; {setter_vis} set"
+            self.record(owners, decl_text, anns + getter_anns)
 
     def parse_typealias_decl(self, owners: list[str], mods: list[str], anns: list[str]) -> None:
         self.i += 1
@@ -896,7 +962,7 @@ def _split_top_level(text: str, sep: str = ",") -> list[str]:
             paren = max(0, paren - 1)
         elif ch == "<":
             angle += 1
-        elif ch == ">":
+        elif ch == ">" and (i == 0 or text[i - 1] != "-"):
             angle = max(0, angle - 1)
         elif ch == "{":
             brace += 1
@@ -921,50 +987,15 @@ def _split_top_level(text: str, sep: str = ",") -> list[str]:
     return parts
 
 
-def _parse_api_entry(line: str) -> ParsedEntry:
-    if " :: " in line:
-        pkg, rest = line.split(" :: ", 1)
-    else:
-        pkg, rest = "", line
-    anns: set[str] = set()
-    cur = rest.strip()
-    while cur.startswith("@"):
-        m = re.match(r"@([A-Za-z_]\w*)\s+", cur)
-        if not m:
-            break
-        anns.add(m.group(1))
-        cur = cur[m.end() :]
-
-    # 找到首个签名括号 (...)（跳过泛型 <...>）
-    angle = 0
-    open_idx = -1
-    for idx, ch in enumerate(cur):
-        if ch == "<":
-            angle += 1
-        elif ch == ">":
-            angle = max(0, angle - 1)
-        elif ch == "(" and angle == 0:
-            open_idx = idx
-            break
-        elif ch == ":" and angle == 0:
-            # 属性或无参类型声明
-            break
-
-    if open_idx < 0:
-        if ":" in cur:
-            ident, tail = cur.split(":", 1)
-            return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {ident.strip()}", None, ":" + tail.strip())
-        return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {cur}", None, "")
-
+def _find_matching_paren(text: str, open_idx: int) -> int:
     depth = 0
-    close_idx = -1
     in_str = False
     str_ch = ""
     i = open_idx
-    while i < len(cur):
-        ch = cur[i]
+    while i < len(text):
+        ch = text[i]
         if in_str:
-            if ch == "\\" and i + 1 < len(cur):
+            if ch == "\\" and i + 1 < len(text):
                 i += 2
                 continue
             if ch == str_ch:
@@ -979,9 +1010,59 @@ def _parse_api_entry(line: str) -> ParsedEntry:
         elif ch == ")":
             depth -= 1
             if depth == 0:
-                close_idx = i
-                break
+                return i
         i += 1
+    return -1
+
+
+def _parse_api_entry(line: str) -> ParsedEntry:
+    if " :: " in line:
+        pkg, rest = line.split(" :: ", 1)
+    else:
+        pkg, rest = "", line
+    anns: set[str] = set()
+    cur = rest.strip()
+    while cur.startswith("@"):
+        m = re.match(r"@([A-Za-z_]\w*)\s+", cur)
+        if not m:
+            break
+        anns.add(m.group(1))
+        cur = cur[m.end() :]
+
+    # 找到首个签名括号 (...)（跳过泛型 <...>、函数类型箭头 -> 与扩展接收者括号 (...).ext）
+    angle = 0
+    open_idx = -1
+    close_idx = -1
+    idx = 0
+    while idx < len(cur):
+        ch = cur[idx]
+        if ch == "<":
+            angle += 1
+        elif ch == ">" and (idx == 0 or cur[idx - 1] != "-"):
+            angle = max(0, angle - 1)
+        elif ch == "(" and angle == 0:
+            matched = _find_matching_paren(cur, idx)
+            if matched >= 0:
+                after = cur[matched + 1 :].lstrip()
+                if after.startswith(".") or after.startswith("?."):
+                    idx = matched + 1
+                    continue
+            open_idx = idx
+            close_idx = matched
+            break
+        elif ch in (":", ";") and angle == 0:
+            # 属性或无参类型声明
+            break
+        idx += 1
+
+    if open_idx < 0:
+        if ":" in cur:
+            ident, tail = cur.split(":", 1)
+            return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {ident.strip()}", None, ":" + tail.strip())
+        if ";" in cur:
+            ident, tail = cur.split(";", 1)
+            return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {ident.strip()}", None, ";" + tail.strip())
+        return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {cur}", None, "")
 
     if close_idx < 0:
         return ParsedEntry(line, pkg, frozenset(anns), f"{pkg} :: {cur}", None, "")
@@ -995,7 +1076,138 @@ def _parse_api_entry(line: str) -> ParsedEntry:
 
 def _param_has_default(param: str) -> bool:
     paren = angle = brace = bracket = 0
-    for idx, ch in enumerate(param):
+    in_str = False
+    str_ch = ""
+    idx = 0
+    while idx < len(param):
+        ch = param[idx]
+        if in_str:
+            if ch == "\\" and idx + 1 < len(param):
+                idx += 2
+                continue
+            if ch == str_ch:
+                in_str = False
+            idx += 1
+            continue
+        if ch in ('"', "'"):
+            in_str = True
+            str_ch = ch
+        elif ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">" and (idx == 0 or param[idx - 1] != "-"):
+            angle = max(0, angle - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "=" and paren == 0 and angle == 0 and brace == 0 and bracket == 0:
+            if idx + 1 < len(param) and param[idx + 1] == "=":
+                idx += 2
+                continue
+            return True
+        idx += 1
+    return False
+
+
+def _strip_param_default(param: str) -> str:
+    """移除参数顶层的 `= defaultExpr`，返回参数名与类型部分。"""
+    paren = angle = brace = bracket = 0
+    in_str = False
+    str_ch = ""
+    idx = 0
+    while idx < len(param):
+        ch = param[idx]
+        if in_str:
+            if ch == "\\" and idx + 1 < len(param):
+                idx += 2
+                continue
+            if ch == str_ch:
+                in_str = False
+            idx += 1
+            continue
+        if ch in ('"', "'"):
+            in_str = True
+            str_ch = ch
+        elif ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">" and (idx == 0 or param[idx - 1] != "-"):
+            angle = max(0, angle - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "=" and paren == 0 and angle == 0 and brace == 0 and bracket == 0:
+            if idx + 1 < len(param) and param[idx + 1] == "=":
+                idx += 2
+                continue
+            return param[:idx].strip()
+        idx += 1
+    return param.strip()
+
+
+def _param_is_function_type(param: str) -> bool:
+    """判断参数是否为可直接承接尾随 Lambda 的函数类型（如 `() -> Unit`、`(() -> Unit)?`、`@Composable RowScope.() -> Unit`）。"""
+    decl = _strip_param_default(param)
+    # 定位首个顶层 `:` 分离参数名与类型表达式
+    paren = angle = brace = bracket = 0
+    colon_idx = -1
+    for idx, ch in enumerate(decl):
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "<":
+            angle += 1
+        elif ch == ">" and (idx == 0 or decl[idx - 1] != "-"):
+            angle = max(0, angle - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == ":" and paren == 0 and angle == 0 and brace == 0 and bracket == 0:
+            colon_idx = idx
+            break
+    if colon_idx < 0:
+        return False
+    type_expr = decl[colon_idx + 1 :].strip()
+    # 剥离可空后缀与外层成对括号（如 `(() -> Unit)?`、`(@Composable () -> Unit)?`）
+    while True:
+        prev = type_expr
+        type_expr = type_expr.rstrip("?").strip()
+        if type_expr.startswith("(") and _find_matching_paren(type_expr, 0) == len(type_expr) - 1:
+            type_expr = type_expr[1:-1].strip()
+        if type_expr == prev:
+            break
+    # 检查类型顶层（非泛型 `<...>`、非内层括号）是否存在函数箭头 `->`
+    paren = angle = brace = bracket = 0
+    i = 0
+    while i < len(type_expr):
+        ch = type_expr[i]
+        if ch == "-" and i + 1 < len(type_expr) and type_expr[i + 1] == ">":
+            if paren == 0 and angle == 0 and brace == 0 and bracket == 0:
+                return True
+            i += 2
+            continue
         if ch == "(":
             paren += 1
         elif ch == ")":
@@ -1012,10 +1224,7 @@ def _param_has_default(param: str) -> bool:
             bracket += 1
         elif ch == "]":
             bracket = max(0, bracket - 1)
-        elif ch == "=" and paren == 0 and angle == 0 and brace == 0 and bracket == 0:
-            if idx + 1 < len(param) and param[idx + 1] == "=":
-                continue
-            return True
+        i += 1
     return False
 
 
@@ -1036,6 +1245,9 @@ def _is_additive_evolution(old: ParsedEntry, new: ParsedEntry) -> bool:
     if len(new.params) < len(old.params):
         return False
     if new.params[: len(old.params)] != old.params:
+        return False
+    # P1-21：在尾部函数类型参数之后追加任何参数（即使带默认值）都会破坏既有尾随 Lambda 调用，保守判定为 BREAKING
+    if len(new.params) > len(old.params) and old.params and _param_is_function_type(old.params[-1]):
         return False
     return all(_param_has_default(p) for p in new.params[len(old.params) :])
 
@@ -1079,20 +1291,23 @@ def classify_api_diff(expected_lines: list[str], actual_lines: list[str]) -> tup
     return breaking, additive
 
 
-def extract_source_api(src: str) -> list[str]:
+def extract_source_api(src: str, *, include_visibility_details: bool = False) -> list[str]:
     """直接从 Kotlin 源码字符串提取公开 API 签名列表（便于单元测试）。"""
-    parser = KotlinApiParser(tokenize(src))
+    parser = KotlinApiParser(tokenize(src), include_visibility_details=include_visibility_details)
     return parser.parse()
 
 
-def extract_file_api(path: pathlib.Path, root: pathlib.Path) -> list[str]:
-    return extract_source_api(path.read_text(encoding="utf-8"))
+def extract_file_api(path: pathlib.Path, root: pathlib.Path, *, include_visibility_details: bool = False) -> list[str]:
+    return extract_source_api(
+        path.read_text(encoding="utf-8"),
+        include_visibility_details=include_visibility_details,
+    )
 
 
-def build_snapshot(src_root: pathlib.Path) -> str:
+def build_snapshot(src_root: pathlib.Path, *, include_visibility_details: bool = False) -> str:
     items: list[str] = []
     for kt in sorted(src_root.rglob("*.kt")):
-        items.extend(extract_file_api(kt, src_root))
+        items.extend(extract_file_api(kt, src_root, include_visibility_details=include_visibility_details))
     unique = sorted(set(items))
     header = "# ClearKit Public API Snapshot (auto-generated by tools/check_api.py --update)\n"
     return header + "\n".join(unique) + "\n"
@@ -1106,6 +1321,11 @@ def main() -> int:
         action="store_true",
         help="允许纯增量 API 变更通过检查，仅在存在 [BREAKING] 变更时返回非零退出码",
     )
+    ap.add_argument(
+        "--strict-visibility",
+        action="store_true",
+        help="额外将非公开 setter 与非公开主构造器可见性纳入签名比较（默认保持与现有快照兼容）",
+    )
     args = ap.parse_args()
 
     API_DIR.mkdir(parents=True, exist_ok=True)
@@ -1115,10 +1335,10 @@ def main() -> int:
         if not src_root.is_dir():
             print(f"错误：未找到源码目录 {src_root}", file=sys.stderr)
             return 2
-        actual = build_snapshot(src_root)
+        actual = build_snapshot(src_root, include_visibility_details=args.strict_visibility)
         target = API_DIR / f"{name}.api"
         if args.update:
-            target.write_text(actual, encoding="utf-8")
+            target.write_text(actual, encoding="utf-8", newline="\n")
             count = len(actual.splitlines()) - 1
             print(f"已更新 {target.relative_to(REPO)}（{count} 条公开声明）")
             continue

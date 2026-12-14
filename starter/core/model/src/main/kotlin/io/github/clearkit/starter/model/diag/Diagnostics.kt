@@ -2,7 +2,9 @@ package io.github.clearkit.starter.model.diag
 
 import io.github.clearkit.starter.model.bridge.FeatureStatus
 import io.github.clearkit.starter.model.bridge.RuntimeStatus
+import io.github.clearkit.starter.model.net.LogRedact
 import io.github.clearkit.starter.model.settings.BoolSetting
+import io.github.clearkit.starter.model.settings.ConfigScope
 import io.github.clearkit.starter.model.settings.Setting
 import io.github.clearkit.starter.model.settings.Settings
 import io.github.clearkit.starter.model.settings.SettingsReader
@@ -82,19 +84,23 @@ object Diagnostics {
                 out += Issue(Level.CHECK, "${missing.size} 个功能在 ${s.hostVersionName} 上不可用", missing.take(6).joinToString("、") { it.title } + if (missing.size > 6) " 等" else "", "adapt")
             }
         }
+        if (installed.isNotEmpty()) {
+            out += Issue(Level.HINT, "检测到 ${installed.size} 个可能冲突的外部包", "若功能表现异常，请检查同类模块或工具是否同时生效", null)
+        }
         return out.sortedBy { it.level.ordinal }
     }
 
     // ---- 复现报告（033、086、135） ----
 
-    /** 这项设置的值能不能原样写进报告：凭据不写，名单只写数量（里面可能有 UID、关键词）。 */
+    /** 这项设置的值能不能原样写进报告：凭据和账号 UID 不写，名单只写数量（里面可能有 UID、关键词）。 */
     fun reportValue(s: Setting<*>, value: Any?): String = when {
         value == null -> "默认"
+        s == Settings.Scope.edit -> if (ConfigScope.accountMid(value.toString()) != null) "账号层" else ConfigScope.label(value.toString())
         s is StringSetting && s.format == TextFormat.SECRET -> if (value.toString().isEmpty()) "空" else "已填（隐藏）"
         s is StringSetSetting && s.choices.isEmpty() -> "${(value as? Set<*>)?.size ?: 0} 项"
         s is StringSetting && s.format in setOf(TextFormat.URL, TextFormat.HOST) -> if (value.toString().isEmpty()) "空" else "已填（隐藏）"
         s is StringSetting && value.toString().length > 40 -> "已填（${value.toString().length} 字）"
-        else -> value.toString()
+        else -> LogRedact.redact(value.toString())
     }
 
     data class Device(val android: String, val sdk: Int, val model: String, val moduleVersion: String, val root: String = "")
@@ -109,13 +115,14 @@ object Diagnostics {
             appendLine("## ${s.hostPackage} ${s.hostVersionName}（${s.hostVersionCode}）")
             appendLine("适配：${if (s.adapted) "有表" else "没有表"}；主开关：${if (s.masterEnabled) "开" else "关"}；安全模式：${if (s.safeMode) "开" else "关"}；模块 ${s.moduleVersion}")
             for (feat in s.features.sortedBy { it.state.ordinal }) {
-                appendLine("- ${feat.title}（${feat.id}）：${stateLabel(feat.state)}" + (feat.detail?.let { "，$it" } ?: ""))
+                val safeDetail = feat.detail?.let { LogRedact.redact(it, maxChars = 240) }
+                appendLine("- ${feat.title}（${feat.id}）：${stateLabel(feat.state)}" + (safeDetail?.let { "，$it" } ?: ""))
             }
             appendLine()
         }
         if (issues.isNotEmpty()) {
             appendLine("## 检查结果")
-            issues.forEach { appendLine("- [${it.level.label}] ${it.title}：${it.detail}") }
+            issues.forEach { appendLine("- [${it.level.label}] ${it.title}：${LogRedact.redact(it.detail, maxChars = 240)}") }
             appendLine()
         }
         appendLine("## 改过的设置")

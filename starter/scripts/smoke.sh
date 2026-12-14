@@ -11,19 +11,29 @@ serial="${1:-}"; shift || true
 apk=app/build/outputs/apk/release/app-release.apk
 min_active=1
 install=true
-# 宿主包名、模块包名、日志标签都从代码里读，改名以后不用改这里
-host=$(sed -n 's/^const val HOST_PACKAGE = "\(.*\)"/\1/p' core/model/src/main/kotlin/*/*/*/*/model/HostBuild.kt 2>/dev/null | head -1)
-module=$(sed -n 's/^ *applicationId = "\(.*\)"/\1/p' app/build.gradle.kts | head -1)
-tag=$(sed -n 's/^ *private const val TAG = "\(.*\)"/\1/p' hook/runtime/src/main/kotlin/*/*/*/*/hook/runtime/ModuleLog.kt | head -1)
+# 宿主包名、模块包名、日志标签都从代码里读，改名或调整包名段数以后不用改这里
+host_file=$(find core/model/src/main/kotlin -type f -name HostBuild.kt 2>/dev/null | head -n 1 || true)
+host=$([ -n "$host_file" ] && sed -n 's/^const val HOST_PACKAGE = "\(.*\)"/\1/p' "$host_file" | head -n 1 || true)
+module=$(sed -n 's/^ *applicationId = "\(.*\)"/\1/p' app/build.gradle.kts | head -n 1)
+log_file=$(find hook/runtime/src/main/kotlin -type f -name ModuleLog.kt 2>/dev/null | head -n 1 || true)
+tag=$([ -n "$log_file" ] && sed -n 's/^ *private const val TAG = "\(.*\)"/\1/p' "$log_file" | head -n 1 || true)
 while [ $# -gt 0 ]; do
   case "$1" in
-    --apk) apk="$2"; shift 2 ;;
-    --host) host="$2"; shift 2 ;;
-    --min-active) min_active="$2"; shift 2 ;;
+    --apk)
+      [ $# -ge 2 ] || { echo "错误：--apk 缺少参数" >&2; exit 2; }
+      apk="$2"; shift 2 ;;
+    --host)
+      [ $# -ge 2 ] || { echo "错误：--host 缺少参数" >&2; exit 2; }
+      host="$2"; shift 2 ;;
+    --min-active)
+      [ $# -ge 2 ] || { echo "错误：--min-active 缺少参数" >&2; exit 2; }
+      min_active="$2"; shift 2 ;;
     --no-install) install=false; shift ;;
     *) echo "不认识的参数 $1" >&2; exit 2 ;;
   esac
 done
+[ -n "$host" ] || { echo "错误：未能读取宿主包名，请检查 HostBuild.kt 或通过 --host 指定" >&2; exit 2; }
+[ -n "$tag" ] || { echo "错误：未能从 ModuleLog.kt 读取日志 TAG" >&2; exit 2; }
 adb_() { adb -s "$serial" "$@"; }
 focus() { adb_ shell "dumpsys window | grep -m1 mCurrentFocus" 2>/dev/null | tr -d '\r'; }
 gate() {
@@ -38,7 +48,7 @@ gate
 if $install; then
   [ -f "$apk" ] || { echo "没有 $apk（先 scripts/verify.sh）" >&2; exit 2; }
   echo "安装 $apk"
-  adb_ install -r "$apk" | tail -1
+  adb_ install -r "$apk" | tail -n 1
   gate
 fi
 version=$(adb_ shell dumpsys package "$host" | grep -m1 versionCode | tr -d '\r' | sed 's/^ *//')
@@ -48,18 +58,18 @@ adb_ logcat -c
 adb_ shell am force-stop "$host"
 adb_ shell monkey -p "$host" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
 sleep 20
-log=$(adb_ shell "su -c 'cat \$(ls -t /data/adb/lspd/log/modules_*.log | head -1)'" 2>/dev/null | tr -d '\r' | grep -a "$tag" | awk -v s="$start" '{ t=$2; if (t >= s) print }' || true)
-crash=$(adb_ logcat -d -b crash 2>/dev/null | grep -aE "$host|$module" | head -5 || true)
+log=$(adb_ shell "su -c 'cat \$(ls -t /data/adb/lspd/log/modules_*.log | head -n 1)'" 2>/dev/null | tr -d '\r' | grep -a "$tag" | awk -v s="$start" '{ t=$2; if (t >= s) print }' || true)
+crash=$(adb_ logcat -d -b crash 2>/dev/null | grep -aE "$host|$module" | head -n 5 || true)
 adb_ shell input keyevent HOME
 
-table=$(grep -aoE "using [a-z ()_]+ symbol table for [0-9]+: [0-9]+ found, [0-9]+ missing" <<<"$log" | tail -1 || true)
-runtime=$(grep -aoE "runtime started: \{[^}]*\}" <<<"$log" | tail -1 || true)
+table=$(grep -aoE "using [a-z ()_]+ symbol table for [0-9]+: [0-9]+ found, [0-9]+ missing" <<<"$log" | tail -n 1 || true)
+runtime=$(grep -aoE "runtime started: \{[^}]*\}" <<<"$log" | tail -n 1 || true)
 active=$(grep -aoE "ACTIVE=[0-9]+" <<<"$runtime" | cut -d= -f2 || true)
 failed=$(grep -aoE "FAILED=[0-9]+" <<<"$runtime" | cut -d= -f2 || true)
 echo "表：${table:-（没找到）}"
 echo "运行时：${runtime:-（没找到）}"
-grep -aE "contract|observing|guessed location|adaptation" <<<"$log" | sed "s/^.*$tag[^]]*\] /  /" | tail -20 || true
-errors=$(grep -aE " E/LSPosedFramework .*$tag" <<<"$log" | sed "s/^.*$tag[^]]*\] /  /" | head -10 || true)
+grep -aE "contract|observing|guessed location|adaptation" <<<"$log" | sed "s/^.*$tag[^]]*\] /  /" | tail -n 20 || true
+errors=$(grep -aE " E/LSPosedFramework .*$tag" <<<"$log" | sed "s/^.*$tag[^]]*\] /  /" | head -n 10 || true)
 [ -n "$errors" ] && { echo "模块报错："; echo "$errors"; }
 [ -n "$crash" ] && { echo "崩溃："; echo "$crash"; }
 

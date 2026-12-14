@@ -10,8 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.clearkit.starter.app.ModuleApp
 import io.github.clearkit.starter.app.ui.pages.boolSetting
+import io.github.clearkit.starter.app.ui.pages.collect
 import io.github.clearkit.starter.app.ui.pages.weekId
 import io.github.clearkit.starter.model.preview.PagePreviews
 import io.github.clearkit.starter.model.settings.BoolSetting
@@ -51,11 +53,11 @@ import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 import kotlin.math.roundToInt
 
-/** 这周某个开关起作用的次数（【宿主】按周记的 `ev.<设置键>`）。 */
+/** 这周某个开关起作用的次数（【宿主】按周记的 `ev.<设置键>`，保留 Long 避免大计数截断）。 */
 @Composable
-fun evidenceCount(key: String): Int {
-    val stats by ModuleApp.instance.stats.stats.collectAsState()
-    return stats?.totals?.get("w${weekId()}.ev.$key")?.toInt() ?: 0
+fun evidenceCount(key: String): Long {
+    val stats by collect(ModuleApp.instance.stats.stats)
+    return stats?.totals?.get("w${weekId()}.ev.$key") ?: 0L
 }
 
 /** 开关设置：直接绑定 ClearKit `SwitchRow`，自动附带本周生效证据与重启徽章。 */
@@ -63,8 +65,8 @@ fun evidenceCount(key: String): Int {
 fun SettingToggle(setting: BoolSetting, divider: Boolean = true) {
     if (inDiagram(setting.key)) return
     val on = boolSetting(setting)
-    val n = if (on) evidenceCount(setting.key) else 0
-    val summary = if (n > 0) listOfNotNull("这周起作用 $n 次", setting.summary).joinToString(" · ") else setting.summary
+    val n = if (on) evidenceCount(setting.key) else 0L
+    val summary = if (n > 0L) listOfNotNull("这周起作用 $n 次", setting.summary).joinToString(" · ") else setting.summary
     SwitchRow(
         title = setting.title,
         summary = summary,
@@ -84,17 +86,17 @@ fun SettingToggle(setting: BoolSetting, divider: Boolean = true) {
 fun SettingChips(setting: StringSetSetting, divider: Boolean = true) {
     if (inDiagram(setting.key)) return
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     @Suppress("UNCHECKED_CAST")
     val selected = (values[setting.key] as? Set<String>) ?: setting.default
-    val options = setting.choices.map { it.id to it.label }
-    val hideOptions = setting.choices.map { HideTileOption(it.id, it.label) }
+    val options = remember(setting) { setting.choices.map { it.id to it.label } }
+    val hideOptions = remember(setting) { setting.choices.map { HideTileOption(it.id, it.label) } }
     val badge = when {
         setting.comingSoon -> "即将支持"
         setting.needsRestart -> "重开生效"
         else -> null
     }
-    val inPreview = PagePreviews.PAGES.any { pg -> pg.binds.any { it.setting.key == setting.key } }
+    val inPreview = remember(setting.key) { PagePreviews.PAGES.any { pg -> pg.binds.any { it.setting.key == setting.key } } }
     if (inPreview) {
         var open by remember { mutableStateOf(false) }
         val n = options.count { it.first in selected }
@@ -168,7 +170,7 @@ fun SettingIdChips(
     locked: Set<String> = emptySet(),
 ) {
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     @Suppress("UNCHECKED_CAST")
     val selected = (values[setting.key] as? Set<String>) ?: setting.default
     val missing = selected.filter { id -> entries?.none { it.first == id } ?: false }
@@ -222,7 +224,7 @@ internal fun SettingChipsLayout(
 @Composable
 fun SettingOrder(setting: StringSetting, options: List<Pair<String, String>>, divider: Boolean = true) {
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     val saved = (values[setting.key] as? String) ?: setting.default
     val order = saved.split(',').map { it.trim() }.filter { id -> options.any { it.first == id } }.distinct()
     ClearOrderChipPicker(
@@ -235,16 +237,27 @@ fun SettingOrder(setting: StringSetting, options: List<Pair<String, String>>, di
     )
 }
 
-/** 文字设置：支持预设色板、常用值芯片与实时格式校验，全部委托 ClearKit 组件。 */
+/** 文字设置：支持预设色板、常用值芯片与实时格式校验；切换分层或恢复配置时自动同步外部值。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingText(setting: StringSetting, divider: Boolean = true) {
     if (inDiagram(setting.key)) return
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     val saved = (values[setting.key] as? String) ?: setting.default
-    var text by remember(setting.key) { mutableStateOf(saved) }
-    var error by remember(setting.key) { mutableStateOf<String?>(null) }
+    val layer = app.settings.editingLayer
+    var text by remember(setting.key, layer) { mutableStateOf(saved) }
+    var lastSynced by remember(setting.key, layer) { mutableStateOf(saved) }
+    var error by remember(setting.key, layer) { mutableStateOf<String?>(null) }
+    LaunchedEffect(saved, layer) {
+        if (saved != lastSynced) {
+            lastSynced = saved
+            if (text != saved) {
+                text = saved
+                error = null
+            }
+        }
+    }
     val c = Clear.colors
     CardRow(divider) {
         Column(Modifier.padding(horizontal = CardPadding, vertical = 12.dp)) {
@@ -255,7 +268,7 @@ fun SettingText(setting: StringSetting, divider: Boolean = true) {
             }
             Spacer(Modifier.height(8.dp))
             if (setting.format == TextFormat.COLOR) {
-                val swatches = SettingChoices.PALETTE.map { (name, hex) -> ColorSwatch(name, "#$hex") }
+                val swatches = remember { SettingChoices.PALETTE.map { (name, hex) -> ColorSwatch(name, "#$hex") } }
                 val eightDigits = setting.default.length == 8 || setting.default.isEmpty()
                 ClearColorSwatchGrid(
                     swatches = swatches,
@@ -264,6 +277,7 @@ fun SettingText(setting: StringSetting, divider: Boolean = true) {
                     onSelect = { picked ->
                         val stored = picked.removePrefix("#")
                         text = stored
+                        lastSynced = stored
                         error = null
                         app.settings.set(setting, stored)
                     },
@@ -278,6 +292,7 @@ fun SettingText(setting: StringSetting, divider: Boolean = true) {
                     setting.presets.forEach { o ->
                         ClearChip(o.label, saved == o.id) {
                             text = o.id
+                            lastSynced = o.id
                             error = null
                             app.settings.set(setting, o.id)
                         }
@@ -298,7 +313,9 @@ fun SettingText(setting: StringSetting, divider: Boolean = true) {
                     when (val r = SettingWrite.checkText(setting.format, v.trim())) {
                         is SettingWrite.Result.Ok -> {
                             error = null
-                            app.settings.set(setting, r.value as String)
+                            val valid = r.value as String
+                            lastSynced = valid
+                            app.settings.set(setting, valid)
                         }
                         is SettingWrite.Result.Bad -> error = r.reason
                     }
@@ -321,7 +338,7 @@ fun SettingText(setting: StringSetting, divider: Boolean = true) {
 @Composable
 fun SettingIdChoice(setting: StringSetting, entries: List<Pair<String, String>>?, divider: Boolean = true) {
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     val selected = (values[setting.key] as? String) ?: setting.default
     val options = listOf("" to "不选") + entries.orEmpty() +
         listOfNotNull(selected.takeIf { it.isNotEmpty() && entries?.none { e -> e.first == it } != false }?.let { it to "已不在目录里的旧选项" })
@@ -340,16 +357,38 @@ fun SettingIdChoice(setting: StringSetting, entries: List<Pair<String, String>>?
     }
 }
 
-/** 倍速设置：按倍数输入并存为百分比。 */
+/** 解析倍速输入文本为百分比整数，严格拦断 `NaN` / `Infinity` / 溢出，防止 `roundToInt()` 崩溃。 */
+internal fun parseSpeedPercent(raw: String): Int? {
+    val cleaned = raw.trim().removeSuffix("x").removeSuffix("X").removeSuffix("倍").trim()
+    val d = cleaned.toDoubleOrNull() ?: return null
+    if (!d.isFinite()) return null
+    val scaled = d * 100.0
+    if (!scaled.isFinite() || scaled < Int.MIN_VALUE.toDouble() || scaled > Int.MAX_VALUE.toDouble()) return null
+    return scaled.roundToInt()
+}
+
+/** 倍速设置：按倍数输入并存为百分比；拦截非有限值并随分层/外部变化自动同步。 */
 @Composable
 fun SettingSpeed(setting: IntSetting, allowEmpty: Boolean = false, divider: Boolean = true) {
     if (inDiagram(setting.key)) return
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     val saved = (values[setting.key] as? Int) ?: setting.default
+    val layer = app.settings.editingLayer
     fun show(p: Int) = if (p == 0 && allowEmpty) "" else (p / 100.0).toString().removeSuffix(".0")
-    var text by remember(setting.key) { mutableStateOf(show(saved)) }
-    var error by remember(setting.key) { mutableStateOf<String?>(null) }
+    val formatted = show(saved)
+    var text by remember(setting.key, layer) { mutableStateOf(formatted) }
+    var lastSynced by remember(setting.key, layer) { mutableStateOf(formatted) }
+    var error by remember(setting.key, layer) { mutableStateOf<String?>(null) }
+    LaunchedEffect(formatted, layer) {
+        if (formatted != lastSynced) {
+            lastSynced = formatted
+            if (text != formatted) {
+                text = formatted
+                error = null
+            }
+        }
+    }
     val lo = maxOf(setting.range.first, 10)
     val hi = setting.range.last
     val c = Clear.colors
@@ -365,19 +404,23 @@ fun SettingSpeed(setting: IntSetting, allowEmpty: Boolean = false, divider: Bool
                 value = text,
                 onValueChange = { v ->
                     text = v
-                    val t = v.trim().removeSuffix("x").removeSuffix("倍")
+                    val t = v.trim().removeSuffix("x").removeSuffix("X").removeSuffix("倍").trim()
                     if (t.isEmpty() && allowEmpty) {
                         error = null
+                        lastSynced = ""
                         app.settings.set(setting, 0)
                         return@ClearTextField
                     }
-                    val p = t.toDoubleOrNull()?.let { (it * 100.0).roundToInt() }
+                    val p = parseSpeedPercent(v)
                     error = when {
                         p == null -> "请输入倍数，例如 1.25"
                         p < lo || p > hi -> "范围 ${lo / 100.0}–${hi / 100.0} 倍"
                         else -> null
                     }
-                    if (error == null && p != null) app.settings.set(setting, p)
+                    if (error == null && p != null) {
+                        lastSynced = show(p)
+                        app.settings.set(setting, p)
+                    }
                 },
                 singleLine = true,
                 isError = error != null,
@@ -396,7 +439,7 @@ fun SettingSpeed(setting: IntSetting, allowEmpty: Boolean = false, divider: Bool
 fun SettingChoice(setting: ChoiceSetting, divider: Boolean = true) {
     if (inDiagram(setting.key)) return
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     val selected = (values[setting.key] as? String) ?: setting.default
     var open by remember { mutableStateOf(false) }
     val badge = when {
@@ -417,13 +460,13 @@ fun SettingChoice(setting: ChoiceSetting, divider: Boolean = true) {
     }
 }
 
-/** 整数设置：点开 `ClearSheet` 编辑。 */
+/** 整数设置：点开 `ClearSheet` 编辑，外部变化时自动同步草稿。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingInt(setting: IntSetting, divider: Boolean = true) {
     if (inDiagram(setting.key)) return
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     val saved = (values[setting.key] as? Int) ?: setting.default
     var open by remember { mutableStateOf(false) }
     val badge = when {
@@ -435,8 +478,16 @@ fun SettingInt(setting: IntSetting, divider: Boolean = true) {
     if (open) {
         val rangeHint = "范围 ${setting.range.first}–${if (setting.range.last == Int.MAX_VALUE) "不限" else setting.range.last}"
         ClearSheet(setting.title, listOfNotNull(setting.summary, rangeHint).joinToString(" · "), onDismiss = { open = false }) {
-            var text by remember(setting.key) { mutableStateOf(saved.toString()) }
-            var error by remember(setting.key) { mutableStateOf<String?>(null) }
+            var text by remember(setting.key, open) { mutableStateOf(saved.toString()) }
+            var lastSynced by remember(setting.key, open) { mutableIntStateOf(saved) }
+            var error by remember(setting.key, open) { mutableStateOf<String?>(null) }
+            LaunchedEffect(saved) {
+                if (saved != lastSynced) {
+                    lastSynced = saved
+                    text = saved.toString()
+                    error = null
+                }
+            }
             Column(Modifier.padding(horizontal = CardPadding, vertical = 12.dp)) {
                 ClearTextField(
                     value = text,
@@ -448,7 +499,10 @@ fun SettingInt(setting: IntSetting, divider: Boolean = true) {
                             n !in setting.range -> "范围 ${setting.range.first}–${setting.range.last}"
                             else -> null
                         }
-                        if (error == null && n != null) app.settings.set(setting, n)
+                        if (error == null && n != null) {
+                            lastSynced = n
+                            app.settings.set(setting, n)
+                        }
                     },
                     singleLine = true,
                     isError = error != null,
@@ -466,6 +520,7 @@ fun SettingInt(setting: IntSetting, divider: Boolean = true) {
                         setting.presets.forEach { v ->
                             ClearChip("$v ${setting.unit}".trim(), error == null && v == saved) {
                                 text = v.toString()
+                                lastSynced = v
                                 error = null
                                 app.settings.set(setting, v)
                             }

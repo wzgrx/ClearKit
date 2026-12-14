@@ -1,18 +1,21 @@
 package io.github.wzgrx.clearkit.view
 
 import android.os.Build
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 宿主进程零依赖、线程安全的拼音全拼 / 首字母与相关性加权匹配器（v2.5.0）：
  * - Android 10+（API 29+）复用系统 `android.icu.text.Transliterator("Han-Latin; Latin-ASCII; Lower")`，
  *   全程以 [icuLock] 同步锁保护非线程安全的 ICU 实例，消除多宿主并发搜索竞态；
  * - 与 Compose 端 `ClearPinyinMatcher` 同源支持全拼连写、首字母缩写、多词空格 AND 及分层相关性打分；
- * - API 28 自动平滑回退直串匹配，缓存封顶 [MAX_CACHE_SIZE] 防止宿主常驻内存膨胀。
+ * - 按 Unicode 码点与 `Character.UnicodeScript.HAN` 识别全部扩展区汉字，LRU 有界缓存封顶 [MAX_CACHE_SIZE]。
  */
 object HostPinyinMatcher {
-    private const val MAX_CACHE_SIZE = 4096
-    private val cache = ConcurrentHashMap<String, Pair<String, String>>()
+    internal const val MAX_CACHE_SIZE = 4096
+    private val cacheLock = Any()
+    private val cache = object : LinkedHashMap<String, Pair<String, String>>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, String>>?): Boolean =
+            size > MAX_CACHE_SIZE
+    }
     private val icuLock = Any()
 
     @Volatile
@@ -24,14 +27,14 @@ object HostPinyinMatcher {
     /** 计算 [text] 的 `(全拼连写, 首字母缩写)`，线程安全并带结果缓存。 */
     fun of(text: String): Pair<String, String> {
         if (text.isEmpty()) return "" to ""
-        cache[text]?.let { return it }
+        getCache(text)?.let { return it }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || transliteratorFailed) {
             val asciiOnly = buildAsciiPinyin(text)
             putCache(text, asciiOnly)
             return asciiOnly
         }
         val computed = synchronized(icuLock) {
-            cache[text]?.let { return@synchronized it }
+            getCache(text)?.let { return@synchronized it }
             val tr = (transliterator as? android.icu.text.Transliterator) ?: run {
                 val created = try {
                     android.icu.text.Transliterator.getInstance("Han-Latin; Latin-ASCII; Lower")
@@ -45,7 +48,7 @@ object HostPinyinMatcher {
                 transliterator = created
                 created
             }
-            ofWithTransliterator(text) { ch -> tr.transliterate(ch.toString()) }
+            ofWithCodePointTransliterator(text) { token -> tr.transliterate(token) }
         }
         putCache(text, computed)
         return computed
@@ -55,29 +58,52 @@ object HostPinyinMatcher {
     internal fun ofWithTransliterator(
         text: String,
         transliterateHan: (Char) -> String,
+    ): Pair<String, String> = ofWithCodePointTransliterator(text) { token ->
+        if (token.length == 1) transliterateHan(token[0]) else ""
+    }
+
+    /** 按完整 Unicode 码点转写汉字（兼容 BMP 与扩展区代理对，100% JVM 可单测）。 */
+    internal fun ofWithCodePointTransliterator(
+        text: String,
+        transliterateHan: (String) -> String,
     ): Pair<String, String> {
         if (text.isEmpty()) return "" to ""
         val full = StringBuilder(text.length * 3)
         val initials = StringBuilder(text.length)
         var inAsciiWord = false
-        for (ch in text) {
-            if (isHanChar(ch)) {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val step = Character.charCount(cp)
+            if (isHanCodePoint(cp)) {
                 inAsciiWord = false
-                val syllable = transliterateHan(ch).trim().lowercase().filter(Char::isLetterOrDigit)
+                val token = text.substring(i, i + step)
+                val syllable = transliterateHan(token).trim().lowercase().filter(Char::isLetterOrDigit)
                 if (syllable.isNotEmpty()) {
                     full.append(syllable)
                     initials.append(syllable[0])
                 }
-            } else if (ch.isLetterOrDigit()) {
-                val lower = ch.lowercaseChar()
-                full.append(lower)
-                if (!inAsciiWord) {
-                    initials.append(lower)
-                    inAsciiWord = true
+            } else if (Character.isLetterOrDigit(cp)) {
+                val lowerCp = Character.toLowerCase(cp)
+                if (Character.isBmpCodePoint(lowerCp)) {
+                    val lower = lowerCp.toChar()
+                    full.append(lower)
+                    if (!inAsciiWord) {
+                        initials.append(lower)
+                        inAsciiWord = true
+                    }
+                } else {
+                    val chars = Character.toChars(lowerCp)
+                    full.append(chars)
+                    if (!inAsciiWord) {
+                        initials.append(chars)
+                        inAsciiWord = true
+                    }
                 }
             } else {
                 inAsciiWord = false
             }
+            i += step
         }
         return full.toString() to initials.toString()
     }
@@ -134,8 +160,12 @@ object HostPinyinMatcher {
 
     /** 清空内部缓存（便于测试隔离或低内存释放）。 */
     fun clearCache() {
-        cache.clear()
+        synchronized(cacheLock) {
+            cache.clear()
+        }
     }
+
+    internal fun cacheSizeForTest(): Int = synchronized(cacheLock) { cache.size }
 
     private fun scoreSingleToken(
         token: String,
@@ -199,17 +229,18 @@ object HostPinyinMatcher {
     }
 
     private fun buildAsciiPinyin(text: String): Pair<String, String> =
-        ofWithTransliterator(text) { "" }
+        ofWithCodePointTransliterator(text) { "" }
 
-    private fun isHanChar(ch: Char): Boolean {
-        val code = ch.code
-        return code in 0x4E00..0x9FFF || code in 0x3400..0x4DBF
+    internal fun isHanCodePoint(codePoint: Int): Boolean =
+        Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN
+
+    private fun getCache(key: String): Pair<String, String>? = synchronized(cacheLock) {
+        cache[key]
     }
 
     private fun putCache(key: String, value: Pair<String, String>) {
-        if (cache.size >= MAX_CACHE_SIZE) {
-            cache.clear()
+        synchronized(cacheLock) {
+            cache[key] = value
         }
-        cache[key] = value
     }
 }

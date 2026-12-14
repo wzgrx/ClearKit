@@ -33,6 +33,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -164,6 +166,7 @@ private class PreviewHotspotDrawNode(
     private var cachedSize: Size = Size.Unspecified
     private var cachedDirection: LayoutDirection? = null
     private var cachedOutline: Outline? = null
+    private var cachedOutlineDensity: Float = -1f
     private var cachedDensity: Float = -1f
     private var cachedRevealStroke: Stroke? = null
     private var cachedPulseStroke: Stroke? = null
@@ -178,13 +181,19 @@ private class PreviewHotspotDrawNode(
         val alpha = if (pulsed) pulseAlphaProvider() else 0f
         if (!revealInBefore && alpha <= 0.01f) return
 
-        val outline = if (cachedOutline != null && cachedSize == size && cachedDirection == layoutDirection) {
+        val outline = if (
+            cachedOutline != null &&
+            cachedSize == size &&
+            cachedDirection == layoutDirection &&
+            cachedOutlineDensity == density
+        ) {
             cachedOutline
         } else {
             shape.createOutline(size, layoutDirection, this).also {
                 cachedOutline = it
                 cachedSize = size
                 cachedDirection = layoutDirection
+                cachedOutlineDensity = density
             }
         } ?: return
 
@@ -308,7 +317,9 @@ fun PreviewControlBar(
 ) {
     val c = Clear.colors
     val haptics = Clear.haptics
-    val effectiveBefore = compareMode?.let { it == PreviewCompareMode.ORIGINAL } ?: showBefore
+    val useThreeState = compareMode != null && onCompareModeChange != null && compareModes.size >= 2
+    val effectiveCompareMode = if (useThreeState) compareMode else null
+    val effectiveBefore = effectiveCompareMode?.let { it == PreviewCompareMode.ORIGINAL } ?: showBefore
     CardSurface(
         modifier = modifier,
         applyGutter = applyGutter,
@@ -320,19 +331,19 @@ fun PreviewControlBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val pillBg = when (compareMode) {
+            val pillBg = when (effectiveCompareMode) {
                 PreviewCompareMode.ORIGINAL -> c.warnSoft
                 PreviewCompareMode.SAVED -> c.okSoft
                 PreviewCompareMode.DRAFT -> c.accentSoft
                 null -> if (effectiveBefore) c.warnSoft else c.accentSoft
             }
-            val pillFg = when (compareMode) {
+            val pillFg = when (effectiveCompareMode) {
                 PreviewCompareMode.ORIGINAL -> c.onWarnSoft
                 PreviewCompareMode.SAVED -> c.onOkSoft
                 PreviewCompareMode.DRAFT -> c.accentInk
                 null -> if (effectiveBefore) c.onWarnSoft else c.accentInk
             }
-            val pillText = when (compareMode) {
+            val pillText = when (effectiveCompareMode) {
                 PreviewCompareMode.ORIGINAL -> "原样对照"
                 PreviewCompareMode.SAVED -> "已保存"
                 PreviewCompareMode.DRAFT -> "生效 $enabledCount/$totalCount"
@@ -355,7 +366,7 @@ fun PreviewControlBar(
                 )
             }
 
-            if (compareMode != null && onCompareModeChange != null && compareModes.size >= 2) {
+            if (useThreeState) {
                 PreviewCompareModeBar(
                     selected = compareMode,
                     onSelect = onCompareModeChange,
@@ -366,6 +377,7 @@ fun PreviewControlBar(
                 Row(
                     modifier = Modifier
                         .weight(1f)
+                        .selectableGroup()
                         .clip(Clear.shapes.field)
                         .background(c.recessed)
                         .padding(3.dp),
@@ -377,7 +389,7 @@ fun PreviewControlBar(
                             .heightIn(min = 32.dp)
                             .clip(Clear.shapes.block)
                             .background(if (!effectiveBefore) c.accent else Color.Transparent)
-                            .clickable(role = Role.Tab) {
+                            .selectable(selected = !effectiveBefore, role = Role.Tab) {
                                 if (effectiveBefore) {
                                     haptics.perform(ClearHaptic.TICK)
                                     onShowBeforeChange(false)
@@ -400,7 +412,7 @@ fun PreviewControlBar(
                             .heightIn(min = 32.dp)
                             .clip(Clear.shapes.block)
                             .background(if (effectiveBefore) c.warn else Color.Transparent)
-                            .clickable(role = Role.Tab) {
+                            .selectable(selected = effectiveBefore, role = Role.Tab) {
                                 if (!effectiveBefore) {
                                     haptics.perform(ClearHaptic.TICK)
                                     onShowBeforeChange(true)
@@ -475,11 +487,13 @@ fun PreviewSceneTabs(
     if (scenes.isEmpty()) return
     val c = Clear.colors
     val haptics = Clear.haptics
+    val reduce = Clear.reduceMotion
     val gutter = LocalHorizontalGutter.current
-    LaunchedEffect(selectedIndex, scenes.size) {
+    LaunchedEffect(selectedIndex, scenes.size, reduce, listState) {
         if (selectedIndex in scenes.indices) {
             try {
-                listState.animateScrollToItem(selectedIndex)
+                if (reduce) listState.scrollToItem(selectedIndex)
+                else listState.animateScrollToItem(selectedIndex)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -489,7 +503,9 @@ fun PreviewSceneTabs(
     }
     LazyRow(
         state = listState,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
         contentPadding = PaddingValues(horizontal = gutter.coerceAtLeast(PageGutter), vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -501,7 +517,7 @@ fun PreviewSceneTabs(
                     .clip(Clear.shapes.pill)
                     .background(if (selected) c.accent else c.surface)
                     .then(if (!selected) Modifier.border(0.75.dp, c.line, Clear.shapes.pill) else Modifier)
-                    .clickable(role = Role.Tab) {
+                    .selectable(selected = selected, role = Role.Tab) {
                         if (!selected) haptics.perform(ClearHaptic.TICK)
                         onSelect(idx)
                     }

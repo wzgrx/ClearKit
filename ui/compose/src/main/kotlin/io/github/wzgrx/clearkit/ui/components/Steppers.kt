@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,7 +52,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -218,9 +223,13 @@ fun ErrorStateCard(
                             .clip(Clear.shapes.r6)
                             .background(if (copied) c.okSoft else c.muted)
                             .clickable(role = Role.Button) {
-                                haptics.perform(ClearHaptic.CONFIRM)
-                                copyTextToClipboard(context, title, "$title\n$reason\n$detail")
-                                copied = true
+                                val ok = tryCopyTextToClipboard(context, title, "$title\n$reason\n$detail")
+                                if (ok) {
+                                    haptics.perform(ClearHaptic.CONFIRM)
+                                    copied = true
+                                } else {
+                                    haptics.perform(ClearHaptic.REJECT)
+                                }
                             }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
@@ -491,10 +500,12 @@ fun ClearStepper(
     Column(modifier = modifier.fillMaxWidth()) {
         steps.forEachIndexed { idx, step ->
             val isLast = idx == steps.lastIndex
+            val stepStatusLabel = stepStateDescription(step.state)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
+                    .semantics { stateDescription = stepStatusLabel }
                     .then(
                         if (onStepClick != null) {
                             Modifier.clickable(role = Role.Button) {
@@ -555,6 +566,13 @@ fun ClearStepper(
     }
 }
 
+private fun stepStateDescription(state: StepState): String = when (state) {
+    StepState.DONE -> "已完成"
+    StepState.ACTIVE -> "进行中"
+    StepState.ERROR -> "失败"
+    StepState.PENDING -> "待处理"
+}
+
 @Composable
 private fun StepBadgeNode(index: Int, state: StepState) {
     val c = Clear.colors
@@ -566,10 +584,11 @@ private fun StepBadgeNode(index: Int, state: StepState) {
     }
     Box(
         modifier = Modifier
-            .size(26.dp)
+            .defaultMinSize(minWidth = 26.dp, minHeight = 26.dp)
             .clip(CircleShape)
             .background(bg)
-            .border(1.25.dp, borderColor, CircleShape),
+            .border(1.25.dp, borderColor, CircleShape)
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
         when (state) {
@@ -587,9 +606,9 @@ private fun StepBadgeNode(index: Int, state: StepState) {
 }
 
 /**
- * 升级版线性进度条（规范 v2.3.0）：
- * - [progress] 为 `null` 时进入不确定微光流动态（零每帧 Brush 分配，尊重 `reduceMotion`）；
- * - [progress] 非空时平滑插值过渡并支持语义色 [Tone]。
+ * 升级版线性进度条（规范 v2.3.0 / v2.6.0）：
+ * - [progress] 为 `null` 时进入不确定微光流动态（零每帧 Brush 分配，尊重 `reduceMotion`，提供 `ProgressBarRangeInfo.Indeterminate`）；
+ * - [progress] 非空时守卫 `NaN`/无穷、平滑插值过渡、支持语义色 [Tone] 与标准无障碍进度范围语义。
  */
 @Composable
 fun ClearLinearProgress(
@@ -608,7 +627,7 @@ fun ClearLinearProgress(
         Tone.INFO -> c.accent
     }
     if (progress != null) {
-        val target = progress.coerceIn(0f, 1f)
+        val target = normalizeProgressFraction(progress)
         // 保留 State<Float> 仅在 drawBehind 绘制期读取，消除每帧 layout 重测与重组，并原生支持 RTL 镜像
         val animatedState = animateFloatAsState(
             targetValue = target,
@@ -621,11 +640,15 @@ fun ClearLinearProgress(
                 .fillMaxWidth()
                 .height(height)
                 .clip(pill)
+                .semantics(mergeDescendants = true) {
+                    progressBarRangeInfo = ProgressBarRangeInfo(target, 0f..1f)
+                }
                 .drawBehind {
                     val r = size.height / 2f
                     val cr = CornerRadius(r, r)
                     drawRoundRect(color = trackColor, cornerRadius = cr)
-                    val barW = (size.width * animatedState.value.coerceIn(0f, 1f)).coerceAtLeast(0f)
+                    val safeAnimated = normalizeProgressFraction(animatedState.value)
+                    val barW = (size.width * safeAnimated).coerceAtLeast(0f)
                     if (barW > 0f) {
                         val startX = if (layoutDirection == LayoutDirection.Rtl) size.width - barW else 0f
                         drawRoundRect(
@@ -640,7 +663,16 @@ fun ClearLinearProgress(
         return
     }
     if (reduce) {
-        Box(modifier.fillMaxWidth().height(height).clip(pill).background(c.muted)) {
+        Box(
+            modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(pill)
+                .background(c.muted)
+                .semantics(mergeDescendants = true) {
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                },
+        ) {
             Box(Modifier.fillMaxWidth(0.35f).fillMaxHeight().clip(pill).background(barColor.copy(alpha = 0.7f)))
         }
         return
@@ -660,6 +692,9 @@ fun ClearLinearProgress(
             .fillMaxWidth()
             .height(height)
             .clip(pill)
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            }
             .drawWithCache {
                 val segW = (size.width * 0.42f).coerceAtLeast(1f)
                 val brush = Brush.horizontalGradient(
@@ -688,7 +723,7 @@ fun ProgressRow(
     title: String,
     progress: Float?,
     modifier: Modifier = Modifier,
-    valueText: String? = progress?.let { "${(it.coerceIn(0f, 1f) * 100f).toInt()}%" },
+    valueText: String? = progress?.let { "${((if (it.isFinite()) it.coerceIn(0f, 1f) else 0f) * 100f).toInt()}%" },
     subtitle: String? = null,
     tone: Tone = Tone.INFO,
     divider: Boolean = true,

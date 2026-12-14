@@ -4,7 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import io.github.clearkit.starter.app.ModuleApp
 import io.github.clearkit.starter.hook.ui.ZhText
@@ -30,34 +30,37 @@ fun starterColors(dark: Boolean, accentHex: String = ""): ClearColors {
 }
 
 /**
- * 模块 App 根主题（直接委托 ClearKit v2.5 `ClearTheme` + `rememberSystemUiEffects()`）：
- * 同步响应主题模式、强调色、界面密度、减少动效、系统省电与繁简文字转换。
+ * 模块 App 根主题（直接委托 ClearKit v2.6 `ClearTheme` + `rememberSystemUiEffects()`）：
+ * 同步响应主题模式、强调色、界面密度、减少动效、系统省电与繁简文字转换，
+ * 切换语言时仅刷新 `textTransform` 映射，不破坏整棵 Compose 树与页面状态。
  */
 @Composable
-fun BcTheme(content: @Composable () -> Unit) {
+fun StarterTheme(content: @Composable () -> Unit) {
     val values by ModuleApp.instance.settings.values.collectAsState()
-    val reader = MapSettingsReader { values[it] }
+    val reader = remember(values) { MapSettingsReader { values[it] } }
     val a = Settings.Appearance
     val dark = when (reader[a.themeMode]) {
         "light" -> false
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
-    val colors = starterColors(dark = dark, accentHex = reader[a.accent])
+    val accentHex = reader[a.accent]
+    val colors = remember(dark, accentHex) { starterColors(dark = dark, accentHex = accentHex) }
     val compact = reader[a.density] != "comfortable"
     val systemEffects = rememberSystemUiEffects()
     val reduceMotion = reader[a.reduceMotion] || systemEffects.reduceMotion
     val locale = reader[a.locale]
     ZhText.mode = locale
-    key(locale) {
-        ClearTheme(
-            colors = colors,
-            compact = compact,
-            reduceMotion = reduceMotion,
-            haptics = systemEffects.haptics,
-            lowPower = systemEffects.lowPower,
-            textTransform = ZhText::convert,
-            content = content,
-        )
+    val textTransform: (String) -> String = remember(locale) {
+        { raw -> ZhText.convert(raw) }
     }
+    ClearTheme(
+        colors = colors,
+        compact = compact,
+        reduceMotion = reduceMotion,
+        haptics = systemEffects.haptics,
+        lowPower = systemEffects.lowPower,
+        textTransform = textTransform,
+        content = content,
+    )
 }

@@ -3,50 +3,71 @@ package io.github.clearkit.starter.hook.runtime
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import io.github.wzgrx.dexadapt.io.AtomicFiles
 import java.io.File
 
 /**
  * 功能被自动停用时在【宿主】里提醒一次：
  * - 连续出错熔断（本次运行停用）：熔断那一刻排进提醒；
- * - 上次导致【宿主】崩溃、这次启动没装（CRASH_DISABLED）：每条崩溃记录只提醒一次（记在 [file] 里，按功能和崩溃时间去重）。
- *
- * 提醒在下一次有页面回到前台时由 [presenter]（hook/features 里用 HostToast 实现）显示：
- * “【模块】：X 已暂停（原因），可在设置里重新启用”，几个功能同时停用时合成一条。
+ * - 上次导致【宿主】崩溃、这次启动没装（CRASH_DISABLED）：每条崩溃记录只有在真正展示成功后才原子持久化已读标记。
  */
 class FeatureStopNotices(private val file: File) {
     data class Notice(val title: String, val reason: String)
 
+    private data class PendingItem(val notice: Notice, val persistKey: String? = null)
+
     private val main = Handler(Looper.getMainLooper())
-    private val pending = ArrayList<Notice>()
+    private val pending = ArrayList<PendingItem>()
 
     /** 熔断（主线程或 Hook 所在线程都可能调用）。 */
-    fun circuitTripped(title: String) = post(Notice(title, "连续出错"))
+    fun circuitTripped(title: String) = post(PendingItem(Notice(title, "连续出错")))
 
-    /** 这次启动因为上次崩溃没装的功能：[crashedAt] 是那次崩溃的时间（同一次崩溃只提醒一次）。 */
+    /** 这次启动因为上次崩溃没装的功能：[crashedAt] 是那次崩溃的时间（展示成功后再持久化去重键）。 */
     fun crashDisabled(id: String, title: String, crashedAt: Long) {
         val key = "$id@$crashedAt"
-        val shown = runCatching { if (file.isFile) file.readLines().toSet() else emptySet() }.getOrDefault(emptySet())
+        val shown = readShownKeys()
         if (key in shown) return
-        runCatching {
-            file.parentFile?.mkdirs()
-            // 只留最近的 50 条，文件不会越长越大。
-            file.writeText((shown.toList().takeLast(49) + key).joinToString("\n"))
-        }.onFailure { ModuleLog.w("stop notice record not saved", it) }
-        post(Notice(title, "上次导致【宿主】崩溃"))
+        post(PendingItem(Notice(title, "上次导致【宿主】崩溃"), persistKey = key))
     }
 
-    private fun post(n: Notice) = main.post {
-        if (pending.none { it.title == n.title }) pending += n
-        HostActivities.resumed()?.let(::flush)
+    private fun readShownKeys(): Set<String> = try {
+        if (file.isFile) file.readLines(Charsets.UTF_8).filter { it.isNotBlank() }.toSet() else emptySet()
+    } catch (_: Exception) {
+        emptySet()
     }
 
-    /** 有页面在前台时显示攒下的提醒（主线程）。 */
+    private fun markShown(keys: List<String>) {
+        if (keys.isEmpty()) return
+        try {
+            val merged = (readShownKeys().toList() + keys).distinct().takeLast(50)
+            AtomicFiles.writeText(file, merged.joinToString("\n"), fsync = true)
+        } catch (e: Exception) {
+            ModuleLog.w("stop notice record not saved", e)
+        }
+    }
+
+    private fun post(item: PendingItem) {
+        main.post {
+            if (pending.none { it.notice.title == item.notice.title && it.persistKey == item.persistKey }) {
+                pending += item
+            }
+            HostActivities.foreground()?.let(::flush)
+        }
+    }
+
+    /** 有页面在前台时显示攒下的提醒（主线程）；仅在 [presenter] 成功返回后清理队列并落盘已读键。 */
     fun flush(activity: Activity) {
-        if (pending.isEmpty() || activity.isFinishing) return
+        if (pending.isEmpty() || activity.isFinishing || activity.isDestroyed) return
         val show = presenter ?: return
-        val (message, detail) = text(pending.toList())
-        pending.clear()
-        runCatching { show(activity, message, detail) }.onFailure { ModuleLog.w("stop notice not shown", it) }
+        val snapshot = pending.toList()
+        val (message, detail) = text(snapshot.map { it.notice })
+        try {
+            show(activity, message, detail)
+            pending.removeAll(snapshot.toSet())
+            markShown(snapshot.mapNotNull { it.persistKey })
+        } catch (e: Exception) {
+            ModuleLog.w("stop notice not shown", e)
+        }
     }
 
     companion object {

@@ -17,7 +17,10 @@ set -a
 source "$_mod_env"
 set +a
 unset _mod_env
-if [[ ! -f "${MODULE_RELEASE_STORE_FILE:-}" || ${#MODULE_RELEASE_STORE_PASSWORD} -lt 6 ]]; then
+_mod_store_pass="${MODULE_RELEASE_STORE_PASSWORD:-}"
+if [[ ! -f "${MODULE_RELEASE_STORE_FILE:-}" || ${#_mod_store_pass} -lt 6 ]]; then
+  unset _mod_store_pass
   echo "错误：签名配置不完整（密钥库不存在或没有口令）" >&2
   return 1 2>/dev/null || exit 1
 fi
+unset _mod_store_pass

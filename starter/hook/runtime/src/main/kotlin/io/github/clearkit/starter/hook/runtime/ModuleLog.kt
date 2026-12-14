@@ -2,8 +2,9 @@ package io.github.clearkit.starter.hook.runtime
 
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
+import io.github.wzgrx.dexadapt.hooks.DiagnosticRedact
 
-/** Logs through the framework (visible in LSPosed's log page) once bound, logcat before that. */
+/** 通过 LSPosed 框架输出日志（绑定前走 logcat），写入前自动脱敏并隔离框架 Binder 异常。 */
 object ModuleLog {
     private const val TAG = "ClearStarter"
 
@@ -28,11 +29,20 @@ object ModuleLog {
     fun e(message: String, error: Throwable? = null) = write(Log.ERROR, message, error)
 
     private fun write(priority: Int, message: String, error: Throwable?) {
+        val safeMessage = if (priority == Log.DEBUG || priority >= Log.WARN) DiagnosticRedact.redact(message) else message
         val target = framework
-        if (target == null) {
-            if (error == null) Log.println(priority, TAG, message) else Log.println(priority, TAG, message + '\n' + Log.getStackTraceString(error))
-            return
+        try {
+            if (target == null) {
+                if (error == null) {
+                    Log.println(priority, TAG, safeMessage)
+                } else {
+                    Log.println(priority, TAG, safeMessage + '\n' + DiagnosticRedact.redact(Log.getStackTraceString(error)))
+                }
+                return
+            }
+            if (error == null) target.log(priority, TAG, safeMessage) else target.log(priority, TAG, safeMessage, error)
+        } catch (_: Exception) {
+            // 框架日志 Binder 不可用或单元测试环境下静默跳过，绝不影响宿主运行
         }
-        if (error == null) target.log(priority, TAG, message) else target.log(priority, TAG, message, error)
     }
 }

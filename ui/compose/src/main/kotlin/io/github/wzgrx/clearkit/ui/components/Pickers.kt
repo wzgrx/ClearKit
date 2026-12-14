@@ -8,11 +8,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
@@ -67,6 +70,8 @@ fun ClearSearchField(
     trailingActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
 ) {
     val gutter = if (applyGutter) LocalHorizontalGutter.current else 0.dp
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     ClearCompactField(
         value = value,
         onValueChange = onValueChange,
@@ -78,14 +83,21 @@ fun ClearSearchField(
         enabled = enabled,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(
-            onSearch = { onSearch?.invoke(value) },
+            onSearch = {
+                if (onSearch != null) {
+                    onSearch(value)
+                } else {
+                    focusManager.clearFocus()
+                    keyboard?.hide()
+                }
+            },
         ),
         trailingActions = trailingActions,
     )
 }
 
 /**
- * 可搜索单选弹层（规范 v2.3 / v2.5）：
+ * 可搜索单选弹层（规范 v2.3 / v2.5 / v2.6）：
  * 基于 [ClearLazySheet] 虚拟化承载任意规模候选项（百条/千条零首帧卡顿），顶部吸顶固定 [ClearSearchField]
  * 不随列表滚走，并内置 [ClearPinyinMatcher] 拼音全拼/首字母/多关键词实时检索。
  */
@@ -102,7 +114,9 @@ fun <T> ClearSearchablePicker(
     emptyText: String = "没有匹配的选项",
 ) {
     var query by remember { mutableStateOf("") }
-    val filtered = remember(options, query) { filterPickerOptions(options, query) }
+    val filtered by remember(options) {
+        derivedStateOf { filterPickerOptions(options.toList(), query) }
+    }
 
     ClearLazySheet(
         title = title,
@@ -128,7 +142,7 @@ fun <T> ClearSearchablePicker(
         } else {
             clearCardItemsIndexed(
                 items = filtered,
-                key = { idx, opt -> opt.value ?: "${opt.label}:$idx" },
+                key = { idx, opt -> "opt:$idx:${opt.value?.hashCode() ?: 0}:${opt.label}" },
             ) { _, opt ->
                 SheetOption(
                     label = if (opt.badge != null) "${opt.label} · ${opt.badge}" else opt.label,
@@ -147,7 +161,7 @@ fun <T> ClearSearchablePicker(
 }
 
 /**
- * 可搜索多选弹层（规范 v2.3 / v2.5）：
+ * 可搜索多选弹层（规范 v2.3 / v2.5 / v2.6）：
  * 基于 [ClearLazySheet] 固定搜索栏 + 虚拟化多选卡片列表 + 底部「清空 / 完成」固定操作栏，内置拼音匹配。
  */
 @Composable
@@ -165,7 +179,9 @@ fun <T> ClearMultiSearchablePicker(
 ) {
     var query by remember { mutableStateOf("") }
     var draft by remember(selectedValues) { mutableStateOf(selectedValues) }
-    val filtered = remember(options, query) { filterPickerOptions(options, query) }
+    val filtered by remember(options) {
+        derivedStateOf { filterPickerOptions(options.toList(), query) }
+    }
 
     ClearLazySheet(
         title = title,
@@ -216,7 +232,7 @@ fun <T> ClearMultiSearchablePicker(
         } else {
             clearCardItemsIndexed(
                 items = filtered,
-                key = { idx, opt -> opt.value ?: "${opt.label}:$idx" },
+                key = { idx, opt -> "opt:$idx:${opt.value?.hashCode() ?: 0}:${opt.label}" },
             ) { _, opt ->
                 val isSelected = opt.value in draft
                 SheetOption(

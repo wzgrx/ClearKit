@@ -88,7 +88,11 @@ fun rememberClearHaptics(enabled: Boolean = LocalClearHapticsEnabled.current && 
 
 private fun performViewHaptic(view: View, kind: ClearHaptic) {
     val constant = resolveHapticConstant(kind)
-    if (!view.performHapticFeedback(constant)) {
-        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    try {
+        if (!view.performHapticFeedback(constant) && constant != HapticFeedbackConstants.CLOCK_TICK) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    } catch (_: Exception) {
+        // 隔离部分 OEM 宿主 View 的触觉反馈异常
     }
 }

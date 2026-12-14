@@ -94,7 +94,8 @@ private fun RootSection() {
         "重开",
     ) {
         val pkg = app.status.status.value?.hostPackage ?: HostControl.installed(context).firstOrNull()?.packageName ?: return@NavRow
-        scope.launch { if (HostControl.restart(context, pkg)) app.settings.clearPendingRestart() }
+        val restartAt = System.currentTimeMillis()
+        scope.launch { if (HostControl.restart(context, pkg)) app.settings.clearPendingRestartBefore(restartAt) }
     }
     NavRow(
         "放行后台运行", "用根权限把【模块】加进省电白名单、允许后台运行和自启动，【宿主】唤醒它更稳（设置同步、适配、下载）", "放行", divider = false,

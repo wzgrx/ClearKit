@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """ClearKit 工具链与模板卫生单测（仅使用 Python 标准库）。"""
+import ast
 import importlib.util
 import os
 from pathlib import Path
@@ -150,11 +151,116 @@ class Svg2VectorTest(unittest.TestCase):
             self.assertEqual(len(paths), 2)
             self.assertEqual(paths[0].attrib.get(ANDROID_NS + "fillAlpha"), "0.5")
             self.assertEqual(paths[1].attrib.get(ANDROID_NS + "strokeAlpha"), "0.25")
+            self.assertNotIn(b"\r", out_xml.read_bytes(), "svg2vector 输出必须为 LF 换行")
+
+    def test_z_followed_by_garbage_exits_without_infinite_loop(self):
+        for bad_d in ["M 0 0 L 10 10 Z garbage", "M 0 0 z 5 5", "M 0 0 L 10", "M 0 0 A 5 5 0 0 1 10"]:
+            with self.assertRaises(SystemExit, msg=f"畸形路径应报错退出：{bad_d}"):
+                svg2vector.transform_path(bad_d, 1.0, 1.0, 0.0, 0.0)
+
+        bad_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M 0 0 L 10 10 Z @@@"/></svg>'
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "bad.svg"
+            out = Path(td) / "out.xml"
+            src.write_text(bad_svg, encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(KIT / "tools" / "svg2vector.py"), str(src), "-o", str(out), "--size", "24"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse(out.exists())
+
+    def test_batch_dir_rejects_name_collisions_without_overwriting(self):
+        svg_a = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="10" height="10"/></svg>'
+        svg_b = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg>'
+        for pair in [("Home.svg", "ic_home.svg"), ("a-b.svg", "a_b.svg")]:
+            with tempfile.TemporaryDirectory() as td:
+                in_dir = Path(td) / "in"
+                out_dir = Path(td) / "out"
+                in_dir.mkdir()
+                (in_dir / pair[0]).write_text(svg_a, encoding="utf-8")
+                (in_dir / pair[1]).write_text(svg_b, encoding="utf-8")
+                proc = subprocess.run(
+                    [sys.executable, str(KIT / "tools" / "svg2vector.py"), "--batch-dir", str(in_dir), "-o", str(out_dir), "--size", "24"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(proc.returncode, 0, f"重名冲突 {pair} 必须报错退出")
+                self.assertFalse(out_dir.exists(), "发生冲突前不应写出任何文件")
+
+    def test_initial_relative_m_preserves_translation_and_implicit_relative_l(self):
+        # viewBox (10, 20, 20, 20), size=100, fit=0.5 -> s=2.5, ox=(100-50)/2 - 10*2.5 = 0, oy=(100-50)/2 - 20*2.5 = -25
+        # 首条 m 12 24 4 6 -> 起点 (12*2.5+0, 24*2.5-25) = (30, 35)，隐式后续相对增量 (4*2.5, 6*2.5) = (10, 15)
+        res = svg2vector.transform_path("m 12 24 4 6", 2.5, 2.5, 0.0, -25.0)
+        self.assertEqual(res, "M 30 35 l 10 15")
+        # 显式后续 l 不重复输出两个 l
+        res2 = svg2vector.transform_path("m 12 24 l 4 6", 2.5, 2.5, 0.0, -25.0)
+        self.assertEqual(res2, "M 30 35 l 10 15")
+
+    def test_polygon_compact_negatives_style_precedence_polyline_fill_and_mirror_arc_rot(self):
+        sample_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <polygon points="0,0 10-20 20,10" fill="#000"/>
+            <polyline points="2,2 10,2 10,10" fill="#000" stroke="#000"/>
+            <line x1="0" y1="0" x2="10" y2="10" fill="#000" stroke="#000"/>
+            <rect x="2" y="2" width="10" height="10" fill="#000" opacity="0.2" style="fill:none; stroke:#000; opacity:0.5"/>
+            <g transform="translate(24,0) scale(-1,1)">
+                <path d="M4 4A4 6 30 0 1 8 8" fill="none" stroke="#000" stroke-width="2"/>
+            </g>
+        </svg>"""
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "rich.svg"
+            src.write_text(sample_svg, encoding="utf-8")
+            root = ET.fromstring(svg2vector.convert(str(src), size=24, fit=1.0))
+            paths = list(root.findall("path"))
+            self.assertEqual(len(paths), 5)
+            # polygon 支持 10-20 紧邻负数
+            self.assertIn("L 10 -20", paths[0].attrib[ANDROID_NS + "pathData"])
+            # polyline 保留合法填充，仅 line 强制取消填充
+            self.assertEqual(paths[1].attrib.get(ANDROID_NS + "fillColor"), "#FF000000")
+            self.assertIsNone(paths[2].attrib.get(ANDROID_NS + "fillColor"))
+            self.assertEqual(paths[2].attrib.get(ANDROID_NS + "strokeColor"), "#FF000000")
+            # style 优先级高于展示属性，且 opacity 只应用一次（0.5 而非 0.2 * 0.5 = 0.1）
+            self.assertIsNone(paths[3].attrib.get(ANDROID_NS + "fillColor"))
+            self.assertEqual(paths[3].attrib.get(ANDROID_NS + "strokeColor"), "#FF000000")
+            self.assertEqual(paths[3].attrib.get(ANDROID_NS + "strokeAlpha"), "0.5")
+            # 镜像翻转同时取反弧线旋转角 (30 -> -30) 与翻转 sweep (1 -> 0)
+            self.assertIn("A 4 6 -30 0 0 ", paths[4].attrib[ANDROID_NS + "pathData"])
 
 
 class NewModuleAndStarterHygieneTest(unittest.TestCase):
     def test_starter_has_zero_concrete_host_leaks(self):
-        forbidden = ["哔哩哔哩", "小红书", "B站", "BiliClear", "ShuClear", "WeClear", "OmniClear", "tv.danmaku.bili", "com.xingin.xhs"]
+        forbidden = [
+            "哔哩哔哩",
+            "小红书",
+            "B站",
+            "BiliClear",
+            "ShuClear",
+            "WeClear",
+            "OmniClear",
+            "tv.danmaku.bili",
+            "com.xingin.xhs",
+            "com.xingin",
+            "bili_jct",
+            "SESSDATA",
+            "BcTheme",
+            "bc-bridge",
+            "bc-adapt-",
+            "BcAdapt",
+            "BcBridge",
+            "BcSettings",
+            "BcForeground",
+            "BcLauncher",
+            "bc-restart",
+            "bc-root",
+            "bc.shots",
+            "0x6263",
+            "clearSponsor",
+            "sponsor.",
+        ]
         starter = KIT / "starter"
         hits = []
         for p in starter.rglob("*"):
@@ -169,7 +275,28 @@ class NewModuleAndStarterHygieneTest(unittest.TestCase):
             for kw in forbidden:
                 if kw in text:
                     hits.append(f"{p.relative_to(KIT)}: {kw}")
-        self.assertEqual(hits, [], f"starter 模板中不得残留具体宿主/模块名：{hits[:10]}")
+        self.assertEqual(hits, [], f"starter 模板中不得残留具体宿主/模块名或品牌泄漏：{hits[:10]}")
+
+    def test_starter_main_kotlin_has_zero_runcatching_throwable_catch_and_bang_bang(self):
+        starter = KIT / "starter"
+        rules = [
+            ("runCatching", re.compile(r"\brunCatching\b")),
+            ("catch(Throwable)", re.compile(r"\bcatch\s*\([^)]*\bThrowable\b")),
+            ("not-null !!", re.compile(r"!!")),
+        ]
+        hits = []
+        for p in sorted(starter.rglob("*.kt")):
+            if any(part in new_module.SKIP_DIRS for part in p.parts):
+                continue
+            rel_posix = p.relative_to(starter).as_posix()
+            if "/src/main/" not in rel_posix:
+                continue
+            text = p.read_text(encoding="utf-8")
+            for idx, line in enumerate(text.splitlines(), 1):
+                for label, pattern in rules:
+                    if pattern.search(line):
+                        hits.append(f"{rel_posix}:{idx} [{label}]: {line.strip()}")
+        self.assertEqual(hits, [], f"starter src/main Kotlin 不得包含裸 runCatching / catch(Throwable) / !!：{hits[:10]}")
 
     def test_new_module_generates_clean_project_with_executable_scripts(self):
         with tempfile.TemporaryDirectory() as td:
@@ -249,6 +376,184 @@ class NewModuleAndStarterHygieneTest(unittest.TestCase):
             self.assertIn("0xFFD6336C", theme_kt)
             self.assertIn("#D6336C", host_kt)
             self.assertTrue((out / "docs/MULTI_TARGET_GUIDE.md").is_file())
+
+    def test_new_module_writes_lf_for_unix_scripts_and_never_deletes_existing_out(self):
+        with tempfile.TemporaryDirectory() as td:
+            # 1. 验证生成的 gradlew / scripts/*.sh / .githooks/pre-commit 全为 LF（零 \r）
+            out = Path(td) / "lf-clear"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(KIT / "tools" / "new_module.py"),
+                    "--out", str(out),
+                    "--name", "换行净界",
+                    "--host", "示例应用",
+                    "--host-package", "com.demo.lf",
+                    "--package", "io.github.demo.lfclear",
+                    "--code", "LfClear",
+                    "--repo", "demo/LfClear",
+                    "--launch-activity", "com.demo.lf.MainActivity",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            unix_scripts = [out / "gradlew", out / ".githooks" / "pre-commit"] + list((out / "scripts").glob("*.sh"))
+            self.assertTrue(unix_scripts)
+            for script in unix_scripts:
+                self.assertNotIn(b"\r", script.read_bytes(), f"生成的脚本含 CRLF：{script.relative_to(out)}")
+
+            # 2. 目标目录已存在时失败不得删除他人已有目录与文件
+            sentinel = out / "user_important.txt"
+            sentinel.write_text("keep-me", encoding="utf-8")
+            proc2 = subprocess.run(
+                [
+                    sys.executable,
+                    str(KIT / "tools" / "new_module.py"),
+                    "--out", str(out),
+                    "--name", "冲突净界",
+                    "--host", "示例应用",
+                    "--host-package", "com.demo.lf",
+                    "--package", "io.github.demo.lfclear",
+                    "--code", "LfClear",
+                    "--repo", "demo/LfClear",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc2.returncode, 0)
+            self.assertTrue(sentinel.is_file(), "目标目录已存在失败时绝不可误删原目录")
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep-me")
+
+            # 3. 模拟并发竞态：在通过初始 exists() 检查后、最终 rename 前他人创建了目标目录，不得删除他人目录且清理临时目录
+            race_out = Path(td) / "race-clear"
+            race_sentinel = race_out / "other_worker.txt"
+            orig_copy_tree = new_module.copy_tree
+
+            def racing_copy_tree(dst: Path) -> None:
+                orig_copy_tree(dst)
+                race_out.mkdir(parents=True, exist_ok=True)
+                race_sentinel.write_text("from-other-worker", encoding="utf-8")
+
+            orig_argv = sys.argv
+            try:
+                new_module.copy_tree = racing_copy_tree
+                sys.argv = [
+                    "new_module.py",
+                    "--out", str(race_out),
+                    "--name", "竞态净界",
+                    "--host", "示例应用",
+                    "--host-package", "com.demo.race",
+                    "--package", "io.github.demo.raceclear",
+                    "--code", "RaceClear",
+                    "--repo", "demo/RaceClear",
+                ]
+                with self.assertRaises(SystemExit) as cm:
+                    new_module.main()
+                self.assertNotEqual(cm.exception.code, 0)
+            finally:
+                new_module.copy_tree = orig_copy_tree
+                sys.argv = orig_argv
+            self.assertTrue(race_sentinel.is_file(), "并发失败绝不可删除另一进程创建的目标目录")
+            self.assertEqual(race_sentinel.read_text(encoding="utf-8"), "from-other-worker")
+            leftover_tmps = [p for p in Path(td).iterdir() if p.name.startswith(".race-clear.tmp-")]
+            self.assertEqual(leftover_tmps, [], f"失败后应清理自身临时目录：{leftover_tmps}")
+
+    def test_new_module_leftovers_catches_windows_paths_and_supports_prefix_package_and_code(self):
+        with tempfile.TemporaryDirectory() as td:
+            # 1. 验证 leftovers 在 Windows 路径分隔符下也能检出 clearkit/starter 目录残留
+            fake = Path(td) / "fake"
+            stray = fake / "app" / "src" / "main" / "kotlin" / "io" / "github" / "clearkit" / "starter" / "Dummy.kt"
+            stray.parent.mkdir(parents=True)
+            stray.write_text("package demo\n", encoding="utf-8", newline="\n")
+            hits = new_module.leftovers(fake, launch_given=False)
+            self.assertTrue(any("目录没挪走" in h for h in hits), f"应检出旧包目录残留：{hits}")
+
+            # 2. 验证 --package 为旧包前缀扩展（io.github.clearkit.starter.sub）且 --code 含 ClearStarter 时正常生成
+            out_prefix = Path(td) / "prefix-clear"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(KIT / "tools" / "new_module.py"),
+                    "--out", str(out_prefix),
+                    "--name", "前缀净界",
+                    "--host", "示例应用",
+                    "--host-package", "com.demo.prefix",
+                    "--package", "io.github.clearkit.starter.sub",
+                    "--code", "MyClearStarter",
+                    "--repo", "demo/MyClearStarter",
+                    "--launch-activity", "com.demo.prefix.MainActivity",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            self.assertTrue(
+                (out_prefix / "app/src/main/kotlin/io/github/clearkit/starter/sub/app/MainActivity.kt").is_file()
+            )
+            self.assertEqual(
+                new_module.leftovers(
+                    out_prefix,
+                    launch_given=True,
+                    package="io.github.clearkit.starter.sub",
+                    code="MyClearStarter",
+                    repo="demo/MyClearStarter",
+                ),
+                [],
+            )
+
+            # 3. 验证 apply_accent 零命中时报错退出而非静默成功
+            empty_root = Path(td) / "no-accent"
+            empty_theme = empty_root / "app/src/main/kotlin/io/github/demo/foo/app/ui/theme/Theme.kt"
+            empty_theme.parent.mkdir(parents=True)
+            empty_theme.write_text("package io.github.demo.foo.app.ui.theme\n", encoding="utf-8", newline="\n")
+            with self.assertRaises(SystemExit):
+                new_module.apply_accent(empty_root, "io.github.demo.foo", "#D6336C")
+
+    def test_verify_scripts_embedded_python_valid_lf_and_env_overrides(self):
+        # P0-01：验证 starter/scripts/verify.sh 全部内嵌 Python 片段语法合法且可解析真实 Lint XML，且脚本保持 LF
+        for rel in ["scripts/verify.sh", "starter/scripts/verify.sh", "starter/scripts/build-dexkit-desktop.sh"]:
+            raw = (KIT / rel).read_bytes()
+            self.assertNotIn(b"\r", raw, f"Unix 脚本不得包含 CRLF：{rel}")
+
+        starter_verify = (KIT / "starter/scripts/verify.sh").read_text(encoding="utf-8")
+        snippets = re.findall(r'"\$PYTHON" -c \'(.*?)\'', starter_verify, re.S)
+        self.assertGreaterEqual(len(snippets), 3, "starter/scripts/verify.sh 应包含 Lint/apksigner/APK 校验脚本")
+        for idx, code in enumerate(snippets, 1):
+            try:
+                ast.parse(code)
+            except SyntaxError as exc:
+                self.fail(f"starter/scripts/verify.sh 第 {idx} 段内嵌 Python 语法错误：{exc}")
+
+        # 实跑第一段 Lint XML 解析器，验证有 issue 与 0 issue 均正常输出计数
+        with tempfile.TemporaryDirectory() as td:
+            lint_xml = Path(td) / "lint-results-release.xml"
+            lint_xml.write_text(
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<issues format="6"><issue id="DemoLint" severity="Error"><location file="A.kt" line="12"/></issue></issues>\n',
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [sys.executable, "-c", snippets[0], str(lint_xml), "app"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout.strip(), "1")
+            self.assertIn("id=DemoLint", proc.stderr)
+
+        # P0-02：确认 --full 显式导出 CLEARKIT_DIR/DEXADAPT_DIR 且 starter/settings.gradle.kts 支持两者覆盖
+        root_verify = (KIT / "scripts/verify.sh").read_text(encoding="utf-8")
+        self.assertIn("export CLEARKIT_DIR=", root_verify)
+        self.assertIn("export DEXADAPT_DIR=", root_verify)
+        self.assertIn('DEXADAPT_DIR="${DEXADAPT_DIR:-../dexadapt}"', starter_verify)
+        starter_settings = (KIT / "starter/settings.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('System.getenv("DEXADAPT_DIR")', starter_settings)
+        self.assertIn('System.getenv("CLEARKIT_DIR")', starter_settings)
 
 
 class CheckApiGuardTest(unittest.TestCase):
@@ -426,8 +731,125 @@ class CheckApiGuardTest(unittest.TestCase):
         good_errs = check_docs.check_kotlin_snippet(good_snippet, api_index, "test.md#kotlin-2")
         self.assertEqual(good_errs, [], f"合法文档示例不应报错：{good_errs}")
 
+    def test_check_api_handles_function_arrow_in_generics_trailing_lambda_breaking_whitespace_and_visibility(self):
+        # 1. 泛型包含函数箭头 `->`：`Map<() -> Unit, Int>` 不得提前清零 angle 导致参数误切分
+        parts = check_api._split_top_level("handlers: Map<() -> Unit, Int>, enabled: Boolean = true")
+        self.assertEqual(parts, ["handlers: Map<() -> Unit, Int>", "enabled: Boolean = true"])
+        entry = check_api._parse_api_entry(
+            "demo.ui :: fun register(handlers: Map<() -> Unit, Int>, enabled: Boolean = true): Unit"
+        )
+        self.assertEqual(entry.params, ("handlers: Map<() -> Unit, Int>", "enabled: Boolean = true"))
+
+        # 2. P1-21：尾部函数类型参数后追加带默认值参数破坏尾随 Lambda 调用 -> 判定为 [BREAKING]
+        old_lambda = ["demo.ui :: fun render(title: String, content: () -> Unit)"]
+        new_lambda = ["demo.ui :: fun render(title: String, content: () -> Unit, enabled: Boolean = true)"]
+        br_l, add_l = check_api.classify_api_diff(old_lambda, new_lambda)
+        self.assertEqual(len(br_l), 1, f"尾部 lambda 后追加默认参数应判 BREAKING：{br_l} / {add_l}")
+        self.assertEqual(add_l, [])
+
+        # 可空函数类型尾部参数同理判 BREAKING
+        old_null_l = ["demo.ui :: @Composable fun Card(content: (@Composable() -> Unit)? = null)"]
+        new_null_l = ["demo.ui :: @Composable fun Card(content: (@Composable() -> Unit)? = null, pad: Int = 0)"]
+        br_nl, _ = check_api.classify_api_diff(old_null_l, new_null_l)
+        self.assertEqual(len(br_nl), 1, br_nl)
+
+        # 非函数类型参数（即便泛型内含 `->`）后追加默认参数仍为 ADDITIVE
+        old_map = ["demo.ui :: fun register(handlers: Map<() -> Unit, Int>)"]
+        new_map = ["demo.ui :: fun register(handlers: Map<() -> Unit, Int>, enabled: Boolean = true)"]
+        br_m, add_m = check_api.classify_api_diff(old_map, new_map)
+        self.assertEqual(br_m, [], br_m)
+        self.assertEqual(len(add_m), 1, add_m)
+
+        # 3. P2-08：规范化空白保留字符串字面量内部空白
+        s1 = check_api.extract_source_api('package demo\nfun fmt(sep: String = "a  b") {}')
+        s2 = check_api.extract_source_api('package demo\nfun fmt(sep: String = "a b") {}')
+        self.assertNotEqual(s1, s2, "字符串字面量内部空白不得被折叠")
+        self.assertIn('"a  b"', s1[0])
+
+        # 4. P1-20：严格可见性模式下可检出 private set 与 private constructor 收缩
+        prop_open = check_api.extract_source_api(
+            "package demo\nclass Box {\n    var enabled: Boolean = true\n}\n",
+            include_visibility_details=True,
+        )
+        prop_priv = check_api.extract_source_api(
+            "package demo\nclass Box {\n    var enabled: Boolean = true\n        private set\n}\n",
+            include_visibility_details=True,
+        )
+        br_prop, _ = check_api.classify_api_diff(prop_open, prop_priv)
+        self.assertEqual(len(br_prop), 1, f"增加 private set 应判 BREAKING：{br_prop}")
+
+        ctor_open = check_api.extract_source_api("package demo\nclass Item\n", include_visibility_details=True)
+        ctor_priv = check_api.extract_source_api("package demo\nclass Item private constructor()\n", include_visibility_details=True)
+        br_ctor, _ = check_api.classify_api_diff(ctor_open, ctor_priv)
+        self.assertEqual(len(br_ctor), 1, f"收缩为 private constructor 应判 BREAKING：{br_ctor}")
+
+    def test_check_docs_overloads_arrow_generics_url_decode_and_version_bounds(self):
+        # 1. 多重载分组校验与泛型内 `->` 参数解析
+        with tempfile.TemporaryDirectory() as td:
+            api_dir = Path(td)
+            (api_dir / "sample.api").write_text(
+                "\n".join(
+                    [
+                        "demo.ui :: @Composable fun ClearPanel(title: String, handlers: Map<() -> Unit, Int>, onClose: () -> Unit)",
+                        "demo.ui :: @Composable fun ClearPanel(headerId: Int, compact: Boolean = false)",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            idx = check_docs.load_api_param_index(api_dir)
+            self.assertEqual(len(idx["ClearPanel"]), 2)
+            self.assertIn(frozenset({"title", "handlers", "onClose"}), idx["ClearPanel"])
+            self.assertIn(frozenset({"headerId", "compact"}), idx["ClearPanel"])
+
+            # 合法单重载调用通过
+            ok_errs = check_docs.check_kotlin_snippet(
+                'ClearPanel(title = "A", handlers = mapOf<() -> Unit, Int>(), onClose = {})',
+                idx,
+                "overload.md#1",
+            )
+            self.assertEqual(ok_errs, [], ok_errs)
+
+            # 混用两个重载的互斥命名参数报错
+            mix_errs = check_docs.check_kotlin_snippet(
+                'ClearPanel(title = "A", compact = true)',
+                idx,
+                "overload.md#2",
+            )
+            self.assertEqual(len(mix_errs), 1, mix_errs)
+            self.assertIn("混用", mix_errs[0])
+
+        # 2. Markdown 链接 %20 解码与越界目录校验
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "repo"
+            docs = root / "docs"
+            docs.mkdir(parents=True)
+            (docs / "my guide.md").write_text("# ok\n", encoding="utf-8", newline="\n")
+            (Path(td) / "secret.md").write_text("# outside\n", encoding="utf-8", newline="\n")
+            (docs / "index.md").write_text(
+                "[ok](my%20guide.md)\n[escape](../../secret.md)\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            link_errs = check_docs.check_links(root)
+            self.assertEqual(len(link_errs), 1, f"仅应报越界链接，%20 链接应通过：{link_errs}")
+            self.assertIn("越界链接", link_errs[0])
+
+        # 3. 版本边界校验（2.5.0 不得误匹配 2.5.01）
+        bad_ver_errs = check_docs.check_version_texts("2.5.0", "# ClearKit\n当前版本 v2.5.01\n", "## 2.5.01\n")
+        self.assertEqual(len(bad_ver_errs), 2, bad_ver_errs)
+        ok_ver_errs = check_docs.check_version_texts("2.5.0", "# ClearKit\n当前版本 v2.5.0\n", "## 2.5.0（2026-12-14）\n")
+        self.assertEqual(ok_ver_errs, [], ok_ver_errs)
+
 
 class RepoGovernanceToolsTest(unittest.TestCase):
+    def test_shell_scripts_use_lf_line_endings(self):
+        scripts = sorted((KIT / "scripts").glob("*.sh")) + sorted((KIT / "starter" / "scripts").glob("*.sh"))
+        self.assertTrue(scripts, "仓库应包含受管 Shell 脚本")
+        for script in scripts:
+            self.assertNotIn(b"\r", script.read_bytes(), f"Shell 脚本包含 CRLF/CR：{script.relative_to(KIT)}")
+
     def test_public_api_guard_and_docs_guard_pass(self):
         for script in [KIT / "tools" / "check_api.py", KIT / "tools" / "check_docs.py"]:
             proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False)

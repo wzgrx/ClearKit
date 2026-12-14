@@ -30,7 +30,7 @@ val LocalClearCompact = staticCompositionLocalOf { true }
 val LocalClearReduceMotion = staticCompositionLocalOf { false }
 /** 底栏、浮层用不用液态玻璃（关了用不透明的面板色）。 */
 val LocalClearGlass = staticCompositionLocalOf { true }
-/** 界面文字的转换（哔哩净界的简体 / 繁体）；组件里的文字都经过它。 */
+/** 界面文字的转换（例如简体 / 繁体转换）；组件里的文字都经过它。 */
 val LocalTextTransform = staticCompositionLocalOf<(String) -> String> { { it } }
 
 /** 组件里取主题：`Clear.colors.accent`、`Clear.type.item`、`Clear.shapes.card`、`Clear.haptics`。 */

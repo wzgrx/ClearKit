@@ -285,7 +285,7 @@ class ClearKitViewTest {
         assertEquals(0, HostSheetMetrics.maxSheetHeightPx(decorHeightPx = 0, safeTopPx = 100, topClearancePx = 72))
         assertEquals(0, HostSheetMetrics.maxSheetHeightPx(decorHeightPx = -10, safeTopPx = 100, topClearancePx = 72))
 
-        // 可滚内容区扣除标题/固定页脚/内边距并守住最小高度底线
+        // 可滚内容区扣除标题/固定页脚/内边距，绝不超过实际可用高度（v2.6 P2-07）
         assertEquals(
             1200,
             HostSheetMetrics.maxScrollBodyHeightPx(
@@ -297,12 +297,22 @@ class ClearKitViewTest {
             ),
         )
         assertEquals(
-            96,
+            0,
             HostSheetMetrics.maxScrollBodyHeightPx(
                 maxSheetHeightPx = 400,
                 headerHeightPx = 180,
                 footerHeightPx = 140,
                 verticalPaddingPx = 100,
+                minBodyHeightPx = 96,
+            ),
+        )
+        assertEquals(
+            60,
+            HostSheetMetrics.maxScrollBodyHeightPx(
+                maxSheetHeightPx = 400,
+                headerHeightPx = 180,
+                footerHeightPx = 100,
+                verticalPaddingPx = 60,
                 minBodyHeightPx = 96,
             ),
         )

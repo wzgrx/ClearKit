@@ -37,8 +37,8 @@ import io.github.wzgrx.clearkit.ui.components.CloseCard
 import io.github.wzgrx.clearkit.ui.components.LocalBottomSlotManagesInsets
 import io.github.wzgrx.clearkit.ui.components.LocalCardFlow
 import io.github.wzgrx.clearkit.ui.components.LocalHideSectionLabels
-import io.github.wzgrx.clearkit.ui.motion.Glass
 import io.github.wzgrx.clearkit.ui.motion.LocalGlassBackdrop
+import io.github.wzgrx.clearkit.ui.motion.rememberGlassAvailable
 import io.github.wzgrx.clearkit.ui.theme.Clear
 
 /**
@@ -89,7 +89,9 @@ fun LazyPageFrame(
             BindScrollBackdropBudget(key = "local-lazy:$routeKey", isScrolling = { listState.isScrollInProgress }, onlyWhenTabVisible = false)
         }
     }
-    val captureLocal = localBackdrop != null && localBudget != null && Clear.glass && Glass.supported && localBudget.backdropAllowed
+    val glassAvailable = rememberGlassAvailable()
+    val captureLocal = localBackdrop != null && localBudget != null && glassAvailable && localBudget.backdropAllowed
+    val listBottomInset = if (bottom == null) tabInset + navBarInset + dockInset else 0.dp
 
     Box(Modifier.fillMaxSize().then(if (LocalPageGroundDrawn.current) Modifier else Modifier.background(Clear.colors.ground))) {
         Column(Modifier.fillMaxSize()) {
@@ -120,7 +122,7 @@ fun LazyPageFrame(
                         .fillMaxWidth()
                         .then(if (captureLocal) Modifier.layerBackdrop(localBackdrop) else Modifier)
                         .then(if (bottom == null) Modifier.imePadding() else Modifier),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = bottomExtraPadding + tabInset + navBarInset + dockInset),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = bottomExtraPadding + listBottomInset),
                     content = content,
                 )
             }

@@ -1,6 +1,10 @@
 package io.github.wzgrx.clearkit.ui.motion
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import android.view.WindowManager
@@ -74,11 +78,44 @@ fun rememberGlassAvailable(): Boolean {
     val baseAllowed = Glass.supported && Clear.glass && !LocalClearLowPower.current
     if (!baseAllowed) return false
     val context = LocalContext.current
-    val powerSave = remember(context) {
-        try {
+    var powerSave by remember(context) {
+        val initial = try {
             context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
         } catch (_: Exception) {
             false
+        }
+        mutableStateOf(initial)
+    }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                powerSave = try {
+                    context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        val registered = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+        onDispose {
+            if (registered) {
+                try {
+                    context.unregisterReceiver(receiver)
+                } catch (_: Exception) {
+                    // 忽略重复或已失效接收器解绑异常
+                }
+            }
         }
     }
     if (powerSave) return false
@@ -145,7 +182,7 @@ fun Modifier.liquidGlass(
 ): Modifier {
     val colors = Clear.colors
     val backdrop = LocalGlassBackdrop.current
-    val lowPower = LocalClearLowPower.current
+    val glassAvailable = rememberGlassAvailable()
     val scaled = if (interactiveScale != null && !Clear.reduceMotion) {
         this.graphicsLayer {
             val s = interactiveScale().coerceIn(0.92f, 1.08f)
@@ -155,7 +192,7 @@ fun Modifier.liquidGlass(
     } else {
         this
     }
-    if (!enabled || lowPower || !Clear.glass || backdrop == null || !Glass.supported) {
+    if (!enabled || !glassAvailable || backdrop == null) {
         val fallbackBg = if (surfaceAlpha != null && !colors.isDark) colors.glass.copy(alpha = 0.94f) else colors.glass
         return scaled.background(fallbackBg, shape).border(0.5.dp, colors.glassLine, shape)
     }

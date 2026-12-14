@@ -19,7 +19,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.lang.ref.WeakReference
-import java.util.concurrent.atomic.AtomicLong
 
 /** 宿主提示条 / 徽标 / 提示框语义色调（与 Compose 端语义色 100% 对齐）。 */
 enum class HostToastTone {
@@ -109,7 +108,9 @@ internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
  */
 object HostToast {
     private val main = Handler(Looper.getMainLooper())
-    private val progressIds = AtomicLong(0L)
+    private val progressLock = Any()
+    private var nextProgressId = 0L
+    private var activeProgressTokenId = 0L
     private var activeSnack: WeakReference<SnackHolder>? = null
     private var activeProgress: WeakReference<ProgressHolder>? = null
 
@@ -128,6 +129,49 @@ object HostToast {
         } else {
             main.post(block)
         }
+    }
+
+    internal fun safeAddDeadline(nowMs: Long, delayMs: Long): Long {
+        val clampedDelay = delayMs.coerceIn(0L, HostToastTiming.MAX_DURATION_MS)
+        return if (nowMs > Long.MAX_VALUE - clampedDelay) Long.MAX_VALUE else nowMs + clampedDelay
+    }
+
+    /** 分配或校验进度令牌所有权：创建时分配新令牌并接管所有权，更新时仅允许当前活跃令牌通过。 */
+    internal fun claimProgressRequest(token: ProgressToken?): Pair<ProgressToken, Boolean> = synchronized(progressLock) {
+        if (token == null) {
+            val id = ++nextProgressId
+            activeProgressTokenId = id
+            ProgressToken(id) to true
+        } else {
+            token to (activeProgressTokenId == token.id)
+        }
+    }
+
+    /** 主线程应用前再次核验令牌是否仍为当前活跃所有者，防止跨线程乱序任务反客为主。 */
+    internal fun isProgressTokenActive(token: ProgressToken): Boolean = synchronized(progressLock) {
+        activeProgressTokenId == token.id
+    }
+
+    /** 释放进度令牌所有权；传 `null` 强制清空，传入具体令牌仅在匹配当前活跃者时释放。 */
+    internal fun releaseProgressToken(token: ProgressToken?): Boolean = synchronized(progressLock) {
+        if (token == null) {
+            val hadActive = activeProgressTokenId != 0L
+            activeProgressTokenId = 0L
+            hadActive
+        } else if (activeProgressTokenId == token.id) {
+            activeProgressTokenId = 0L
+            true
+        } else {
+            false
+        }
+    }
+
+    internal fun resetProgressStateForTest() {
+        synchronized(progressLock) {
+            nextProgressId = 0L
+            activeProgressTokenId = 0L
+        }
+        activeProgress = null
     }
 
     fun dismissIfMessage(message: String) {
@@ -190,13 +234,23 @@ object HostToast {
         )
         when (outcome) {
             HostToastQueue.Outcome.REFRESH_CURRENT -> {
-                val refreshedMs = HostToastTiming.timeout(
-                    requestedMs = durationMs,
-                    hasAction = action != null,
-                    accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
-                )
-                current?.schedule(refreshedMs)
-                return true
+                val samePresentation = current != null &&
+                    current.currentTop == top &&
+                    current.currentTone == tone &&
+                    current.currentColors == colors &&
+                    current.hasActionButton == (action != null && onAction != null)
+                if (samePresentation) {
+                    current.currentAction = onAction
+                    val refreshedMs = HostToastTiming.timeout(
+                        requestedMs = durationMs,
+                        hasAction = action != null,
+                        accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
+                    )
+                    current.schedule(refreshedMs)
+                    return true
+                }
+                // 展示参数（位置/语义色/动作按钮可见性）变化时无缝重建提示条，并保留当前排队状态。
+                current?.close(dispatchNext = false)
             }
             HostToastQueue.Outcome.ENQUEUED -> return true
             HostToastQueue.Outcome.SHOW_NOW -> current?.close(dispatchNext = false)
@@ -237,18 +291,38 @@ object HostToast {
             accessibilityRecommendedMs = recommendedTimeout(activity, durationMs, action != null),
         )
         val reduceMotion = HostMotionPolicy.isReduceMotion(activity)
-        val holder = SnackHolder(row, pendingQueue, timeoutMs, reduceMotion) {
-            if (activeSnack?.get()?.row === row) pendingQueue.dispatchNext { next ->
-                val item = next.payload
-                val act = item.activityRef.get() ?: return@dispatchNext false
-                showOnMain(
-                    act, item.colors, next.message, next.detail, next.action, item.durationMs, item.top, item.tone,
-                    queue = false, onAction = item.onAction, preserveQueue = true,
-                )
+        val hasActionButton = action != null && onAction != null
+        val holder = SnackHolder(
+            row = row,
+            pendingQueue = pendingQueue,
+            initialTimeoutMs = timeoutMs,
+            reduceMotion = reduceMotion,
+            currentTop = top,
+            currentTone = tone,
+            currentColors = colors,
+            hasActionButton = hasActionButton,
+            initialAction = onAction,
+        ) { finishedHolder, dispatchNext ->
+            val wasActive = activeSnack?.get() === finishedHolder
+            if (wasActive) {
+                var dispatched = false
+                if (dispatchNext) {
+                    pendingQueue.dispatchNext { next ->
+                        val item = next.payload
+                        val act = item.activityRef.get() ?: return@dispatchNext false
+                        showOnMain(
+                            act, item.colors, next.message, next.detail, next.action, item.durationMs, item.top, item.tone,
+                            queue = false, onAction = item.onAction, preserveQueue = true,
+                        ).also { if (it) dispatched = true }
+                    }
+                }
+                if (!dispatched && activeSnack?.get() === finishedHolder) {
+                    activeSnack = null
+                }
             }
         }
 
-        if (action != null && onAction != null) {
+        if (hasActionButton) {
             val btn = ui.text(action, ViewType.LABEL, style.actionFg, bold = true, maxLines = 1).apply {
                 gravity = Gravity.CENTER
                 background = ui.pill(style.actionBg)
@@ -259,8 +333,9 @@ object HostToast {
                 setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(6))
                 setOnClickListener {
                     if (holder.closing) return@setOnClickListener
+                    val latestAction = holder.currentAction
                     holder.close()
-                    onAction()
+                    latestAction?.invoke()
                 }
             }
             row.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -314,7 +389,7 @@ object HostToast {
         row.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
-                holder.cleanup()
+                holder.onExternalDetach()
             }
         })
 
@@ -365,9 +440,11 @@ object HostToast {
         tone: HostToastTone = HostToastTone.INFO,
         onTap: (() -> Unit)? = null,
     ): ProgressToken {
-        val resolvedToken = token ?: ProgressToken(progressIds.incrementAndGet())
+        val isCreate = token == null
+        val (resolvedToken, allowed) = claimProgressRequest(token)
+        if (!allowed) return resolvedToken
         runOnMain {
-            progressOnMain(activity, colors, label, fraction, tone, onTap, resolvedToken)
+            progressOnMain(activity, colors, label, fraction, tone, onTap, resolvedToken, isCreate)
         }
         return resolvedToken
     }
@@ -380,13 +457,36 @@ object HostToast {
         tone: HostToastTone,
         onTap: (() -> Unit)?,
         token: ProgressToken,
+        isCreate: Boolean,
     ) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        val overlay = HostOverlayStack.topOverlayFor(activity) ?: return
+        if (!isProgressTokenActive(token)) return
+        if (activity.isFinishing || activity.isDestroyed) {
+            if (isCreate) releaseProgressToken(token)
+            return
+        }
+        val overlay = HostOverlayStack.topOverlayFor(activity)
+        if (overlay == null) {
+            if (isCreate) releaseProgressToken(token)
+            return
+        }
         val decor = overlay.decor
         val ui = HostUi(activity, colors)
         val style = resolveProgressStyle(colors, tone)
         val existing = activeProgress?.get()
+        if (!isCreate) {
+            // 仅允许令牌严格匹配的活跃胶囊原地刷新，过期令牌既不可夺权也不得重建胶囊。
+            if (existing == null || existing.closing || existing.token != token || existing.row.parent !== decor) {
+                return
+            }
+            existing.labelView.text = label
+            existing.labelView.setTextColor(style.fg)
+            existing.ringView.setColors(style.ringColor, style.trackColor)
+            existing.ringView.fraction = fraction
+            existing.row.background = ui.rounded(style.bg, 999f, style.stroke, 0.75f)
+            existing.row.contentDescription = label
+            existing.row.setOnClickListener(onTap?.let { tap -> View.OnClickListener { tap() } })
+            return
+        }
         if (existing != null && existing.row.parent === decor && !existing.closing) {
             existing.token = token
             existing.labelView.text = label
@@ -449,7 +549,7 @@ object HostToast {
         row.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) {
-                holder.cleanup()
+                holder.onExternalDetach()
             }
         })
 
@@ -467,11 +567,12 @@ object HostToast {
      */
     @JvmOverloads
     fun hideProgress(token: ProgressToken? = null) {
+        if (!releaseProgressToken(token) && token != null) return
         runOnMain {
             val holder = activeProgress?.get() ?: return@runOnMain
             if (token != null && holder.token != token) return@runOnMain
-            holder.close()
             activeProgress = null
+            holder.close()
         }
     }
 
@@ -558,9 +659,82 @@ object HostToast {
 
     private fun recommendedTimeout(activity: Activity, durationMs: Long, hasAction: Boolean): Long? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        val am = activity.getSystemService(AccessibilityManager::class.java) ?: return null
-        val flags = AccessibilityManager.FLAG_CONTENT_TEXT or (if (hasAction) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0)
-        return am.getRecommendedTimeoutMillis(durationMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), flags).toLong()
+        return try {
+            val am = activity.getSystemService(AccessibilityManager::class.java) ?: return null
+            val flags = AccessibilityManager.FLAG_CONTENT_TEXT or (if (hasAction) AccessibilityManager.FLAG_CONTENT_CONTROLS else 0)
+            am.getRecommendedTimeoutMillis(durationMs.coerceIn(0L, HostToastTiming.MAX_DURATION_MS).toInt(), flags).toLong()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** 供纯 JVM 单测挂载真实 `SnackHolder`，验证按住续期、回调更新与外部离窗清理。 */
+    internal fun attachSnackForTest(
+        row: View,
+        initialTimeoutMs: Long,
+        initialAction: (() -> Unit)?,
+        clockMs: () -> Long,
+        onPost: (Long) -> Unit,
+        onCancel: () -> Unit,
+        onCleanup: (() -> Unit)? = null,
+    ) {
+        val colors = clearViewColors(ViewAccent.Teal, false)
+        val queue = HostToastQueue<QueuedToast>()
+        queue.offer("已删除", null, "撤销", QueuedToast(WeakReference(null), colors, initialTimeoutMs, false, HostToastTone.INFO, initialAction), enqueue = true)
+        queue.offer("排队提示", null, null, QueuedToast(WeakReference(null), colors, initialTimeoutMs, false, HostToastTone.INFO, null), enqueue = true)
+        val holder = SnackHolder(
+            row = row,
+            pendingQueue = queue,
+            initialTimeoutMs = initialTimeoutMs,
+            reduceMotion = true,
+            currentTop = false,
+            currentTone = HostToastTone.INFO,
+            currentColors = colors,
+            hasActionButton = initialAction != null,
+            initialAction = initialAction,
+            nowMs = clockMs,
+            scheduleRunnable = { _, d -> onPost(d) },
+            cancelRunnable = { onCancel() },
+        ) { finishedHolder, _ ->
+            if (activeSnack?.get() === finishedHolder) {
+                activeSnack = null
+            }
+        }
+        holder.onCleanup = onCleanup
+        activeSnack = WeakReference(holder)
+    }
+
+    internal fun scheduleActiveSnackForTest(delayMs: Long, nextAction: (() -> Unit)? = null) {
+        val holder = activeSnack?.get() ?: return
+        if (nextAction != null) {
+            holder.currentAction = nextAction
+        }
+        holder.schedule(delayMs)
+    }
+
+    internal fun holdActiveSnackForTest(down: Boolean) {
+        activeSnack?.get()?.onHold(down)
+    }
+
+    internal fun clickActiveSnackActionForTest() {
+        val holder = activeSnack?.get() ?: return
+        if (holder.closing) return
+        val callback = holder.currentAction
+        holder.close()
+        callback?.invoke()
+    }
+
+    internal fun detachActiveSnackExternallyForTest() {
+        activeSnack?.get()?.onExternalDetach()
+    }
+
+    internal fun activeSnackStateForTest(): Triple<Boolean, Long, Int> {
+        val holder = activeSnack?.get() ?: return Triple(false, 0L, 0)
+        return Triple(true, holder.remainingForTest, holder.pendingQueue.pendingCount)
+    }
+
+    internal fun clearActiveSnackForTest() {
+        activeSnack = null
     }
 
     private class SnackHolder(
@@ -568,53 +742,83 @@ object HostToast {
         val pendingQueue: HostToastQueue<QueuedToast>,
         initialTimeoutMs: Long,
         private val reduceMotion: Boolean,
-        private val onClosed: () -> Unit,
+        val currentTop: Boolean,
+        val currentTone: HostToastTone,
+        val currentColors: ClearViewColors,
+        val hasActionButton: Boolean,
+        initialAction: (() -> Unit)?,
+        private val nowMs: () -> Long = SystemClock::uptimeMillis,
+        private val scheduleRunnable: (Runnable, Long) -> Unit = { r, d -> main.postDelayed(r, d) },
+        private val cancelRunnable: (Runnable) -> Unit = { r -> main.removeCallbacks(r) },
+        private val onClosed: (SnackHolder, Boolean) -> Unit,
     ) {
         private val expire = Runnable { close() }
         private var deadline = 0L
-        private var remaining = initialTimeoutMs
+        private var remaining = initialTimeoutMs.coerceIn(0L, HostToastTiming.MAX_DURATION_MS)
         private var holding = false
+        var currentAction: (() -> Unit)? = initialAction
         var onCleanup: (() -> Unit)? = null
         var touchTarget: HostOverlayTouchTarget? = null
         var closing = false
             private set
 
+        val remainingForTest: Long get() = remaining
+
         fun schedule(delayMs: Long) {
-            main.removeCallbacks(expire)
-            deadline = SystemClock.uptimeMillis() + delayMs
-            main.postDelayed(expire, delayMs)
+            val safeDelay = delayMs.coerceIn(0L, HostToastTiming.MAX_DURATION_MS)
+            cancelRunnable(expire)
+            remaining = safeDelay
+            if (holding) return
+            deadline = safeAddDeadline(nowMs(), safeDelay)
+            scheduleRunnable(expire, safeDelay)
         }
 
         fun onHold(down: Boolean) {
             if (closing || down == holding) return
             holding = down
             if (down) {
-                main.removeCallbacks(expire)
-                remaining = (deadline - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+                cancelRunnable(expire)
+                remaining = (deadline - nowMs()).coerceIn(0L, HostToastTiming.MAX_DURATION_MS)
             } else {
                 schedule(HostToastTiming.afterRelease(remaining))
             }
         }
 
         fun cleanup() {
-            main.removeCallbacks(expire)
+            cancelRunnable(expire)
             onCleanup?.invoke()
             onCleanup = null
         }
 
+        fun onExternalDetach() {
+            terminate(dispatchNext = false, externalDetach = true)
+        }
+
         fun close(dispatchNext: Boolean = true) {
+            terminate(dispatchNext = dispatchNext, externalDetach = false)
+        }
+
+        private fun terminate(dispatchNext: Boolean, externalDetach: Boolean) {
             if (closing) return
             closing = true
             touchTarget?.closing = true
             cleanup()
+            if (externalDetach) {
+                row.animate()?.cancel()
+                if (activeSnack?.get() === this) {
+                    activeSnack = null
+                    pendingQueue.clear()
+                }
+                return
+            }
             if (reduceMotion || !row.isAttachedToWindow) {
                 (row.parent as? ViewGroup)?.removeView(row)
-                if (dispatchNext) onClosed()
+                onClosed(this, dispatchNext)
                 return
             }
             row.animate().alpha(0f).setDuration(150L).withEndAction {
                 (row.parent as? ViewGroup)?.removeView(row)
-                if (dispatchNext) onClosed()
+                onClosed(this, dispatchNext)
             }.start()
         }
     }
@@ -636,11 +840,27 @@ object HostToast {
             onCleanup = null
         }
 
+        fun onExternalDetach() {
+            terminate(externalDetach = true)
+        }
+
         fun close() {
+            terminate(externalDetach = false)
+        }
+
+        private fun terminate(externalDetach: Boolean) {
             if (closing) return
             closing = true
             touchTarget?.closing = true
             cleanup()
+            if (activeProgress?.get() === this) {
+                activeProgress = null
+            }
+            releaseProgressToken(token)
+            if (externalDetach) {
+                row.animate()?.cancel()
+                return
+            }
             if (reduceMotion || !row.isAttachedToWindow) {
                 (row.parent as? ViewGroup)?.removeView(row)
                 return
@@ -660,7 +880,7 @@ object HostToast {
     ) : View(context) {
         var fraction: Float = 0f
             set(value) {
-                field = value.coerceIn(0f, 1f)
+                field = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
                 invalidate()
             }
         private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {

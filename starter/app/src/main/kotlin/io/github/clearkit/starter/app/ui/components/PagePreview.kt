@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import io.github.clearkit.starter.app.ModuleApp
 import io.github.clearkit.starter.app.ui.pages.SettingEditor
+import io.github.clearkit.starter.app.ui.pages.collect
 import io.github.clearkit.starter.model.preview.PagePreviews
 import io.github.clearkit.starter.model.preview.PagePreviews.Block
 import io.github.clearkit.starter.model.preview.PagePreviews.Effect
@@ -76,14 +76,14 @@ fun PreviewModeSwitch() {
 }
 
 /**
- * 实物预览卡：直接复用 ClearKit v2.5 [LivePreviewCanvas] 引擎，
- * 支持「净化前 / 净化后」对比与单卡绘制期脉冲高亮。
+ * 实物预览卡：直接复用 ClearKit v2.6 [LivePreviewCanvas] 引擎，
+ * 支持「净化前 / 净化后」对比与单卡绘制期脉冲高亮；点选修改在 `SettingsStore.atomically` 内按实时值计算。
  */
 @Composable
 fun PagePreviewCard(route: String, divider: Boolean = false) {
     val page = PagePreviews.byRoute(route) ?: return
     val app = ModuleApp.instance
-    val values by app.settings.values.collectAsState()
+    val values by collect(app.settings.values)
     val controller = rememberLivePreviewController()
     var last by remember { mutableStateOf(values) }
     LaunchedEffect(values) {
@@ -111,7 +111,12 @@ fun PagePreviewCard(route: String, divider: Boolean = false) {
                 values = values,
                 onTap = { block ->
                     if (PagePreviews.tappable(block)) {
-                        PagePreviews.step(block, values).takeIf { it.isNotEmpty() }?.let { app.settings.setAll(*it.toTypedArray()) }
+                        app.settings.atomically {
+                            val live = this.values.value
+                            PagePreviews.step(block, live)
+                                .takeIf { it.isNotEmpty() }
+                                ?.let { setAll(*it.toTypedArray()) }
+                        }
                     } else {
                         editing = block.bind?.setting
                     }

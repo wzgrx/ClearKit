@@ -4,6 +4,7 @@ import android.os.Build
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,14 +74,16 @@ data class ClearToastItem(
 )
 
 /**
- * 页面级悬浮提示队列状态（纯 Kotlin 状态机，可 JVM 单测）：
- * - 相邻重复文案自动去重（刷新定时不叠加）；
- * - 最多排队展示，支持单条替换、撤销动作或按文案精准撤回。
+ * 页面级悬浮提示队列状态（纯 Kotlin 线程安全状态机，可 JVM 单测）：
+ * - 全部复合状态迁移由内置互斥锁串行保护，杜绝多线程并发下 `current == null` 且队列非空的卡死态；
+ * - 相邻重复文案自动去重（含队尾去重更新最新载荷并返回真实保留 ID）；
+ * - `pendingCount` 基于 Compose 可观察状态，满足 `@Stable` 契约。
  */
 @Stable
 class ClearToastState(
     private val maxQueueSize: Int = 8,
 ) {
+    private val lock = Any()
     private var nextId = 1L
     private val queue = ArrayDeque<ClearToastItem>()
 
@@ -90,7 +94,9 @@ class ClearToastState(
     var refreshNonce by mutableIntStateOf(0)
         private set
 
-    val pendingCount: Int get() = queue.size
+    private var queuedCount by mutableIntStateOf(0)
+
+    val pendingCount: Int get() = queuedCount
 
     fun show(
         message: String,
@@ -100,8 +106,8 @@ class ClearToastState(
         durationMs: Long = if (actionLabel != null) 4500L else 3200L,
         replaceCurrent: Boolean = false,
         onAction: (() -> Unit)? = null,
-    ): Long {
-        val safeDuration = durationMs.coerceAtLeast(800L)
+    ): Long = synchronized(lock) {
+        val safeDuration = durationMs.coerceIn(800L, 60_000L)
         val active = current
         if (!replaceCurrent && active != null && active.message == message && active.detail == detail && active.actionLabel == actionLabel) {
             current = active.copy(
@@ -111,6 +117,17 @@ class ClearToastState(
             )
             refreshNonce++
             return active.id
+        }
+        if (!replaceCurrent && active != null) {
+            val tail = queue.lastOrNull()
+            if (tail != null && tail.message == message && tail.detail == detail && tail.actionLabel == actionLabel) {
+                queue[queue.lastIndex] = tail.copy(
+                    tone = tone,
+                    durationMs = safeDuration,
+                    onAction = onAction ?: tail.onAction,
+                )
+                return tail.id
+            }
         }
         val item = ClearToastItem(
             id = nextId++,
@@ -125,36 +142,62 @@ class ClearToastState(
             current = item
             refreshNonce++
         } else {
-            if (queue.lastOrNull()?.let { it.message == message && it.detail == detail } != true) {
-                val cap = maxQueueSize.coerceAtLeast(1)
-                while (queue.size >= cap) {
-                    queue.removeFirst()
-                }
-                queue.addLast(item)
+            val cap = maxQueueSize.coerceAtLeast(1)
+            while (queue.size >= cap) {
+                queue.removeFirst()
             }
+            queue.addLast(item)
+            queuedCount = queue.size
         }
-        return item.id
+        item.id
     }
 
     fun dismiss(id: Long? = null) {
-        val active = current ?: return
-        if (id != null && active.id != id) {
-            queue.removeAll { it.id == id }
-            return
+        synchronized(lock) {
+            val active = current
+            if (active == null) {
+                if (id != null && queue.isNotEmpty()) {
+                    queue.removeAll { it.id == id }
+                    queuedCount = queue.size
+                }
+                return
+            }
+            if (id != null && active.id != id) {
+                queue.removeAll { it.id == id }
+                queuedCount = queue.size
+                return
+            }
+            current = if (queue.isEmpty()) null else queue.removeFirst()
+            queuedCount = queue.size
         }
+    }
+
+    /** 原子消费并关闭匹配 [id] 的当前提示，返回其待执行动作（最多执行一次，防止退场期误触或连点重复触发）。 */
+    internal fun consumeAction(id: Long): (() -> Unit)? = synchronized(lock) {
+        val active = current ?: return null
+        if (active.id != id) return null
+        val action = active.onAction
         current = if (queue.isEmpty()) null else queue.removeFirst()
+        queuedCount = queue.size
+        action
     }
 
     fun dismissIfMessage(message: String) {
-        queue.removeAll { it.message == message }
-        if (current?.message == message) {
-            dismiss(current?.id)
+        synchronized(lock) {
+            queue.removeAll { it.message == message }
+            if (current?.message == message) {
+                current = if (queue.isEmpty()) null else queue.removeFirst()
+            }
+            queuedCount = queue.size
         }
     }
 
     fun clear() {
-        queue.clear()
-        current = null
+        synchronized(lock) {
+            queue.clear()
+            queuedCount = 0
+            current = null
+        }
     }
 }
 
@@ -164,9 +207,9 @@ val LocalClearToast = staticCompositionLocalOf<ClearToastState?> { null }
 fun rememberClearToastState(): ClearToastState = remember { ClearToastState() }
 
 /**
- * 悬浮提示宿主（v2.5.0）：
- * - 保留 [renderedItem] 快照，确保 `dismiss()` 置空后 `AnimatedVisibility` 退场滑出与淡出动画完整呈现；
- * - 未达关闭阈值的下拉取消采用 `Animatable` 弹簧回弹；
+ * 悬浮提示宿主（v2.5.0 / v2.6.0）：
+ * - 退场动画期间冻结动作防止重复触发，动画结束后自动清理 [renderedItem] 释放闭包引用；
+ * - 拖动距离同步累加，按压与拖拽状态独立维护，彻底修复位移丢失与提前恢复计时；
  * - 自动挂载无障碍 `LiveRegionMode.Polite`（`Tone.DANGER` 升级为 `LiveRegionMode.Assertive`）让 TalkBack 实时播报。
  */
 @Composable
@@ -176,22 +219,34 @@ fun ClearToastHost(
     bottomPadding: Dp = 16.dp,
 ) {
     val item = state.current
-    var renderedItem by remember { mutableStateOf<ClearToastItem?>(null) }
+    var renderedItem by remember(state) { mutableStateOf<ClearToastItem?>(null) }
     if (item != null && renderedItem != item) {
         renderedItem = item
     }
+    val visibleState = remember(state) { MutableTransitionState(item != null) }
+    visibleState.targetState = item != null
+    LaunchedEffect(state, visibleState.isIdle, visibleState.currentState, item) {
+        if (visibleState.isIdle && !visibleState.currentState && item == null) {
+            renderedItem = null
+        }
+    }
+
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val dismissThresholdPx = with(density) { 36.dp.toPx() }
-    var holding by remember(item?.id) { mutableStateOf(false) }
-    val dragOffsetY = remember { Animatable(0f) }
+    var pressed by remember(state, item?.id) { mutableStateOf(false) }
+    var dragging by remember(state, item?.id) { mutableStateOf(false) }
+    val holding = pressed || dragging
+    var dragDistance by remember(state, item?.id) { mutableFloatStateOf(0f) }
+    val dragOffsetY = remember(state) { Animatable(0f) }
 
-    LaunchedEffect(item?.id) {
+    LaunchedEffect(state, item?.id) {
+        dragDistance = 0f
         dragOffsetY.snapTo(0f)
     }
 
-    LaunchedEffect(item?.id, state.refreshNonce, holding) {
+    LaunchedEffect(state, item?.id, state.refreshNonce, holding) {
         val current = item ?: return@LaunchedEffect
         if (holding) return@LaunchedEffect
         val timeoutMs = resolveToastTimeoutMs(
@@ -216,60 +271,80 @@ fun ClearToastHost(
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
-            visible = item != null,
+            visibleState = visibleState,
             enter = if (reduce) fadeIn() else fadeIn() + slideInVertically { it / 2 },
             exit = if (reduce) fadeOut() else fadeOut() + slideOutVertically { it / 2 },
         ) {
             renderedItem?.let { toast ->
+                val isInteractive = item?.id == toast.id
                 FloatingUndoBar(
                     message = toast.message,
                     detail = toast.detail,
                     tone = toast.tone,
                     actionLabel = toast.actionLabel,
-                    onAction = {
-                        toast.onAction?.invoke()
-                        state.dismiss(toast.id)
+                    onAction = if (toast.actionLabel != null) {
+                        {
+                            if (isInteractive) {
+                                state.consumeAction(toast.id)?.invoke()
+                            }
+                        }
+                    } else {
+                        null
                     },
                     modifier = Modifier
                         .graphicsLayer {
-                            val offset = dragOffsetY.value
+                            val offset = if (dragging) dragDistance else dragOffsetY.value
                             translationY = offset
                             alpha = (1f - (offset / (dismissThresholdPx * 2.4f)).coerceIn(0f, 0.7f))
                         }
-                        .pointerInput(toast.id) {
+                        .pointerInput(state, toast.id, isInteractive) {
+                            if (!isInteractive) return@pointerInput
                             detectTapGestures(
                                 onPress = {
-                                    holding = true
-                                    tryAwaitRelease()
-                                    holding = false
+                                    pressed = true
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        pressed = false
+                                    }
                                 },
                             )
                         }
-                        .pointerInput(toast.id, reduce) {
+                        .pointerInput(state, toast.id, reduce, isInteractive) {
+                            if (!isInteractive) return@pointerInput
                             detectVerticalDragGestures(
-                                onDragStart = { holding = true },
+                                onDragStart = {
+                                    dragging = true
+                                    dragDistance = dragOffsetY.value.coerceAtLeast(0f)
+                                },
                                 onDragCancel = {
-                                    holding = false
+                                    val startOffset = dragDistance
+                                    dragging = false
+                                    dragDistance = 0f
                                     scope.launch {
+                                        dragOffsetY.snapTo(startOffset)
                                         if (reduce) dragOffsetY.snapTo(0f)
                                         else dragOffsetY.animateTo(0f, motion.fastSpatial)
                                     }
                                 },
                                 onDragEnd = {
-                                    holding = false
-                                    if (dragOffsetY.value >= dismissThresholdPx) {
+                                    val finalDistance = dragDistance
+                                    dragging = false
+                                    if (finalDistance >= dismissThresholdPx) {
+                                        dragDistance = 0f
                                         state.dismiss(toast.id)
                                         scope.launch { dragOffsetY.snapTo(0f) }
                                     } else {
+                                        dragDistance = 0f
                                         scope.launch {
+                                            dragOffsetY.snapTo(finalDistance)
                                             if (reduce) dragOffsetY.snapTo(0f)
                                             else dragOffsetY.animateTo(0f, motion.fastSpatial)
                                         }
                                     }
                                 },
                             ) { _, dragAmount ->
-                                val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                scope.launch { dragOffsetY.snapTo(next) }
+                                dragDistance = (dragDistance + dragAmount).coerceAtLeast(0f)
                             }
                         },
                 )

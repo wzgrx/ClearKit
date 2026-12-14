@@ -29,6 +29,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,29 +79,54 @@ class CardFlow(private var initialOpen: Boolean = false) {
     private var passVersion = -1
     private var passOpen = initialOpen
     private var passSealed = false
+    private var passOrdinal = 0
+    private var sideEffectSnapshotId = Long.MIN_VALUE
+    private var sideEffectLastOrdinal = -1
 
     internal fun nextTop(divider: Boolean, version: Int): Boolean {
         if (passVersion != version) {
             passVersion = version
             passOpen = initialOpen
             passSealed = false
+            passOrdinal = 0
         }
         val top = !passOpen
         passOpen = divider
         openField = divider
+        passOrdinal++
         return top
     }
+
+    internal fun currentPassOrdinal(): Int = (passOrdinal - 1).coerceAtLeast(0)
 
     internal fun closePass(version: Int): Boolean {
         if (passVersion != version) {
             passVersion = version
             passOpen = initialOpen
             passSealed = false
+            passOrdinal = 0
         }
         val wasOpen = passOpen
         passOpen = false
         openField = false
+        passOrdinal++
         return wasOpen
+    }
+
+    internal fun checkSideEffectOrder(version: Int, ordinal: Int): Boolean {
+        if (ordinal < 0 || structureVersion != version) return false
+        val snapId = Snapshot.current.snapshotId
+        if (snapId != sideEffectSnapshotId) {
+            sideEffectSnapshotId = snapId
+            sideEffectLastOrdinal = ordinal
+            return false
+        }
+        if (ordinal <= sideEffectLastOrdinal) {
+            invalidateStructureIfAt(version)
+            return true
+        }
+        sideEffectLastOrdinal = ordinal
+        return false
     }
 
     internal fun markPassSealed(version: Int) {
@@ -113,6 +139,8 @@ class CardFlow(private var initialOpen: Boolean = false) {
         passVersion = -1
         passOpen = initialOpen
         passSealed = false
+        passOrdinal = 0
+        sideEffectLastOrdinal = -1
         openField = initialOpen
         structureVersion++
     }
@@ -139,12 +167,21 @@ internal class CardFlowRowState(
         private set
     var lastDivider: Boolean = initialDivider
         private set
+    var lastOrdinal: Int = -1
+        private set
+
+    internal fun recordOrdinal(ordinal: Int) {
+        lastOrdinal = ordinal
+    }
 
     fun commitSideEffect(flow: CardFlow, version: Int, divider: Boolean): Boolean {
         if (needsRevalidate || lastDivider != divider) {
             needsRevalidate = false
             lastDivider = divider
             flow.invalidateStructureIfAt(version)
+            return true
+        }
+        if (flow.checkSideEffectOrder(version, lastOrdinal)) {
             return true
         }
         flow.markPassSealed(version)
@@ -250,7 +287,11 @@ fun CardRow(divider: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
     val rowState = remember(flow) { CardFlowRowState(initialDivider = divider, enteredAfterSeal = flow.isPassSealed(rev)) }
-    val top = remember(flow, rev) { flow.nextTop(divider, rev) }
+    val top = remember(flow, rev) {
+        val result = flow.nextTop(divider, rev)
+        rowState.recordOrdinal(flow.currentPassOrdinal())
+        result
+    }
     SideEffect {
         rowState.commitSideEffect(flow, rev, divider)
     }
@@ -263,14 +304,24 @@ fun CardRow(divider: Boolean, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** 收口：前面还开着的卡片补一个下圆角的尾巴。独立的块出现前调用。 */
+/** 收口：前面还开着的卡片补一个下圆角的尾巴。独立的块出现前调用；条件显隐时纳入结构失效机制避免残留旧圆角。 */
 @Composable
 fun CloseCard() {
     if (LocalInCard.current) return
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
-    val wasOpen = remember(flow, rev) { flow.closePass(rev) }
-    SideEffect { flow.markPassSealed(rev) }
+    val closeState = remember(flow) { CardFlowRowState(initialDivider = false, enteredAfterSeal = flow.isPassSealed(rev)) }
+    val wasOpen = remember(flow, rev) {
+        val result = flow.closePass(rev)
+        closeState.recordOrdinal(flow.currentPassOrdinal())
+        result
+    }
+    SideEffect {
+        closeState.commitSideEffect(flow, rev, divider = false)
+    }
+    DisposableEffect(flow) {
+        onDispose { flow.invalidateStructure() }
+    }
     if (wasOpen) CardSegment(top = false, bottom = true) { Spacer(Modifier.height(6.dp)) }
 }
 
@@ -284,7 +335,11 @@ fun InCard(last: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
     val rowState = remember(flow) { CardFlowRowState(initialDivider = !last, enteredAfterSeal = flow.isPassSealed(rev)) }
-    val top = remember(flow, rev) { flow.nextTop(!last, rev) }
+    val top = remember(flow, rev) {
+        val result = flow.nextTop(!last, rev)
+        rowState.recordOrdinal(flow.currentPassOrdinal())
+        result
+    }
     SideEffect {
         rowState.commitSideEffect(flow, rev, !last)
     }

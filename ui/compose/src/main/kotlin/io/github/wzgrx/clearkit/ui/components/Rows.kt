@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +38,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -80,16 +85,26 @@ fun ListRow(
     val dense = Clear.compact
     val haptics = Clear.haptics
     CardRow(divider) {
+        val latestLongClick by rememberUpdatedState(onLongClick)
         val interaction = when {
             toggleableState != null && onClick != null && onLongClick == null && (role == Role.Switch || role == Role.Checkbox) -> {
-                Modifier.toggleable(
-                    value = toggleableState == ToggleableState.On,
-                    enabled = enabled,
-                    role = role,
-                    onValueChange = { onClick() },
-                )
+                if (toggleableState == ToggleableState.Indeterminate) {
+                    Modifier.triStateToggleable(
+                        state = toggleableState,
+                        enabled = enabled,
+                        role = role,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier.toggleable(
+                        value = toggleableState == ToggleableState.On,
+                        enabled = enabled,
+                        role = role,
+                        onValueChange = { onClick() },
+                    )
+                }
             }
-            onLongClick != null -> {
+            onLongClick != null && onClick != null -> {
                 Modifier
                     .then(if (toggleableState != null) Modifier.semantics { this.toggleableState = toggleableState } else Modifier)
                     .combinedClickable(
@@ -99,8 +114,30 @@ fun ListRow(
                             haptics.perform(ClearHaptic.LONG_PRESS)
                             onLongClick()
                         },
-                        onClick = { onClick?.invoke() },
+                        onClick = onClick,
                     )
+            }
+            onLongClick != null -> {
+                Modifier
+                    .semantics {
+                        if (toggleableState != null) this.toggleableState = toggleableState
+                        if (enabled) {
+                            this.onLongClick {
+                                haptics.perform(ClearHaptic.LONG_PRESS)
+                                latestLongClick?.invoke()
+                                true
+                            }
+                        }
+                    }
+                    .pointerInput(enabled) {
+                        if (!enabled) return@pointerInput
+                        detectTapGestures(
+                            onLongPress = {
+                                haptics.perform(ClearHaptic.LONG_PRESS)
+                                latestLongClick?.invoke()
+                            },
+                        )
+                    }
             }
             onClick != null -> {
                 Modifier

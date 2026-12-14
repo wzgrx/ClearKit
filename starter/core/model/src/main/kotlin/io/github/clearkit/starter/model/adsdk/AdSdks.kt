@@ -75,5 +75,6 @@ object AdSdks {
     }
 
     /** 调用栈里第一个广告 SDK 的类名（没有返回 null）。只看前 [depth] 层。 */
-    fun adCaller(stack: List<String>, depth: Int = 24): String? = stack.take(depth).firstOrNull(::isAdClass)
+    fun adCaller(stack: List<String>, depth: Int = 24): String? =
+        if (depth <= 0) null else stack.take(depth).firstOrNull(::isAdClass)
 }

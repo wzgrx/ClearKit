@@ -11,12 +11,13 @@ from __future__ import annotations
 import pathlib
 import re
 import sys
+from urllib.parse import unquote
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", ".gradle", "build", "starter", "out", "__pycache__"}
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 FENCE_RE = re.compile(r"```.*?```", flags=re.S)
-KOTLIN_FENCE_RE = re.compile(r"```kotlin\s*\n(.*?)```", flags=re.S)
+KOTLIN_FENCE_RE = re.compile(r"```(?:kotlin|kt)\s*\n(.*?)```", flags=re.S)
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 
 HOST_UI_DSL_FUNCS = {
@@ -83,18 +84,20 @@ QUALIFIED_OWNERS = {
 }
 
 
-def iter_markdown_files() -> list[pathlib.Path]:
+def iter_markdown_files(repo_dir: pathlib.Path | None = None) -> list[pathlib.Path]:
+    root = (repo_dir or REPO).resolve()
     files: list[pathlib.Path] = []
-    for p in sorted(REPO.rglob("*.md")):
-        if any(part in SKIP_DIRS for part in p.relative_to(REPO).parts):
+    for p in sorted(root.rglob("*.md")):
+        if any(part in SKIP_DIRS for part in p.relative_to(root).parts):
             continue
         files.append(p)
     return files
 
 
-def check_links() -> list[str]:
+def check_links(repo_dir: pathlib.Path | None = None) -> list[str]:
+    root = (repo_dir or REPO).resolve()
     errors: list[str] = []
-    for md in iter_markdown_files():
+    for md in iter_markdown_files(root):
         raw = md.read_text(encoding="utf-8")
         cleaned = INLINE_CODE_RE.sub("", FENCE_RE.sub("", raw))
         for m in LINK_RE.finditer(cleaned):
@@ -103,35 +106,49 @@ def check_links() -> list[str]:
                 continue
             if "<" in target or ">" in target:
                 continue
-            path_part = target.split("#", 1)[0].split("?", 1)[0]
+            path_part = unquote(target.split("#", 1)[0].split("?", 1)[0])
             if not path_part:
                 continue
             resolved = (md.parent / path_part).resolve()
+            try:
+                resolved.relative_to(root)
+            except ValueError:
+                errors.append(f"越界链接：{md.relative_to(root).as_posix()} -> {target}")
+                continue
             if not resolved.exists():
-                errors.append(f"死链：{md.relative_to(REPO)} -> {target}")
+                errors.append(f"死链：{md.relative_to(root).as_posix()} -> {target}")
     return errors
 
 
-def check_version_consistency() -> list[str]:
+def check_version_texts(version: str, readme: str, changelog: str) -> list[str]:
     errors: list[str] = []
-    ver_file = REPO / "VERSION"
-    if not ver_file.is_file():
-        return ["缺少 VERSION 文件"]
-    version = ver_file.read_text(encoding="utf-8").strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?", version):
         errors.append(f"VERSION 格式非法：{version}")
         return errors
 
-    readme = (REPO / "README.md").read_text(encoding="utf-8")
-    if f"v{version}" not in readme and version not in readme:
-        errors.append(f"README.md 未包含当前版本 {version}")
+    # 仅在 README 头部（首个二级标题之前）以严格版本边界匹配，防止 2.5.0 误匹配 2.5.01
+    readme_header = re.split(r"^##\s", readme, maxsplit=1, flags=re.M)[0]
+    ver_re = re.compile(rf"(?<![0-9A-Za-z._])v?{re.escape(version)}(?![0-9A-Za-z._-])")
+    if not ver_re.search(readme_header):
+        errors.append(f"README.md 头部未包含当前版本 {version}")
 
-    changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
-    has_unreleased = "## 未发布" in changelog or "## Unreleased" in changelog
-    has_version_heading = f"## {version}" in changelog
+    has_unreleased = bool(re.search(r"^##\s+(?:未发布|Unreleased)(?:\s|$)", changelog, flags=re.M))
+    has_version_heading = bool(
+        re.search(rf"^##\s+v?{re.escape(version)}(?![0-9A-Za-z._-])", changelog, flags=re.M)
+    )
     if not has_version_heading and not has_unreleased:
         errors.append(f"CHANGELOG.md 缺少 ## {version} 或 ## 未发布 章节")
     return errors
+
+
+def check_version_consistency() -> list[str]:
+    ver_file = REPO / "VERSION"
+    if not ver_file.is_file():
+        return ["缺少 VERSION 文件"]
+    version = ver_file.read_text(encoding="utf-8").strip()
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
+    return check_version_texts(version, readme, changelog)
 
 
 def _strip_comments_and_strings(code: str) -> str:
@@ -199,7 +216,7 @@ def _split_top_level_args(args_str: str) -> list[str]:
     parts: list[str] = []
     buf: list[str] = []
     paren = brace = bracket = angle = 0
-    for ch in args_str:
+    for idx, ch in enumerate(args_str):
         if ch == "(":
             paren += 1
         elif ch == ")":
@@ -214,7 +231,7 @@ def _split_top_level_args(args_str: str) -> list[str]:
             bracket = max(0, bracket - 1)
         elif ch == "<":
             angle += 1
-        elif ch == ">":
+        elif ch == ">" and (idx == 0 or args_str[idx - 1] != "-"):
             angle = max(0, angle - 1)
         elif ch == "," and paren == 0 and brace == 0 and bracket == 0 and angle == 0:
             item = "".join(buf).strip()
@@ -255,15 +272,18 @@ def _parse_param_names(params_blob: str) -> set[str]:
     return names
 
 
-def load_api_param_index(api_dir: pathlib.Path | None = None) -> dict[str, set[str]]:
-    """解析 `ui/api/*.api`，构建 `调用符号名 -> 合法命名参数名集合` 索引。"""
+def load_api_param_index(api_dir: pathlib.Path | None = None) -> dict[str, list[frozenset[str]]]:
+    """解析 `ui/api/*.api`，构建 `调用符号名 -> 各重载独立命名参数集合列表` 索引（P2-10）。"""
     directory = api_dir or (REPO / "ui" / "api")
-    index: dict[str, set[str]] = {}
+    index: dict[str, list[frozenset[str]]] = {}
     if not directory.is_dir():
         return index
 
     def register(key: str, params: set[str]) -> None:
-        index.setdefault(key, set()).update(params)
+        frozen = frozenset(params)
+        bucket = index.setdefault(key, [])
+        if frozen not in bucket:
+            bucket.append(frozen)
 
     for api_file in sorted(directory.glob("*.api")):
         for raw in api_file.read_text(encoding="utf-8").splitlines():
@@ -278,17 +298,27 @@ def load_api_param_index(api_dir: pathlib.Path | None = None) -> dict[str, set[s
                     break
                 cur = cur[m.end() :]
 
-            # 定位首个非泛型 '('
+            # 定位首个非泛型 '('（排除函数箭头 `->` 与扩展接收者括号 `(...).ext`）
             angle = 0
             open_pos = -1
-            for idx, ch in enumerate(cur):
+            idx = 0
+            while idx < len(cur):
+                ch = cur[idx]
                 if ch == "<":
                     angle += 1
-                elif ch == ">":
+                elif ch == ">" and (idx == 0 or cur[idx - 1] != "-"):
                     angle = max(0, angle - 1)
                 elif ch == "(" and angle == 0:
+                    extracted_try = _extract_balanced_parens(cur, idx)
+                    if extracted_try is not None:
+                        _, after_pos = extracted_try
+                        after_txt = cur[after_pos:].lstrip()
+                        if after_txt.startswith(".") or after_txt.startswith("?."):
+                            idx = after_pos
+                            continue
                     open_pos = idx
                     break
+                idx += 1
             if open_pos < 0:
                 continue
             extracted = _extract_balanced_parens(cur, open_pos)
@@ -328,12 +358,55 @@ def load_api_param_index(api_dir: pathlib.Path | None = None) -> dict[str, set[s
     return index
 
 
-def check_kotlin_snippet(
-    code: str,
-    api_index: dict[str, set[str]],
+def _normalize_overloads(entry: object) -> list[frozenset[str]]:
+    """兼容新版按重载分组的 `list[frozenset[str]]` 与旧版单集合 `set[str]`。"""
+    if isinstance(entry, (set, frozenset)):
+        return [frozenset(entry)]
+    return [frozenset(ov) for ov in entry]  # type: ignore[union-attr]
+
+
+def _validate_call_named_args(
+    args_blob: str,
+    overloads: list[frozenset[str]],
+    symbol: str,
     source_label: str,
 ) -> list[str]:
-    """校验一段 Kotlin 文档代码块中的 ClearKit 核心入口命名参数是否在 API 索引内。"""
+    used_names: list[str] = []
+    for arg in _split_top_level_args(args_blob):
+        nm = re.match(r"^([A-Za-z_]\w*)\s*=(?!=)", arg)
+        if nm:
+            used_names.append(nm.group(1))
+    if not used_names:
+        return []
+
+    union_allowed: set[str] = set()
+    for ov in overloads:
+        union_allowed.update(ov)
+
+    errors: list[str] = []
+    unknown = [name for name in used_names if name not in union_allowed]
+    for name in unknown:
+        errors.append(
+            f"文档 API 漂移：{source_label} 中 {symbol}(...) 使用了不存在的命名参数 `{name}`（合法参数：{sorted(union_allowed)}）"
+        )
+    if unknown:
+        return errors
+
+    used_set = set(used_names)
+    if not any(used_set.issubset(ov) for ov in overloads):
+        overload_desc = [sorted(ov) for ov in overloads]
+        errors.append(
+            f"文档 API 漂移：{source_label} 中 {symbol}(...) 混用了不兼容重载的命名参数 {sorted(used_set)}（可选重载：{overload_desc}）"
+        )
+    return errors
+
+
+def check_kotlin_snippet(
+    code: str,
+    api_index: dict[str, list[frozenset[str]]] | dict[str, set[str]],
+    source_label: str,
+) -> list[str]:
+    """校验一段 Kotlin 文档代码块中的 ClearKit 核心入口命名参数是否命中至少一个合法重载。"""
     errors: list[str] = []
     cleaned = _strip_comments_and_strings(code)
     in_host_dsl = any(tok in cleaned for tok in ("HostSheet", "HostDialog", "HostFloatingPanel", "HostUi", "HostNavPage"))
@@ -345,19 +418,14 @@ def check_kotlin_snippet(
         if owner not in QUALIFIED_OWNERS:
             continue
         key = f"{owner}.{method}"
-        allowed = api_index.get(key)
-        if allowed is None:
+        raw_allowed = api_index.get(key)
+        if raw_allowed is None:
             continue
         extracted = _extract_balanced_parens(cleaned, m.end() - 1)
         if extracted is None:
             continue
         args_blob, _ = extracted
-        for arg in _split_top_level_args(args_blob):
-            nm = re.match(r"^([A-Za-z_]\w*)\s*=(?!=)", arg)
-            if nm and nm.group(1) not in allowed:
-                errors.append(
-                    f"文档 API 漂移：{source_label} 中 {key}(...) 使用了不存在的命名参数 `{nm.group(1)}`（合法参数：{sorted(allowed)}）"
-                )
+        errors.extend(_validate_call_named_args(args_blob, _normalize_overloads(raw_allowed), key, source_label))
 
     # 2. 非限定核心入口调用与 HostUi DSL 接收者调用
     unqual_re = re.compile(r"(?<![.\w])([A-Za-z_]\w*)\s*\(")
@@ -380,6 +448,19 @@ def check_kotlin_snippet(
                 "ListRow",
                 "SliderRow",
                 "CheckboxRow",
+                "ActionRow",
+                "ValueRow",
+                "CardRow",
+                "CardSurface",
+                "Section",
+                "Badge",
+                "Notice",
+                "MetricTile",
+                "ProgressBar",
+                "ProgressCard",
+                "CoverCard",
+                "ThumbRow",
+                "ThumbBox",
                 "PillButton",
                 "BottomActions",
                 "SummaryBannerCard",
@@ -399,19 +480,14 @@ def check_kotlin_snippet(
         )
         if not (is_host_dsl or is_core_symbol):
             continue
-        allowed = api_index.get(name)
-        if allowed is None:
+        raw_allowed = api_index.get(name)
+        if raw_allowed is None:
             continue
         extracted = _extract_balanced_parens(cleaned, m.end() - 1)
         if extracted is None:
             continue
         args_blob, _ = extracted
-        for arg in _split_top_level_args(args_blob):
-            nm = re.match(r"^([A-Za-z_]\w*)\s*=(?!=)", arg)
-            if nm and nm.group(1) not in allowed:
-                errors.append(
-                    f"文档 API 漂移：{source_label} 中 {name}(...) 使用了不存在的命名参数 `{nm.group(1)}`（合法参数：{sorted(allowed)}）"
-                )
+        errors.extend(_validate_call_named_args(args_blob, _normalize_overloads(raw_allowed), name, source_label))
 
     return errors
 

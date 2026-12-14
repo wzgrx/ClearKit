@@ -39,10 +39,12 @@ object AdaptCardText {
     fun resultTitle(r: AdaptReport): String =
         if (r.unavailable.isEmpty()) adaptedTitle(r.hostVersionName) else "已适配 ${r.hostVersionName} · ${r.unavailable.size} 项用不了"
 
-    /** 结果卡片的副标题。 */
+    /** 结果卡片的副标题（同时存在不可用项与待重开项时优先披露不可用项）。 */
     fun resultSubtitle(r: AdaptReport): String = when {
-        r.restart.isNotEmpty() -> "${r.active} 项已生效，重开一次后全部生效"
+        r.unavailable.isNotEmpty() && r.restart.isNotEmpty() ->
+            "${r.active} 项已生效，${r.restart.size} 项重开后生效，${r.unavailable.size} 项这一版找不到要用的地方"
         r.unavailable.isNotEmpty() -> "${r.active} 项已生效；下面这些这一版找不到要用的地方"
+        r.restart.isNotEmpty() -> "${r.active} 项已生效，重开一次后全部生效"
         r.observing > 0 -> "${r.active} 项已生效，${r.observing} 项先观察，用到时自动确认"
         else -> "全部找到，${r.active} 项已生效"
     }

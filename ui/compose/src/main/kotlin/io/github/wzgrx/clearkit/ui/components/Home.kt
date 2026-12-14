@@ -83,8 +83,12 @@ fun HeroCard(status: String, action: String? = null, onAction: (() -> Unit)? = n
             Text(status, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.onHero, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (action != null && onAction != null) {
                 Row(
-                    Modifier.height(32.dp).clip(s.pill).background(heroChip).clickable(role = Role.Button, onClick = onAction)
-                        .padding(start = 12.dp, end = 8.dp),
+                    Modifier
+                        .heightIn(min = 32.dp)
+                        .clip(s.pill)
+                        .background(heroChip)
+                        .clickable(role = Role.Button, onClick = onAction)
+                        .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(action, style = Clear.type.label, color = c.onHero)

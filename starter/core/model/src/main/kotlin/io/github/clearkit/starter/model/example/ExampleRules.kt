@@ -1,6 +1,7 @@
 package io.github.clearkit.starter.model.example
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -27,8 +28,13 @@ object ExampleRules {
         val items = data["items"] as? JsonArray ?: return null
         val kept = items.filterNot { isAd(it as? JsonObject) }
         if (kept.size == items.size) return null
-        // 报给首页“这周帮你挡下 N 条”；按 id 去重，同一条刷新几次只算一次
-        items.filter { isAd(it as? JsonObject) }.forEach { io.github.clearkit.starter.model.Impact.hidden(io.github.clearkit.starter.model.Impact.CARD, id = (it as JsonObject)["id"]?.toString()) }
+        // 报给首页“这周帮你挡下 N 条”；按有效 id 去重（显式 JSON null 视为缺失 id，不合并成同一条）
+        items.filter { isAd(it as? JsonObject) }.forEach {
+            val itemObj = it as? JsonObject
+            val rawId = itemObj?.get("id")
+            val dedupId = if (rawId == null || rawId is JsonNull) null else (rawId as? JsonPrimitive)?.content ?: rawId.toString()
+            io.github.clearkit.starter.model.Impact.hidden(io.github.clearkit.starter.model.Impact.CARD, id = dedupId)
+        }
         return JsonObject(data + ("items" to JsonArray(kept)))
     }
 

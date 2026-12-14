@@ -26,6 +26,7 @@ enum class HostBuild(val channel: Channel, val versionCode: Long, val versionNam
 
         fun channelOf(packageName: String): Channel? = Channel.entries.firstOrNull { it.packageName == packageName }
 
-        fun latest(channel: Channel): HostBuild = entries.filter { it.channel == channel }.maxBy { it.versionCode }
+        fun latest(channel: Channel): HostBuild =
+            entries.filter { it.channel == channel }.maxByOrNull { it.versionCode } ?: entries.first()
     }
 }

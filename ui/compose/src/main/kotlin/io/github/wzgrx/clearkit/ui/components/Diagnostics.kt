@@ -123,11 +123,11 @@ fun resolveSeverityColors(
 fun formatCodeLines(code: String): List<String> =
     if (code.isEmpty()) emptyList() else code.replace("\r\n", "\n").replace('\r', '\n').split('\n')
 
-/** 从完整堆栈文本中提取首行异常摘要（纯函数，可 JVM 单测）。 */
+/** 从完整堆栈文本中惰性提取首行异常摘要（纯函数，不拆分整段堆栈，可 JVM 单测）。 */
 fun extractStackHeadline(stackTrace: String): String =
-    formatCodeLines(stackTrace).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    stackTrace.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
-/** 构建带关键词高亮的 [AnnotatedString]（忽略大小写，纯函数可 JVM 单测）。 */
+/** 构建带关键词高亮的 [AnnotatedString]（直接在原串忽略大小写检索，杜绝 Unicode 大小写长度变化引发索引错位）。 */
 fun buildHighlightedText(
     text: String,
     query: String?,
@@ -136,14 +136,13 @@ fun buildHighlightedText(
 ): AnnotatedString {
     val needle = query?.trim().orEmpty()
     if (needle.isEmpty() || text.isEmpty()) return AnnotatedString(text)
-    val lowerText = text.lowercase()
-    val lowerNeedle = needle.lowercase()
     return buildAnnotatedString {
         append(text)
         var start = 0
-        while (start < lowerText.length) {
-            val idx = lowerText.indexOf(lowerNeedle, start)
+        while (start < text.length) {
+            val idx = text.indexOf(string = needle, startIndex = start, ignoreCase = true)
             if (idx < 0) break
+            val end = (idx + needle.length).coerceAtMost(text.length)
             addStyle(
                 style = SpanStyle(
                     background = highlightBg,
@@ -151,16 +150,27 @@ fun buildHighlightedText(
                     fontWeight = FontWeight.Bold,
                 ),
                 start = idx,
-                end = idx + needle.length,
+                end = end,
             )
-            start = idx + needle.length.coerceAtLeast(1)
+            start = end.coerceAtLeast(start + 1)
         }
     }
 }
 
+/** 将文本安全写入系统剪贴板；返回是否真正写入成功，捕获服务缺失、权限拒绝及 Binder 事务超限异常。 */
+internal fun tryCopyTextToClipboard(context: Context, label: String, text: String): Boolean {
+    val cm = context.getSystemService(ClipboardManager::class.java) ?: return false
+    return try {
+        cm.setPrimaryClip(ClipData.newPlainText(label, text))
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/** 保持既有二进制兼容签名：向系统剪贴板写入文本。 */
 internal fun copyTextToClipboard(context: Context, label: String, text: String) {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+    tryCopyTextToClipboard(context, label, text)
 }
 
 /**
@@ -313,10 +323,14 @@ fun ClearCodeBlock(
                     wrapLines = !wrapLines
                 },
                 onCopyClick = {
-                    haptics.perform(ClearHaptic.CONFIRM)
-                    copyTextToClipboard(context, title ?: "ClearKit", code)
-                    copied = true
-                    onCopy?.invoke(code)
+                    val ok = tryCopyTextToClipboard(context, title ?: "ClearKit", code)
+                    if (ok) {
+                        haptics.perform(ClearHaptic.CONFIRM)
+                        copied = true
+                        onCopy?.invoke(code)
+                    } else {
+                        haptics.perform(ClearHaptic.REJECT)
+                    }
                 },
             )
             ClearDivider(startIndent = 0.dp, endIndent = 0.dp, color = c.codeBorder)
@@ -408,7 +422,7 @@ fun ClearLogViewer(
     val context = LocalContext.current
     val shape = Clear.shapes.field
     var wrapLines by remember(initialWrapLines) { mutableStateOf(initialWrapLines) }
-    var copied by remember(lines.size) { mutableStateOf(false) }
+    var copied by remember(lines) { mutableStateOf(false) }
 
     LaunchedEffect(copied) {
         if (copied) {
@@ -437,11 +451,15 @@ fun ClearLogViewer(
                 wrapLines = !wrapLines
             },
             onCopyClick = {
-                haptics.perform(ClearHaptic.CONFIRM)
                 val full = lines.joinToString("\n")
-                copyTextToClipboard(context, title ?: "ClearKit Logs", full)
-                copied = true
-                onCopy?.invoke(full)
+                val ok = tryCopyTextToClipboard(context, title ?: "ClearKit Logs", full)
+                if (ok) {
+                    haptics.perform(ClearHaptic.CONFIRM)
+                    copied = true
+                    onCopy?.invoke(full)
+                } else {
+                    haptics.perform(ClearHaptic.REJECT)
+                }
             },
         )
         ClearDivider(startIndent = 0.dp, endIndent = 0.dp, color = c.codeBorder)
@@ -715,11 +733,15 @@ fun ClearIncidentCard(
             enter = if (reduce) fadeIn() else expandVertically() + fadeIn(),
             exit = if (reduce) fadeOut() else shrinkVertically() + fadeOut(),
         ) {
-            ClearCodeBlock(
-                code = stackTrace.orEmpty(),
+            val stackLines = remember(stackTrace) { formatCodeLines(stackTrace.orEmpty()) }
+            ClearLogViewer(
+                lines = stackLines,
                 title = "故障堆栈",
                 showLineNumbers = true,
                 initialWrapLines = false,
+                allowWrapToggle = true,
+                copyable = true,
+                maxHeight = 320.dp,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
@@ -835,7 +857,8 @@ fun ClearLogRow(
     val c = Clear.colors
     val haptics = Clear.haptics
     val reduce = Clear.reduceMotion
-    var expanded by remember(message, detail) { mutableStateOf(false) }
+    var expanded by remember(message, detail, expandable) { mutableStateOf(false) }
+    val effectiveExpanded = expandable && !detail.isNullOrBlank() && expanded
     val canInteract = onClick != null || (expandable && !detail.isNullOrBlank())
 
     Column(
@@ -899,12 +922,12 @@ fun ClearLogRow(
             text = message,
             style = Clear.type.body,
             color = c.text,
-            maxLines = if (expanded) Int.MAX_VALUE else 3,
+            maxLines = if (effectiveExpanded) Int.MAX_VALUE else 3,
             overflow = TextOverflow.Ellipsis,
         )
         if (!detail.isNullOrBlank()) {
             AnimatedVisibility(
-                visible = expanded,
+                visible = effectiveExpanded,
                 enter = if (reduce) fadeIn() else expandVertically() + fadeIn(),
                 exit = if (reduce) fadeOut() else shrinkVertically() + fadeOut(),
             ) {
@@ -983,11 +1006,15 @@ fun ClearStackTraceCard(
                     .clip(CircleShape)
                     .background(if (copied) c.okSoft else c.accentSoft)
                     .clickable(role = Role.Button) {
-                        haptics.perform(ClearHaptic.CONFIRM)
                         val payload = "$title: $summary\n$stackTrace"
-                        copyTextToClipboard(context, title, payload)
-                        copied = true
-                        onCopy?.invoke(payload)
+                        val ok = tryCopyTextToClipboard(context, title, payload)
+                        if (ok) {
+                            haptics.perform(ClearHaptic.CONFIRM)
+                            copied = true
+                            onCopy?.invoke(payload)
+                        } else {
+                            haptics.perform(ClearHaptic.REJECT)
+                        }
                     }
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
@@ -1011,13 +1038,15 @@ fun ClearStackTraceCard(
             enter = if (reduce) fadeIn() else expandVertically() + fadeIn(),
             exit = if (reduce) fadeOut() else shrinkVertically() + fadeOut(),
         ) {
-            ClearCodeBlock(
-                code = stackTrace,
+            val stackLines = remember(stackTrace) { formatCodeLines(stackTrace) }
+            ClearLogViewer(
+                lines = stackLines,
                 title = "StackTrace",
                 showLineNumbers = true,
                 initialWrapLines = false,
                 allowWrapToggle = true,
                 copyable = false,
+                maxHeight = 360.dp,
                 modifier = Modifier.padding(top = 10.dp),
             )
         }

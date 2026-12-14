@@ -26,7 +26,7 @@ import io.github.wzgrx.clearkit.ui.components.Tone
 import io.github.wzgrx.clearkit.ui.components.ValueRow
 import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
 
-/** 配置作用域：各个渠道各自覆盖一部分设置，统一使用 ClearKit 控件（无裸 `TextButton`）。 */
+/** 配置作用域：各个渠道各自覆盖一部分设置，直接按层删除单条覆盖，无需临时切换全局编辑层。 */
 @Composable
 fun ScopePage() {
     val app = ModuleApp.instance
@@ -88,15 +88,7 @@ fun ScopePage() {
                 ) {
                     PillButton(
                         text = "清除",
-                        onClick = {
-                            app.settings.atomically {
-                                val prevEnabled = stored[Settings.Scope.enabled.key] == true
-                                val prevEdit = stored[Settings.Scope.edit.key] as? String ?: ConfigScope.GLOBAL
-                                setAll(Settings.Scope.enabled to true, Settings.Scope.edit to layer)
-                                s?.let { reset(it) }
-                                setAll(Settings.Scope.enabled to prevEnabled, Settings.Scope.edit to prevEdit)
-                            }
-                        },
+                        onClick = { s?.let { app.settings.removeOverride(layer, it) } },
                         style = PillStyle.Text,
                         height = 40.dp,
                     )
@@ -108,6 +100,6 @@ fun ScopePage() {
         ValueRow("运行时用哪一层", "先看当前登录账号的覆盖，再看客户端的覆盖，都没有就用全局值", "")
         ValueRow("账号从哪来", "打开【宿主】登录后会记下账号的用户编号（只记用户编号）；没登录时不用账号层", "")
         ValueRow("只有全局值的", "模块设置、作用域本身、外观与主题、一次性请求", "")
-        NavRow("导出、导入完整配置", "在“配置与备份”里；导出的是当前编辑层实际生效的值", divider = false) { nav.open("config") }
+        NavRow("导出、导入完整配置", "在“配置与备份”里；导出完整配置（含全局值与各分层覆盖）", divider = false) { nav.open("config") }
     }
 }

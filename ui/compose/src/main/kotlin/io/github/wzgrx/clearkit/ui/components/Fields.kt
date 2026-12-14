@@ -22,11 +22,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
@@ -127,7 +127,7 @@ fun ClearTextField(
             modifier = modifier,
             enabled = enabled,
             readOnly = readOnly,
-            textStyle = textStyle ?: Clear.type.body.copy(color = Clear.colors.text),
+            textStyle = textStyle ?: Clear.type.body.copy(color = Color.Unspecified),
             label = label,
             placeholder = placeholder,
             leadingIcon = leadingIcon,
@@ -183,7 +183,7 @@ fun ClearTextField(
             modifier = modifier,
             enabled = enabled,
             readOnly = readOnly,
-            textStyle = textStyle ?: Clear.type.body.copy(color = Clear.colors.text),
+            textStyle = textStyle ?: Clear.type.body.copy(color = Color.Unspecified),
             label = label,
             placeholder = placeholder,
             leadingIcon = leadingIcon,
@@ -235,7 +235,7 @@ fun ClearTextField(
             modifier = modifier,
             enabled = enabled,
             readOnly = readOnly,
-            textStyle = textStyle ?: Clear.type.body.copy(color = Clear.colors.text),
+            textStyle = textStyle ?: Clear.type.body.copy(color = Color.Unspecified),
             label = label?.let { l -> { l() } },
             placeholder = placeholder,
             leadingIcon = leadingIcon,
@@ -276,7 +276,7 @@ fun ClearSecureTextField(
     onKeyboardAction: KeyboardActionHandler? = null,
     textStyle: TextStyle? = null,
 ) {
-    var visible by rememberSaveable { mutableStateOf(initialVisible) }
+    var visible by remember(state, initialVisible) { mutableStateOf(initialVisible) }
     val c = Clear.colors
     val haptics = Clear.haptics
     WrapInCardFlowIfNeeded {
@@ -284,7 +284,7 @@ fun ClearSecureTextField(
             state = state,
             modifier = modifier,
             enabled = enabled,
-            textStyle = textStyle ?: Clear.type.body.copy(color = c.text),
+            textStyle = textStyle ?: Clear.type.body.copy(color = Color.Unspecified),
             label = label?.let { l -> { l() } },
             placeholder = placeholder,
             leadingIcon = leadingIcon,

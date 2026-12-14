@@ -11,11 +11,12 @@ import io.github.wzgrx.clearkit.view.HostAdaptCardMode
 import io.github.wzgrx.clearkit.view.HostAdaptCardState
 import io.github.wzgrx.clearkit.view.HostToastTone
 import io.github.wzgrx.clearkit.view.clearViewColors
+import java.lang.ref.WeakReference
 
 /**
  * 【宿主】顶部适配与状态浮卡业务适配器：
- * 完整委托 ClearKit `:clearkit-view` 的 [HostAdaptCard] 处理跨 Activity 迁移、
- * 抑制策略、原地进度更新、折叠胶囊与触摸闸门，本类仅聚焦模板业务文案与回调装配。
+ * 完整委托 ClearKit `:clearkit-view` 的 [HostAdaptCard] 处理跨 Activity 迁移、抑制策略、原地进度更新与折叠胶囊；
+ * 所有按钮回调通过 [resolveActivity] 动态解析当前有效前台 Activity，避免卡片跨页迁移后操作已销毁的旧页面。
  */
 object AdaptCard {
     private const val TAG = "ClearStarter"
@@ -36,22 +37,43 @@ object AdaptCard {
     @Volatile
     var actions: Actions? = null
 
+    /** 由宿主入口注入当前有效前台页面解析器，确保迁移后动作总是作用在最新存活页面上。 */
+    @Volatile
+    var currentActivityProvider: (() -> Activity?)? = null
+
     private var delegate: HostAdaptCard? = null
+    private var lastActivity: WeakReference<Activity>? = null
     private var resultShown: Boolean = false
     private var dismissedToBackground: Boolean = false
 
     /** 卡片正显示着或等着显示（别的提示据此退让）。 */
     val showing: Boolean get() = delegate?.state != null || delegate?.isShowing == true
 
+    private fun isLive(activity: Activity?): Boolean = activity != null && !activity.isFinishing && !activity.isDestroyed
+
+    private fun rememberActivity(activity: Activity?) {
+        if (isLive(activity)) {
+            lastActivity = WeakReference(activity)
+        }
+    }
+
+    private fun resolveActivity(fallback: Activity? = null): Activity? {
+        currentActivityProvider?.invoke()?.takeIf(::isLive)?.let { return it }
+        lastActivity?.get()?.takeIf(::isLive)?.let { return it }
+        return fallback?.takeIf(::isLive)
+    }
+
     private fun card(activity: Activity?): HostAdaptCard {
-        val colors = if (activity != null) {
-            HostTheme.colors(activity)
+        rememberActivity(activity)
+        val effective = resolveActivity(activity)
+        val colors = if (effective != null) {
+            HostTheme.colors(effective)
         } else {
             clearViewColors(HostTheme.DEFAULT_ACCENT_HEX, dark = false)
         }
         val existing = delegate
         if (existing != null) {
-            if (activity != null) existing.updateColors(colors)
+            if (effective != null) existing.updateColors(colors)
             return existing
         }
         return HostAdaptCard(colors).also { delegate = it }
@@ -72,7 +94,7 @@ object AdaptCard {
                 c.dismiss(animate = true, keepState = true)
             },
         )
-        c.show(activity, state)
+        c.show(resolveActivity(activity), state)
         Log.i(TAG, "adapt card: ADAPTING ${state.title}")
     }
 
@@ -89,7 +111,8 @@ object AdaptCard {
         val wasBg = dismissedToBackground
         dismissedToBackground = false
         resultShown = true
-        val c = card(activity)
+        val live = resolveActivity(activity)
+        val c = card(live)
         if (!card) {
             if (report.tier == AdaptReport.Tier.OK) {
                 if (c.state?.mode == HostAdaptCardMode.ADAPTING) c.dismiss(animate = true)
@@ -97,29 +120,30 @@ object AdaptCard {
             }
             val (line, warn) = AdaptCardText.loadedLine(report, firstForVersion = false)
             c.show(
-                activity,
+                live,
                 HostAdaptCardState(
                     mode = HostAdaptCardMode.NOTICE,
                     title = AdaptCardText.resultTitle(report),
                     subtitle = line,
                     tone = if (warn) HostToastTone.WARN else HostToastTone.INFO,
                     headActionLabel = "看看",
-                    onHeadAction = { showResult(activity, report, RESULT_MS) },
+                    onHeadAction = { showResult(resolveActivity(), report, RESULT_MS) },
                     autoCloseMs = NOTICE_WARN_MS,
                 ),
             )
             return
         }
-        showResult(activity, report, if (wasBg) READY_MS else RESULT_MS)
+        showResult(live, report, if (wasBg) READY_MS else RESULT_MS)
     }
 
     /** 等太久还没好。 */
     fun timeout(activity: Activity?, versionName: String, detail: String) {
         dismissedToBackground = false
-        val c = card(activity)
+        val live = resolveActivity(activity)
+        val c = card(live)
         val subtitle = if (detail.isNotBlank()) "现在照常能用：$detail" else "现在照常能用，适配好后自动生效"
         c.show(
-            activity,
+            live,
             HostAdaptCardState(
                 mode = HostAdaptCardMode.WARNING,
                 title = "$versionName 还没适配完成",
@@ -133,7 +157,7 @@ object AdaptCard {
                 primaryActionLabel = "打开【模块】",
                 onPrimaryAction = {
                     c.dismiss(animate = true)
-                    if (activity != null) actions?.open(activity, "adapt")
+                    resolveActivity()?.let { actions?.open(it, "adapt") }
                 },
             ),
         )
@@ -142,9 +166,10 @@ object AdaptCard {
     /** 启动时的一行提示（已加载、生效几项）；这次运行里弹过适配结果或卡片正忙时不显示。 */
     fun loaded(activity: Activity, title: String, detail: String, warn: Boolean, action: String, onAction: () -> Unit) {
         if (resultShown || showing) return
-        val c = card(activity)
+        val live = resolveActivity(activity) ?: return
+        val c = card(live)
         c.show(
-            activity,
+            live,
             HostAdaptCardState(
                 mode = HostAdaptCardMode.NOTICE,
                 title = title,
@@ -169,9 +194,10 @@ object AdaptCard {
         durationMs: Long = NOTICE_WARN_MS,
         onAction: (() -> Unit)?,
     ) {
-        val c = card(activity)
+        val live = resolveActivity(activity) ?: return
+        val c = card(live)
         c.show(
-            activity,
+            live,
             HostAdaptCardState(
                 mode = HostAdaptCardMode.NOTICE,
                 title = title,
@@ -193,8 +219,9 @@ object AdaptCard {
 
     /** 重开失败提醒。 */
     fun restartFailed(activity: Activity) {
-        card(activity).show(
-            activity,
+        val live = resolveActivity(activity) ?: return
+        card(live).show(
+            live,
             HostAdaptCardState(
                 mode = HostAdaptCardMode.NOTICE,
                 title = "没能自动重开",
@@ -205,15 +232,17 @@ object AdaptCard {
         )
     }
 
-    /** 当前页面切换时跨 Activity 迁移卡片或边沿胶囊。 */
+    /** 当前页面切换时跨 Activity 迁移卡片或边沿胶囊，并刷新当前存活页面引用。 */
     fun moveTo(activity: Activity) {
+        rememberActivity(activity)
         delegate?.moveTo(activity)
     }
 
     private fun showResult(activity: Activity?, report: AdaptReport, okCloseMs: Long) {
-        val c = card(activity)
+        val live = resolveActivity(activity)
+        val c = card(live)
         val pending = actions?.restartPending()?.takeIf { it > 0 } ?: report.restart.size
-        val playing = activity != null && isAudioPlaying(activity)
+        val playing = live != null && isAudioPlaying(live)
         val state = buildResultState(
             report = report,
             pendingRestart = pending,
@@ -222,29 +251,28 @@ object AdaptCard {
             onClose = { c.dismiss(animate = true) },
             onLater = {
                 val pill = if (pending > 0) "重开生效 $pending" else ""
-                c.collapseToEdgePill(activity, pill)
+                c.collapseToEdgePill(resolveActivity(), pill)
             },
             onRestart = {
-                if (activity != null) {
-                    c.show(
-                        activity,
-                        HostAdaptCardState(
-                            mode = HostAdaptCardMode.ADAPTING,
-                            title = "正在重开【宿主】",
-                            subtitle = "几秒后自动打开，不用手动点；中间会短暂回到桌面",
-                            tone = HostToastTone.INFO,
-                            indeterminate = true,
-                        ),
-                    )
-                    actions?.restart(activity)
-                }
+                val target = resolveActivity() ?: return@buildResultState
+                c.show(
+                    target,
+                    HostAdaptCardState(
+                        mode = HostAdaptCardMode.ADAPTING,
+                        title = "正在重开【宿主】",
+                        subtitle = "几秒后自动打开，不用手动点；中间会短暂回到桌面",
+                        tone = HostToastTone.INFO,
+                        indeterminate = true,
+                    ),
+                )
+                actions?.restart(target)
             },
             onOpenDetails = {
                 c.dismiss(animate = true)
-                if (activity != null) actions?.open(activity, "adapt")
+                resolveActivity()?.let { actions?.open(it, "adapt") }
             },
         )
-        c.show(activity, state)
+        c.show(live, state)
     }
 
     internal fun buildResultState(

@@ -4,14 +4,18 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import io.github.clearkit.starter.model.bridge.Bridge
+import io.github.clearkit.starter.model.bridge.RollbackResult
+import io.github.clearkit.starter.model.bridge.SettingsBatchRequest
+import io.github.clearkit.starter.model.bridge.SettingsBatchResult
 import io.github.clearkit.starter.model.bridge.SettingsChange
 import io.github.clearkit.starter.model.bridge.SettingsSnapshot
 import io.github.clearkit.starter.model.bridge.SettingsWriteResult
 import io.github.clearkit.starter.model.settings.Setting
+import io.github.clearkit.starter.model.settings.Settings
 
 /**
  * 【宿主】里改设置：经桥接交给 App（App 按设置定义校验后写入，并同步到 LSPosed 远程设置），
- * App 确认后本进程的 [HostSettings] 立刻按新值生效。【宿主】进程自己不能写 RemotePreferences。
+ * App 确认后本进程的 [HostSettings] 立刻按新值生效。发送前对入参集合做防御性快照，防止调用方复用集合造成竞态。
  */
 object SettingsWriter {
     /** [reachable] 为 false 表示没连上【模块】（什么都没写）。 */
@@ -20,11 +24,13 @@ object SettingsWriter {
     }
 
     private val main = Handler(Looper.getMainLooper())
-
     private val restart = RestartTracker()
 
     /** 本次运行里改过、要重启【宿主】才生效的键（设置菜单底部的重启提示条用）。 */
     val pendingRestart: Set<String> get() = restart.pending
+
+    private fun freezeValues(values: Map<Setting<*>, Any>): Map<Setting<*>, Any> =
+        values.mapValues { (_, v) -> if (v is Set<*>) v.toSet() else v }
 
     fun encode(values: Map<Setting<*>, Any>, reset: Collection<Setting<*>>): SettingsChange {
         val bools = HashMap<String, Boolean>()
@@ -51,24 +57,31 @@ object SettingsWriter {
         reset: Collection<Setting<*>> = emptyList(),
         onResult: (Result) -> Unit = {},
     ) {
-        if (values.isEmpty() && reset.isEmpty()) {
+        val submittedValues = freezeValues(values)
+        val submittedReset = reset.toList()
+        if (submittedValues.isEmpty() && submittedReset.isEmpty()) {
             main.post { onResult(Result(true, emptyList(), emptyMap(), emptyList())) }
             return
         }
-        val json = Bridge.json.encodeToString(SettingsChange.serializer(), encode(values, reset))
-        BridgeClient.post(context.applicationContext, Bridge.METHOD_SETTINGS_SET, json) { reply ->
-            val result = reply?.getString(Bridge.KEY_JSON)
-                ?.let { runCatching { Bridge.json.decodeFromString(SettingsWriteResult.serializer(), it) }.getOrNull() }
+        val byKey = submittedValues.mapKeys { it.key.key }
+        val resetKeys = submittedReset.map { it.key }.toSet()
+        val json = Bridge.json.encodeToString(SettingsChange.serializer(), encode(submittedValues, submittedReset))
+        val appContext = context.applicationContext ?: context
+        BridgeClient.post(appContext, Bridge.METHOD_SETTINGS_SET, json) { reply ->
+            val result = reply?.getString(Bridge.KEY_JSON)?.let { raw ->
+                try {
+                    Bridge.json.decodeFromString(SettingsWriteResult.serializer(), raw)
+                } catch (_: Exception) {
+                    null
+                }
+            }
             main.post {
                 if (result == null) {
-                    ModuleLog.w("settings write not delivered: ${values.keys + reset}")
+                    ModuleLog.w("settings write not delivered: ${byKey.keys + resetKeys}")
                     onResult(Result(false, emptyList(), emptyMap(), emptyList()))
                     return@post
                 }
-                val byKey = values.mapKeys { it.key.key }
-                val resetKeys = reset.map { it.key }.toSet()
                 val local = result.applied.associateWith { k -> if (k in resetKeys) null else byKey[k] }
-                // 需重启的项记下第一次改之前的值；改回原值就不再算“待重启”。
                 restart.before(result.needsRestart, current(settings))
                 settings.applyLocal(local)
                 restart.after(result.needsRestart, current(settings))
@@ -82,8 +95,8 @@ object SettingsWriter {
      * 请 App 用 root 重启【宿主】；没有 root 时回调 false，由调用方退回到普通重启（重开首页再结束进程）。
      */
     fun requestRootRestart(context: Context, onResult: (Boolean) -> Unit) {
-        // 带上自己的包名：两个渠道都装着时，App 重开的是发请求的这一个
-        BridgeClient.post(context.applicationContext, Bridge.METHOD_HOST_RESTART, arg = context.packageName) { reply ->
+        val appContext = context.applicationContext ?: context
+        BridgeClient.post(appContext, Bridge.METHOD_HOST_RESTART, arg = context.packageName) { reply ->
             val rooted = reply?.getBoolean(Bridge.KEY_OK) == true
             main.post { onResult(rooted) }
         }
@@ -91,7 +104,7 @@ object SettingsWriter {
 
     /**
      * 分组批量（批量开关、恢复本组默认）：App 先存回滚点再写入，记成一条操作。结果和 [write] 一样，
-     * [onResult] 第二个参数是回滚点 id。
+     * [onResult] 第二个参数是完整唯一的回滚点历史 ID（未保存或不可达时为空串）。
      */
     fun batch(
         context: Context,
@@ -99,17 +112,28 @@ object SettingsWriter {
         label: String,
         values: Map<Setting<*>, Any>,
         reset: Collection<Setting<*>>,
-        onResult: (Result, Long) -> Unit,
+        onResult: (Result, String) -> Unit,
     ) {
-        val request = io.github.clearkit.starter.model.bridge.SettingsBatchRequest(label, encode(values, reset))
-        val json = Bridge.json.encodeToString(io.github.clearkit.starter.model.bridge.SettingsBatchRequest.serializer(), request)
-        BridgeClient.post(context.applicationContext, Bridge.METHOD_SETTINGS_BATCH, json) { reply ->
-            val r = reply?.getString(Bridge.KEY_JSON)
-                ?.let { runCatching { Bridge.json.decodeFromString(io.github.clearkit.starter.model.bridge.SettingsBatchResult.serializer(), it) }.getOrNull() }
+        val submittedValues = freezeValues(values)
+        val submittedReset = reset.toList()
+        val byKey = submittedValues.mapKeys { it.key.key }
+        val resetKeys = submittedReset.map { it.key }.toSet()
+        val request = SettingsBatchRequest(label, encode(submittedValues, submittedReset))
+        val json = Bridge.json.encodeToString(SettingsBatchRequest.serializer(), request)
+        val appContext = context.applicationContext ?: context
+        BridgeClient.post(appContext, Bridge.METHOD_SETTINGS_BATCH, json) { reply ->
+            val r = reply?.getString(Bridge.KEY_JSON)?.let { raw ->
+                try {
+                    Bridge.json.decodeFromString(SettingsBatchResult.serializer(), raw)
+                } catch (_: Exception) {
+                    null
+                }
+            }
             main.post {
-                if (r == null) { onResult(Result(false, emptyList(), emptyMap(), emptyList()), 0); return@post }
-                val byKey = values.mapKeys { it.key.key }
-                val resetKeys = reset.map { it.key }.toSet()
+                if (r == null) {
+                    onResult(Result(false, emptyList(), emptyMap(), emptyList()), "")
+                    return@post
+                }
                 restart.before(r.result.needsRestart, current(settings))
                 settings.applyLocal(r.result.applied.associateWith { k -> if (k in resetKeys) null else byKey[k] })
                 restart.after(r.result.needsRestart, current(settings))
@@ -119,7 +143,7 @@ object SettingsWriter {
     }
 
     /** 回滚（撤销一条、回到某条之前、恢复回滚点）后，把 App 写入的值立刻用到本进程。 */
-    fun applyRollback(settings: HostSettings, result: io.github.clearkit.starter.model.bridge.RollbackResult) {
+    fun applyRollback(settings: HostSettings, result: RollbackResult) {
         val local = HashMap<String, Any?>(result.values.toMap())
         result.reset.forEach { local[it] = null }
         restart.before(result.needsRestart, current(settings))
@@ -129,6 +153,6 @@ object SettingsWriter {
 
     /** 按键取本进程现在的值（含默认值）；不认识的键为 null。 */
     private fun current(settings: HostSettings): (String) -> Any? = { key ->
-        io.github.clearkit.starter.model.settings.Settings.byKey(key)?.let { settings.value(it) }
+        Settings.byKey(key)?.let { settings.value(it) }
     }
 }

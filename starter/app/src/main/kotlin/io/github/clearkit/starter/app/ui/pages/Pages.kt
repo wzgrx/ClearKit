@@ -2,6 +2,7 @@ package io.github.clearkit.starter.app.ui.pages
 
 import androidx.compose.runtime.Composable
 import io.github.clearkit.starter.model.settings.FeatureCatalog
+import java.net.URLDecoder
 
 /**
  * 路由表：三个页签和二级页。从【宿主】打开时用的路由（`adapt`、`status`、`home`）也在这里。
@@ -55,7 +56,17 @@ object Pages {
     }
 }
 
-/** 路由里的参数（`page?key=xxx` 里的 xxx），按 URL 编码解。 */
-fun routeParam(route: String, name: String): String? =
-    route.substringAfter('?', "").split('&').firstOrNull { it.substringBefore('=') == name }?.substringAfter('=', "")
-        ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+/** 路由里的参数（`page?key=xxx` 里的 xxx），按 URL 编码解；无查询串或编码非法返回 null。 */
+fun routeParam(route: String, name: String): String? {
+    if ('?' !in route) return null
+    val raw = route.substringAfter('?')
+        .split('&')
+        .firstOrNull { it.substringBefore('=') == name && '=' in it }
+        ?.substringAfter('=')
+        ?: return null
+    return try {
+        URLDecoder.decode(raw, "UTF-8")
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}

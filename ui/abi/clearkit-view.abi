@@ -1014,6 +1014,7 @@ public final class io.github.wzgrx.clearkit.view.HostPinyinMatcher {
   public final int scoreMatch(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
   public final kotlin.Pair<java.lang.String, java.lang.String> of(java.lang.String);
   public final void clearCache();
+  public static final int MAX_CACHE_SIZE = 4096;
   public static final io.github.wzgrx.clearkit.view.HostPinyinMatcher INSTANCE;
   public static int scoreMatch$default(io.github.wzgrx.clearkit.view.HostPinyinMatcher, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, int, java.lang.Object);
 }
@@ -1227,6 +1228,7 @@ public final class io.github.wzgrx.clearkit.view.HostSpringPhysics {
   public final boolean settled(io.github.wzgrx.clearkit.view.HostSpringPhysics$State, float, float);
   public final float project(float, float, float);
   public final io.github.wzgrx.clearkit.view.HostSpringPhysics$State advance(io.github.wzgrx.clearkit.view.HostSpringPhysics$State, float, float, float, float);
+  public static final float MIN_THRESHOLD = 1.0E-4f;
   public static final io.github.wzgrx.clearkit.view.HostSpringPhysics INSTANCE;
   public static float project$default(io.github.wzgrx.clearkit.view.HostSpringPhysics, float, float, float, int, java.lang.Object);
 }
@@ -1350,6 +1352,7 @@ public final class io.github.wzgrx.clearkit.view.HostToastTiming {
   public final long timeout(long, boolean, java.lang.Long);
   public static final io.github.wzgrx.clearkit.view.HostToastTiming INSTANCE;
   public static final long AFTER_RELEASE_MIN_MS = 1500l;
+  public static final long MAX_DURATION_MS = 600000l;
   public static final long MIN_ACTION_DURATION_MS = 4000l;
   public static final long MIN_DURATION_MS = 1800l;
   public static long timeout$default(io.github.wzgrx.clearkit.view.HostToastTiming, long, boolean, java.lang.Long, int, java.lang.Object);
@@ -1705,11 +1708,13 @@ public final class io.github.wzgrx.clearkit.view.HostVectorDrawable extends andr
   public final io.github.wzgrx.clearkit.view.HostIcon getIcon();
   public final void setIcon(io.github.wzgrx.clearkit.view.HostIcon);
   public final void setTintColor(int);
+  public int getAlpha();
   public int getOpacity();
   public io.github.wzgrx.clearkit.view.HostVectorDrawable(io.github.wzgrx.clearkit.view.HostIcon, int, float, float, boolean);
   public io.github.wzgrx.clearkit.view.HostVectorDrawable(io.github.wzgrx.clearkit.view.HostIcon, int, float, float, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public void draw(android.graphics.Canvas);
   public void setAlpha(int);
+  public void setAutoMirrored(boolean);
   public void setColorFilter(android.graphics.ColorFilter);
 }
 public final class io.github.wzgrx.clearkit.view.HostViewSpring implements android.view.Choreographer$FrameCallback {
@@ -1771,7 +1776,10 @@ public final class io.github.wzgrx.clearkit.view.SmoothCornerMath {
 }
 public final class io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable extends android.graphics.drawable.Drawable {
   protected void onBoundsChange(android.graphics.Rect);
+  public boolean isAutoMirrored();
+  public boolean onLayoutDirectionChanged(int);
   public final void setFillColor(int);
+  public int getAlpha();
   public int getOpacity();
   public io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable(int, float, float, float, float, java.lang.Integer, float);
   public io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable(int, float, float, float, float, java.lang.Integer, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
@@ -1780,6 +1788,7 @@ public final class io.github.wzgrx.clearkit.view.SmoothRoundRectDrawable extends
   public void draw(android.graphics.Canvas);
   public void getOutline(android.graphics.Outline);
   public void setAlpha(int);
+  public void setAutoMirrored(boolean);
   public void setColorFilter(android.graphics.ColorFilter);
 }
 public final class io.github.wzgrx.clearkit.view.ToggleRow {

@@ -114,8 +114,9 @@ fun Segmented(
     }
 
     val indicator = remember { Animatable(clamped.toFloat()) }
-    LaunchedEffect(clamped, reduce) {
-        if (externalProgress == null) {
+    val hasExternalProgress = externalProgress != null
+    LaunchedEffect(clamped, reduce, hasExternalProgress) {
+        if (!hasExternalProgress) {
             if (reduce) indicator.snapTo(clamped.toFloat())
             else indicator.animateTo(clamped.toFloat(), motion.fastSpatial)
         }
@@ -136,7 +137,8 @@ fun Segmented(
                 .height(height)
                 .graphicsLayer {
                     val rawPos = externalProgress?.invoke() ?: indicator.value
-                    val pos = rawPos.coerceIn(0f, items.lastIndex.toFloat())
+                    val safePos = if (rawPos.isFinite()) rawPos else clamped.toFloat()
+                    val pos = safePos.coerceIn(0f, items.lastIndex.toFloat())
                     val rtlSign = if (isRtl) -1f else 1f
                     translationX = rtlSign * pos * size.width
                 }

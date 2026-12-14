@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -88,7 +89,7 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
     val selectCurrent by rememberUpdatedState(onSelect)
     val reducedMotion by rememberUpdatedState(reduce)
     val haptics by rememberUpdatedState(Clear.haptics)
-    LaunchedEffect(clampedSelected) {
+    LaunchedEffect(clampedSelected, reduce, dragging) {
         if (!dragging) {
             if (reduce) pill.snapTo(clampedSelected.toFloat())
             else pill.animateTo(clampedSelected.toFloat(), ClearSprings.pill)
@@ -154,24 +155,15 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                         },
                         onDragEnd = {
                             dragJob?.cancel()
-                            dragging = false
                             val target = pill.value.roundToInt().coerceIn(0, tabs.lastIndex)
+                            dragging = false
                             if (target != currentSelection) {
                                 selectCurrent(target)
-                            } else {
-                                dragJob = scope.launch {
-                                    if (reducedMotion) pill.snapTo(currentSelection.toFloat())
-                                    else pill.animateTo(currentSelection.toFloat(), ClearSprings.pill)
-                                }
                             }
                         },
                         onDragCancel = {
                             dragJob?.cancel()
                             dragging = false
-                            dragJob = scope.launch {
-                                if (reducedMotion) pill.snapTo(currentSelection.toFloat())
-                                else pill.animateTo(currentSelection.toFloat(), ClearSprings.pill)
-                            }
                         },
                     ) { change, dx ->
                         change.consume()
@@ -196,15 +188,20 @@ fun GlassTabBar(tabs: List<ShellTab>, selected: Int, bottom: Dp, modifier: Modif
                     .fillMaxWidth(1f / tabs.size)
                     .graphicsLayer {
                         translationX = rtlSign * pill.value * size.width
-                        val v = abs(pill.velocity)
-                        val lift = if (dragging) 1.06f else 1f
-                        scaleX = lift * (1f + (v * 0.035f).coerceAtMost(0.3f))
-                        scaleY = lift * (1f - (v * 0.012f).coerceAtMost(0.12f))
+                        if (reducedMotion) {
+                            scaleX = 1f
+                            scaleY = 1f
+                        } else {
+                            val v = abs(pill.velocity)
+                            val lift = if (dragging) 1.06f else 1f
+                            scaleX = lift * (1f + (v * 0.035f).coerceAtMost(0.3f))
+                            scaleY = lift * (1f - (v * 0.012f).coerceAtMost(0.12f))
+                        }
                     }
                     .padding(5.dp)
                     .background(c.accentSoft.copy(alpha = if (c.isDark) 0.9f else 0.96f), pillShape),
             )
-            Row(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize().selectableGroup()) {
                 tabs.forEachIndexed { i, tab ->
                     val on = i == clampedSelected
                     val tint = if (on) c.accentInk else c.textSecondary

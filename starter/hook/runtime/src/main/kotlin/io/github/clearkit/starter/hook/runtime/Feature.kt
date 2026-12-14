@@ -51,9 +51,14 @@ class NotInThisHost(reason: String) : RuntimeException(reason) {
     override fun fillInStackTrace(): Throwable = this
 }
 
-/** 读【宿主】的类；这一版没有时抛 [NotInThisHost]。 */
-fun FeatureScope.hostClass(name: String): Class<*> =
-    runCatching { hostClassLoader.loadClass(name) }.getOrElse { throw NotInThisHost("这一版【宿主】没有 ${name.substringAfterLast('.')}") }
+/** 读【宿主】的类；仅在类不存在时抛 [NotInThisHost]，不吞类初始化错误或虚拟机错误。 */
+fun FeatureScope.hostClass(name: String): Class<*> = try {
+    hostClassLoader.loadClass(name)
+} catch (_: ClassNotFoundException) {
+    throw NotInThisHost("这一版【宿主】没有 ${name.substringAfterLast('.')}")
+} catch (_: NoClassDefFoundError) {
+    throw NotInThisHost("这一版【宿主】没有 ${name.substringAfterLast('.')}")
+}
 
 /** Thrown by feature code to say "not this call" without counting as a failure. */
 class SkipHook : RuntimeException() {

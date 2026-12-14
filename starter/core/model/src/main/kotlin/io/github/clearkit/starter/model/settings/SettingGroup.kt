@@ -3,7 +3,7 @@ package io.github.clearkit.starter.model.settings
 /** 一个分类里声明的设置，按声明顺序收集。 */
 abstract class SettingGroup(val prefix: String) {
     private val own = mutableListOf<Setting<*>>()
-    val all: List<Setting<*>> get() = own
+    val all: List<Setting<*>> get() = own.toList()
 
     private fun <S : Setting<*>> add(s: S, soon: Boolean = false, legacy: String? = null): S =
         s.also { it.comingSoon = soon; it.legacyKey = legacy; own += it }

@@ -33,7 +33,7 @@ class CrashGuardTest {
     @Test
     fun hostExceptionThrownInsideProceedIsNotBlamedOnTheHookBody() {
         val e = error(
-            frame("com.xingin.Host", "onCreate"),
+            frame("com.example.host.Host", "onCreate"),
             frame("org.lsposed.Bridge", "invoke"),
             boundary,
             muteBody,
@@ -45,8 +45,8 @@ class CrashGuardTest {
 
     @Test
     fun hostWrapperAroundAProceedExceptionIsNotBlamedEither() {
-        val inner = error(frame("com.xingin.Host"), boundary, muteBody)
-        val outer = error(frame("com.xingin.Caller"), cause = inner)
+        val inner = error(frame("com.example.host.Host"), boundary, muteBody)
+        val outer = error(frame("com.example.host.Caller"), cause = inner)
         assertNull(guard.culprit(outer))
     }
 
@@ -54,7 +54,7 @@ class CrashGuardTest {
     fun featureCodeCalledBackFromInsideTheOriginalIsStillBlamed() {
         val e = error(
             frame("io.github.clearkit.starter.hook.features.note.NoteTracker", "remember"),
-            frame("com.xingin.Host"),
+            frame("com.example.host.Host"),
             boundary,
             muteBody,
         )
@@ -64,7 +64,7 @@ class CrashGuardTest {
     @Test
     fun causesAreSearchedToo() {
         val inner = error(frame("io.github.clearkit.starter.hook.features.note.sub.X"))
-        assertEquals("note.tracker", guard.culprit(error(frame("com.xingin.Host"), cause = inner)))
+        assertEquals("note.tracker", guard.culprit(error(frame("com.example.host.Host"), cause = inner)))
     }
 
     @Test

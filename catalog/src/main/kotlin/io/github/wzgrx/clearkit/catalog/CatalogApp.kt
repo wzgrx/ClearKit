@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -209,15 +210,15 @@ fun CatalogApp(
     onBindCapsule: (HostFloatingCapsule?) -> Unit = {},
     initialHighContrast: Boolean = false,
 ) {
-    var dark by remember(initialDark) { mutableStateOf(initialDark) }
-    var highContrast by remember(initialHighContrast) { mutableStateOf(initialHighContrast) }
-    var preset by remember(initialAccent) { mutableStateOf(initialAccent) }
-    var compact by remember { mutableStateOf(true) }
-    var reduceMotion by remember { mutableStateOf(false) }
-    var expressiveMotion by remember { mutableStateOf(false) }
-    var glass by remember { mutableStateOf(true) }
-    var haptics by remember { mutableStateOf(true) }
-    var adaptive by remember(initialAdaptive) { mutableStateOf(initialAdaptive) }
+    var dark by rememberSaveable(initialDark) { mutableStateOf(initialDark) }
+    var highContrast by rememberSaveable(initialHighContrast) { mutableStateOf(initialHighContrast) }
+    var preset by rememberSaveable(initialAccent) { mutableStateOf(initialAccent) }
+    var compact by rememberSaveable { mutableStateOf(true) }
+    var reduceMotion by rememberSaveable { mutableStateOf(false) }
+    var expressiveMotion by rememberSaveable { mutableStateOf(false) }
+    var glass by rememberSaveable { mutableStateOf(true) }
+    var haptics by rememberSaveable { mutableStateOf(true) }
+    var adaptive by rememberSaveable(initialAdaptive) { mutableStateOf(initialAdaptive) }
 
     val tabs = remember {
         listOf(
@@ -465,7 +466,8 @@ private fun ComponentsCatalogTab() {
     var showConfirm by remember { mutableStateOf(false) }
     var showConfirmSheet by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
-    var editDraft by remember { mutableStateOf(APP_VERSION_TAG) }
+    var savedEditValue by rememberSaveable { mutableStateOf(APP_VERSION_TAG) }
+    var editDraft by rememberSaveable { mutableStateOf(APP_VERSION_TAG) }
     var showPicker by remember { mutableStateOf(false) }
     var showLazySheet by remember { mutableStateOf(false) }
     var lazyQuery by remember { mutableStateOf("") }
@@ -887,13 +889,14 @@ private fun ComponentsCatalogTab() {
             subtitle = "内置未保存离开二次确认",
             onDismiss = { showEditSheet = false },
             onConfirm = {
+                savedEditValue = editDraft
                 showEditSheet = false
                 toast?.show("已保存：$editDraft", tone = Tone.OK)
             },
             resetText = "恢复默认",
             onReset = { editDraft = APP_VERSION_TAG },
-            dirty = editDraft != APP_VERSION_TAG,
-            onDiscard = { editDraft = APP_VERSION_TAG },
+            dirty = editDraft != savedEditValue,
+            onDiscard = { editDraft = savedEditValue },
         ) {
             ClearCompactField(
                 value = editDraft,
@@ -973,7 +976,7 @@ private fun ComponentsCatalogTab() {
 @Composable
 private fun PreviewCatalogTab() {
     val controller = rememberLivePreviewController()
-    var compareMode by remember { mutableStateOf(PreviewCompareMode.DRAFT) }
+    var compareMode by rememberSaveable { mutableStateOf(PreviewCompareMode.DRAFT) }
     var hideSplash by remember { mutableStateOf(true) }
     var hideBanner by remember { mutableStateOf(true) }
     var hideRecommendGroup by remember { mutableStateOf(false) }
@@ -1626,7 +1629,7 @@ private fun openSampleHostSheet(activity: Activity, colors: ClearViewColors, blu
 
 @Composable
 private fun UnsavedDetailPage() {
-    var dirty by remember { mutableStateOf(true) }
+    var dirty by rememberSaveable { mutableStateOf(true) }
     val toast = LocalClearToast.current
     UnsavedGuard(dirty = dirty, onSave = {
         dirty = false

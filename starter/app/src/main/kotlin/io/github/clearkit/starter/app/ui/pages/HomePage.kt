@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.clearkit.starter.BuildConfig
@@ -30,6 +31,7 @@ import io.github.clearkit.starter.model.bridge.FeatureStatus
 import io.github.clearkit.starter.model.bridge.RuntimeStatus
 import io.github.clearkit.starter.model.config.ConfigDocument
 import io.github.clearkit.starter.model.settings.BoolSetting
+import io.github.clearkit.starter.model.settings.ConfigScope
 import io.github.clearkit.starter.model.settings.FeatureCatalog
 import io.github.clearkit.starter.model.settings.Settings
 import io.github.wzgrx.clearkit.ui.components.BlockHeading
@@ -40,6 +42,7 @@ import io.github.wzgrx.clearkit.ui.components.HeroCard
 import io.github.wzgrx.clearkit.ui.components.HeroNumber
 import io.github.wzgrx.clearkit.ui.components.IconButton
 import io.github.wzgrx.clearkit.ui.components.ListRow
+import io.github.wzgrx.clearkit.ui.components.LocalClearToast
 import io.github.wzgrx.clearkit.ui.components.Notice
 import io.github.wzgrx.clearkit.ui.components.SectionLabel
 import io.github.wzgrx.clearkit.ui.components.Text
@@ -47,17 +50,17 @@ import io.github.wzgrx.clearkit.ui.components.TileGrid
 import io.github.wzgrx.clearkit.ui.components.ToggleTile
 import io.github.wzgrx.clearkit.ui.components.Tone
 import io.github.wzgrx.clearkit.ui.components.UndoRow
+import io.github.wzgrx.clearkit.ui.components.ValueRow
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
 import kotlinx.coroutines.launch
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.WeekFields
 
-/** 首页：模块状态和这周的效果、待重开、常用开关、最近改动（全量委托 ClearKit v2.5 组件）。 */
+/** 首页：模块状态和这周的效果、待重开、常用开关、最近改动（全量委托 ClearKit v2.6 组件）。 */
 @Composable
 fun HomePage() {
     val app = ModuleApp.instance
@@ -112,10 +115,10 @@ internal fun weekId(millis: Long = System.currentTimeMillis()): Int {
 
 private fun week(totals: Map<String, Long>): Week {
     val p = "w${weekId(System.currentTimeMillis())}."
-    return Week(totals["$p${Impact.CARD}"] ?: 0)
+    return Week(totals["$p${Impact.CARD}"] ?: 0L)
 }
 
-/** 首页状态卡：正常态用 `HeroCard`，异常态用 `ClearProblemHeroCard`（全 G² 连续曲率）。 */
+/** 首页状态卡：按当前已安装客户端及匹配版本号过滤报告，杜绝卸载或升级后残留过期异常提示。 */
 @Composable
 private fun StatusHero() {
     val app = ModuleApp.instance
@@ -127,9 +130,12 @@ private fun StatusHero() {
     val stats by collect(app.stats.stats)
     val values by collect(app.settings.values)
     val installed = hosts.values.filter { it.installed }
-    val pendingRestart = reports.values.firstOrNull { it.report?.restart?.isNotEmpty() == true }
-    val safe = (values[Settings.Module.safeMode.key] as? Boolean) == true || reports.values.any { it.safeMode }
-    val failed = reports.values.flatMap { r -> r.features.filter { it.state == FeatureStatus.State.FAILED || it.state == FeatureStatus.State.CRASH_DISABLED } }
+    val activeReports = installed.mapNotNull { h ->
+        reports[h.packageName]?.takeIf { it.hostVersionCode == h.versionCode }
+    }
+    val pendingRestart = activeReports.firstOrNull { it.report?.restart?.isNotEmpty() == true }
+    val safe = (values[Settings.Module.safeMode.key] as? Boolean) == true || activeReports.any { it.safeMode }
+    val failed = activeReports.flatMap { r -> r.features.filter { it.state == FeatureStatus.State.FAILED || it.state == FeatureStatus.State.CRASH_DISABLED } }
     CloseCard()
     val patched = module is ModuleService.State.NotActive && patchedRecently(reports.values)
     when {
@@ -179,11 +185,18 @@ private fun StatusHero() {
                 title = "重开【宿主】后 ${names.size} 项生效",
                 body = names.take(4).joinToString("、") + if (names.size > 4) " 等" else "",
                 action = "立即重开",
-                onAction = { scope.launch { HostControl.restart(context, pendingRestart.hostPackage) } },
+                onAction = {
+                    val restartAt = System.currentTimeMillis()
+                    scope.launch {
+                        if (HostControl.restart(context, pendingRestart.hostPackage)) {
+                            app.settings.clearPendingRestartBefore(restartAt)
+                        }
+                    }
+                },
             )
         }
-        reports.values.any { it.report?.unavailable?.isNotEmpty() == true } -> {
-            val issues = reports.values.flatMap { it.report?.unavailable.orEmpty() }
+        activeReports.any { it.report?.unavailable?.isNotEmpty() == true } -> {
+            val issues = activeReports.flatMap { it.report?.unavailable.orEmpty() }
             ClearProblemHeroCard(
                 tone = Tone.WARN,
                 label = "这一版有功能用不了",
@@ -204,11 +217,11 @@ private fun StatusHero() {
         else -> {
             val w = week(stats?.totals.orEmpty())
             HeroCard(status = "一切正常", action = "诊断", onAction = { nav.open("status") }) {
-                if (w.hidden > 0) {
+                if (w.hidden > 0L) {
                     HeroNumber("这周帮你挡下", "%,d".format(w.hidden), "条广告和不想看的内容")
                 } else {
-                    val active = reports.values.sumOf { r -> r.features.count { it.state == FeatureStatus.State.ACTIVE } }
-                    if (reports.isEmpty()) {
+                    val active = activeReports.sumOf { r -> r.features.count { it.state == FeatureStatus.State.ACTIVE } }
+                    if (activeReports.isEmpty()) {
                         Text("模块已就绪", style = Clear.type.title, color = c.onHero)
                         Text("打开一次【宿主】，这里会显示生效的功能，用一阵后还会显示这周帮你挡下了多少", style = Clear.type.caption, color = c.onHeroSecondary)
                     } else {
@@ -218,7 +231,7 @@ private fun StatusHero() {
                 }
                 Row(Modifier.padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     installed.forEach { h ->
-                        val r = reports[h.packageName]
+                        val r = reports[h.packageName]?.takeIf { it.hostVersionCode == h.versionCode }
                         val n = r?.features?.count { it.state == FeatureStatus.State.ACTIVE }
                         Column(
                             Modifier
@@ -263,10 +276,11 @@ private fun QuickToggles(values: Map<String, Any?>) {
     }
 }
 
-/** 一条改动的说明。 */
+/** 一条改动的说明（含分层前缀，便于识别改动属于哪一层）。 */
 fun describeChange(ch: ChangeJournal.Change): String {
     val s = Settings.byKey(ch.key) ?: return ch.key
-    return when {
+    val layerPrefix = ch.layer?.let { "[${ConfigScope.label(it)}] " }.orEmpty()
+    val body = when {
         s is BoolSetting -> (if (ch.after == true) "打开 · " else "关闭 · ") + s.title
         ch.after is Set<*> || ch.before is Set<*> -> {
             val a = (ch.after as? Set<*>)?.size ?: 0
@@ -276,6 +290,7 @@ fun describeChange(ch: ChangeJournal.Change): String {
         ch.after == null -> "恢复默认 · ${s.title}"
         else -> "${s.title} → ${ConfigDocument.describe(s, ch.after).take(16)}"
     }
+    return layerPrefix + body
 }
 
 /** 相对时间：刚刚、N 分钟前、今天 21:40、10月18日。 */
@@ -293,15 +308,27 @@ fun relativeTime(at: Long, now: Long = System.currentTimeMillis()): String {
     }
 }
 
-/** 最近改动的一行：直接委托 `UndoRow`。 */
+/** 最近改动的一行：直接委托 `UndoRow`；旧版缺层信息的历史条不提供误撤销，已覆盖条目给出轻提示。 */
 @Composable
 fun ChangeRow(ch: ChangeJournal.Change, divider: Boolean) {
     val app = ModuleApp.instance
+    val toast = LocalClearToast.current
+    val context = LocalContext.current
+    if (!ch.canUndo) {
+        ValueRow(describeChange(ch), "旧版记录不含分层信息，仅展示", relativeTime(ch.at), divider = divider)
+        return
+    }
     UndoRow(
         title = describeChange(ch),
         time = relativeTime(ch.at),
         divider = divider,
-        onUndo = { app.journal.undo(ch, app.settings) },
+        onUndo = {
+            val ok = app.journal.undo(ch, app.settings)
+            if (!ok) {
+                val msg = "这项设置已被后续改动覆盖，无法撤销"
+                toast?.show(msg, tone = Tone.WARN) ?: Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        },
     )
 }
 
@@ -310,13 +337,13 @@ fun ChangeRow(ch: ChangeJournal.Change, divider: Boolean) {
 fun ChangesPage() {
     val app = ModuleApp.instance
     val changes by collect(app.journal.changes)
-    PageScaffold("最近改动", "最多保留 ${ChangeJournal.KEEP} 条；撤销会把那一项改回去") {
+    PageScaffold("最近改动", "最多保留 ${ChangeJournal.KEEP} 条；撤销会把原层的这一项改回去") {
         if (changes.isEmpty()) EmptyState("还没有改动", "在【模块】或【宿主】里改过的设置会记在这里")
         key(changes) { changes.forEachIndexed { i, c -> ChangeRow(c, divider = i < changes.lastIndex) } }
     }
 }
 
-/** 编辑常用开关：从全部开关里挑，最多 8 个。 */
+/** 编辑常用开关：从全部开关里挑，最多 8 个（带完整 Checkbox 勾选状态语义）。 */
 @Composable
 fun QuickEditPage() {
     val app = ModuleApp.instance
@@ -331,14 +358,15 @@ fun QuickEditPage() {
             bools.forEachIndexed { i, s ->
                 val chosen = s.key in keys
                 ListRow(
-                    s.title,
-                    s.summary,
+                    title = s.title,
+                    summary = s.summary,
                     divider = i < bools.lastIndex,
                     enabled = chosen || keys.size < 8,
                     onClick = { app.settings.update(Settings.Module.quickToggles) { if (s.key in it) it - s.key else it + s.key } },
                     role = Role.Checkbox,
+                    toggleableState = if (chosen) ToggleableState.On else ToggleableState.Off,
                 ) {
-                    if (chosen) Icon(ClearIcons.Check, contentDescription = "已选", tint = Clear.colors.accent, modifier = Modifier.size(22.dp))
+                    if (chosen) Icon(ClearIcons.Check, contentDescription = null, tint = Clear.colors.accent, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -351,12 +379,18 @@ fun RestartNotice() {
     val app = ModuleApp.instance
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val toast = LocalClearToast.current
     val pending by collect(app.settings.pendingRestart)
     Notice("${pending.size} 项改动重开【宿主】后生效", Tone.WARN, "重开") {
         val pkg = app.status.status.value?.hostPackage ?: HostControl.installed(context).firstOrNull()?.packageName ?: return@Notice
+        val restartAt = System.currentTimeMillis()
         scope.launch {
-            if (HostControl.restart(context, pkg)) app.settings.clearPendingRestart()
-            else Toast.makeText(context, "在应用信息里点“强行停止”，再打开【宿主】，改动就会生效", Toast.LENGTH_LONG).show()
+            if (HostControl.restart(context, pkg)) {
+                app.settings.clearPendingRestartBefore(restartAt)
+            } else {
+                val msg = "在应用信息里点“强行停止”，再打开【宿主】，改动就会生效"
+                toast?.show(msg, tone = Tone.INFO) ?: Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
         }
     }
 }

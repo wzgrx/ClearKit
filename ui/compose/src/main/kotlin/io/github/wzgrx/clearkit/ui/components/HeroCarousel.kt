@@ -1,12 +1,11 @@
 package io.github.wzgrx.clearkit.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +16,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -31,8 +33,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,11 +47,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,8 +64,8 @@ import io.github.wzgrx.clearkit.ui.motion.ClearMotion
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.Space
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** [HeroCarousel] 的单页声明。 */
 @Immutable
@@ -102,23 +103,31 @@ fun HeroCarousel(
     val dragging by pager.interactionSource.collectIsDraggedAsState()
     var autoPaused by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.32f)
+    val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val cardHeight = baseHeight * fontScale
+    val latestReduceMotion by rememberUpdatedState(reduceMotion)
+    val latestPageCount by rememberUpdatedState(pages.size)
 
-    LaunchedEffect(windowFocused, reduceMotion, autoPaused, dragging, pager.isScrollInProgress, pager.currentPage, pages.size, autoRotateMillis) {
-        if (windowFocused && pages.size > 1 && autoRotateMillis > 0L && !reduceMotion && !autoPaused && !dragging && !pager.isScrollInProgress) {
+    // 仅以配置与拖拽状态为键，避免 animateScrollToPage 自身推进 currentPage / isScrollInProgress 时自取消动画
+    LaunchedEffect(windowFocused, reduceMotion, autoPaused, dragging, pages.size, autoRotateMillis) {
+        if (!windowFocused || pages.size <= 1 || autoRotateMillis <= 0L || reduceMotion || autoPaused || dragging) {
+            return@LaunchedEffect
+        }
+        while (true) {
+            snapshotFlow { pager.isScrollInProgress }.first { !it }
             delay(autoRotateMillis)
-            if (windowFocused && !pager.isScrollInProgress) {
-                pager.animateScrollToPage((pager.currentPage + 1) % pages.size)
+            if (windowFocused && !dragging && !pager.isScrollInProgress && latestPageCount > 1) {
+                pager.animateScrollToPage((pager.currentPage + 1) % latestPageCount)
             }
         }
     }
 
     fun jumpTo(index: Int) {
         scope.launch {
-            val target = index.coerceIn(0, pages.lastIndex)
-            if (reduceMotion) pager.scrollToPage(target)
+            val maxIdx = (latestPageCount - 1).coerceAtLeast(0)
+            val target = index.coerceIn(0, maxIdx)
+            if (latestReduceMotion) pager.scrollToPage(target)
             else pager.animateScrollToPage(target)
         }
     }
@@ -140,7 +149,6 @@ fun HeroCarousel(
     val glowColor = remember(c.onHero) { c.onHero.copy(alpha = 0.14f) }
     val rimColor = remember(c.onHero) { c.onHero.copy(alpha = 0.18f) }
     val liveDot = c.heroLiveDotColor
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Column(
         modifier = modifier
@@ -223,11 +231,6 @@ fun HeroCarousel(
             val active by remember(pager, pages.size) {
                 derivedStateOf { pager.currentPage.coerceIn(0, pages.lastIndex) }
             }
-            val indicatorPos by animateFloatAsState(
-                targetValue = active.toFloat(),
-                animationSpec = tween(durationMillis = if (reduceMotion) 0 else ClearMotion.INDICATOR),
-                label = "clearHeroIndicatorPos",
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -268,48 +271,48 @@ fun HeroCarousel(
                     }
                     Spacer(Modifier.width(8.dp))
                 }
-                val dotCount = pages.size
-                val selectedW = 20.dp
-                val idleW = 6.dp
-                val dotGap = 6.dp
-                val stripWidth = selectedW + idleW * (dotCount - 1) + dotGap * (dotCount - 1) + 8.dp
                 val activeDotColor = c.accent
                 val idleDotColor = c.textTertiary.copy(alpha = 0.28f)
-                Canvas(
-                    modifier = Modifier
-                        .width(stripWidth)
-                        .height(22.dp)
-                        .semantics { contentDescription = "轮播指示器，当前第 ${active + 1} / $dotCount 页" }
-                        .pointerInput(dotCount, isRtl) {
-                            detectTapGestures { offset ->
-                                val rawFraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 0.9999f)
-                                val logicalFraction = if (isRtl) 1f - rawFraction else rawFraction
-                                val idx = (logicalFraction * dotCount)
-                                    .toInt()
-                                    .coerceIn(0, dotCount - 1)
-                                if (idx != active) haptics.perform(ClearHaptic.TICK)
-                                jumpTo(idx)
-                            }
-                        },
+                Row(
+                    modifier = Modifier.selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    val pillH = 5.dp.toPx()
-                    val y = (size.height - pillH) / 2f
-                    val selPx = selectedW.toPx()
-                    val idlePx = idleW.toPx()
-                    val gapPx = dotGap.toPx()
-                    val cr = CornerRadius(pillH / 2f, pillH / 2f)
-                    var x = 4.dp.toPx()
-                    for (visualSlot in 0 until dotCount) {
-                        val logicalIdx = if (isRtl) dotCount - 1 - visualSlot else visualSlot
-                        val factor = (1f - abs(indicatorPos - logicalIdx)).coerceIn(0f, 1f)
-                        val w = idlePx + (selPx - idlePx) * factor
-                        drawRoundRect(
-                            color = lerp(idleDotColor, activeDotColor, factor),
-                            topLeft = Offset(x, y),
-                            size = Size(w, pillH),
-                            cornerRadius = cr,
+                    pages.forEachIndexed { idx, page ->
+                        val isSelected = idx == active
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (isSelected) 20.dp else 6.dp,
+                            animationSpec = tween(durationMillis = if (reduceMotion) 0 else ClearMotion.INDICATOR),
+                            label = "clearHeroDotWidth",
                         )
-                        x += w + gapPx
+                        val dotColor by animateColorAsState(
+                            targetValue = if (isSelected) activeDotColor else idleDotColor,
+                            animationSpec = tween(durationMillis = if (reduceMotion) 0 else ClearMotion.INDICATOR),
+                            label = "clearHeroDotColor",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 24.dp)
+                                .semantics { contentDescription = "第 ${idx + 1} 页，${page.title}" }
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.Tab,
+                                    onClick = {
+                                        if (!isSelected) haptics.perform(ClearHaptic.TICK)
+                                        jumpTo(idx)
+                                    },
+                                )
+                                .padding(horizontal = 3.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(dotWidth)
+                                    .height(5.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                            )
+                        }
                     }
                 }
             }
@@ -571,9 +574,11 @@ fun ClearHeroRankTile(
                 .drawBehind {
                     val cr = CornerRadius(size.height / 2f, size.height / 2f)
                     drawRoundRect(color = trackColor, cornerRadius = cr)
-                    if (clamped > 0f) {
-                        val barW = (size.width * clamped).coerceIn(size.height.coerceAtMost(size.width), size.width)
-                        drawRoundRect(color = barColor, size = Size(barW, size.height), cornerRadius = cr)
+                    val safe = if (clamped.isFinite()) clamped.coerceIn(0f, 1f) else 0f
+                    if (safe > 0f) {
+                        val barW = (size.width * safe).coerceIn(size.height.coerceAtMost(size.width), size.width)
+                        val startX = if (layoutDirection == LayoutDirection.Rtl) size.width - barW else 0f
+                        drawRoundRect(color = barColor, topLeft = Offset(startX, 0f), size = Size(barW, size.height), cornerRadius = cr)
                     }
                 },
         )
@@ -596,7 +601,7 @@ fun ClearHeroBarTile(
 ) {
     val c = Clear.colors
     val shape = Clear.shapes.rounded(HERO_TILE_RADIUS)
-    val clamped = ratio.coerceIn(0f, 1f)
+    val clamped = if (ratio.isFinite()) ratio.coerceIn(0f, 1f) else 0f
     val trackColor = c.onHero.copy(alpha = 0.14f)
     Column(
         modifier = modifier
@@ -643,9 +648,11 @@ fun ClearHeroBarTile(
                 .drawBehind {
                     val cr = CornerRadius(size.height / 2f, size.height / 2f)
                     drawRoundRect(color = trackColor, cornerRadius = cr)
-                    if (clamped > 0f) {
-                        val barW = (size.width * clamped).coerceIn(size.height.coerceAtMost(size.width), size.width)
-                        drawRoundRect(color = barColor, size = Size(barW, size.height), cornerRadius = cr)
+                    val safe = if (clamped.isFinite()) clamped.coerceIn(0f, 1f) else 0f
+                    if (safe > 0f) {
+                        val barW = (size.width * safe).coerceIn(size.height.coerceAtMost(size.width), size.width)
+                        val startX = if (layoutDirection == LayoutDirection.Rtl) size.width - barW else 0f
+                        drawRoundRect(color = barColor, topLeft = Offset(startX, 0f), size = Size(barW, size.height), cornerRadius = cr)
                     }
                 },
         )

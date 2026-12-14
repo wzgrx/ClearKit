@@ -71,10 +71,10 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
-        // 界面截图测试（ScreenshotTest）只在 -Pbc.shots=<输出目录> 时跑，平时跳过
+        // 界面截图测试（ScreenshotTest）只在 -Pmod.shots=<输出目录> 时跑，平时跳过
         unitTests.all {
-            it.systemProperty("bc.shots", (project.findProperty("bc.shots") ?: "").toString())
-            it.systemProperty("bc.shots.routes", (project.findProperty("bc.shots.routes") ?: "").toString())
+            it.systemProperty("mod.shots", (project.findProperty("mod.shots") ?: "").toString())
+            it.systemProperty("mod.shots.routes", (project.findProperty("mod.shots.routes") ?: "").toString())
         }
     }
 }
@@ -102,6 +102,8 @@ dependencies {
     implementation(libs.dexkit)
     implementation(libs.dexadapt.dexkit)
     implementation(libs.dexadapt.runtime)
+    implementation(libs.dexadapt.android.runtime)
+    implementation(libs.dexadapt.apk.lite)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

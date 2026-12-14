@@ -31,9 +31,13 @@ object HostSettingsSheet {
         override fun value(setting: Setting<*>): Any = runtime.settings.value(setting)
 
         override fun write(setting: Setting<*>, value: Any?, done: (String?) -> Unit) {
-            val app = runtime.application ?: return done("【宿主】还没准备好，稍后再试")
             val values = if (value == null) emptyMap() else mapOf(setting to value)
             val reset = if (value == null) listOf(setting) else emptyList()
+            writeBatch(values, reset, done)
+        }
+
+        override fun writeBatch(values: Map<Setting<*>, Any>, reset: Collection<Setting<*>>, done: (String?) -> Unit) {
+            val app = runtime.application ?: return done("【宿主】还没准备好，稍后再试")
             SettingsWriter.write(app, runtime.settings, values, reset) { r ->
                 done(
                     when {

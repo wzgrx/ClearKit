@@ -10,8 +10,10 @@ import io.github.wzgrx.dexadapt.MethodSymbol
 import io.github.wzgrx.dexadapt.runtime.SymbolLinker
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
+import java.lang.reflect.Member
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.concurrent.CancellationException
 
 /**
  * 目录里 10 个符号的类型化访问器。用不了的符号抛 SymbolUnavailable（原因同 SymbolLinker），
@@ -22,14 +24,14 @@ class HostAccess(private val linker: SymbolLinker, catalog: Catalog) {
 
     private fun c(id: String): Class<*> = linker.clazz(ids.getValue(id) as ClassSymbol)
     private fun f(id: String): Field = linker.field(ids.getValue(id) as FieldSymbol)
-    private fun m(id: String): java.lang.reflect.Executable = linker.method(ids.getValue(id) as MethodSymbol)
+    private fun m(id: String): Member = linker.method(ids.getValue(id) as MethodSymbol)
 
     private fun read(id: String, target: Any?): Any? = f(id).get(target)
 
     private fun readOrNull(id: String, target: Any?): Any? {
-        val field = runCatching { f(id) }.getOrNull() ?: return null
+        val field = try { f(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { return null }
         if (!Modifier.isStatic(field.modifiers) && !field.declaringClass.isInstance(target)) return null
-        return runCatching { field.get(target) }.getOrNull()
+        return try { field.get(target) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
     private fun call(id: String, receiver: Any?, args: Array<out Any?>): Any? = when (val e = m(id)) {
@@ -44,7 +46,7 @@ class HostAccess(private val linker: SymbolLinker, catalog: Catalog) {
     inner class Net {
         /** `net.fastJson`：类。 */
         val fastJson: Class<*> get() = c("net.fastJson")
-        val fastJsonOrNull: Class<*>? get() = runCatching { c("net.fastJson") }.getOrNull()
+        val fastJsonOrNull: Class<*>? get() = try { c("net.fastJson") } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
         /** `net.fastJsonParse`：方法（java.lang.String, java.lang.reflect.Type, int, com.alibaba.fastjson.parser.Feature[]） → java.lang.Object。静态方法 receiver 传 null。 */
         fun fastJsonParse(receiver: Any?, a0: String?, a1: Any?, a2: Int, a3: Any?): Any? = call("net.fastJsonParse", receiver, arrayOf<Any?>(a0, a1, a2, a3))
@@ -60,7 +62,7 @@ class HostAccess(private val linker: SymbolLinker, catalog: Catalog) {
 
         /** `net.gson`：类。 */
         val gson: Class<*> get() = c("net.gson")
-        val gsonOrNull: Class<*>? get() = runCatching { c("net.gson") }.getOrNull()
+        val gsonOrNull: Class<*>? get() = try { c("net.gson") } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
         /** `net.gsonFromReaderType`：方法（java.io.Reader, java.lang.reflect.Type） → java.lang.Object。静态方法 receiver 传 null。 */
         fun gsonFromReaderType(receiver: Any?, a0: Any?, a1: Any?): Any? = call("net.gsonFromReaderType", receiver, arrayOf<Any?>(a0, a1))
@@ -68,7 +70,7 @@ class HostAccess(private val linker: SymbolLinker, catalog: Catalog) {
 
         /** `net.kotlinxJson`：类。 */
         val kotlinxJson: Class<*> get() = c("net.kotlinxJson")
-        val kotlinxJsonOrNull: Class<*>? get() = runCatching { c("net.kotlinxJson") }.getOrNull()
+        val kotlinxJsonOrNull: Class<*>? get() = try { c("net.kotlinxJson") } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
         /** `net.kotlinxDecode`：方法（kotlinx.serialization.DeserializationStrategy, java.lang.String） → java.lang.Object。静态方法 receiver 传 null。 */
         fun kotlinxDecode(receiver: Any?, a0: Any?, a1: String?): Any? = call("net.kotlinxDecode", receiver, arrayOf<Any?>(a0, a1))
@@ -81,7 +83,7 @@ class HostAccess(private val linker: SymbolLinker, catalog: Catalog) {
     inner class Example {
         /** `example.launchActivity`：类。 */
         val launchActivity: Class<*> get() = c("example.launchActivity")
-        val launchActivityOrNull: Class<*>? get() = runCatching { c("example.launchActivity") }.getOrNull()
+        val launchActivityOrNull: Class<*>? get() = try { c("example.launchActivity") } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
         /** `example.launchOnCreate`：方法（android.os.Bundle） → void。静态方法 receiver 传 null。 */
         fun launchOnCreate(receiver: Any?, a0: android.os.Bundle?) { call("example.launchOnCreate", receiver, arrayOf<Any?>(a0)) }

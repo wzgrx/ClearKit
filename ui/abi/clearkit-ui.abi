@@ -17,6 +17,7 @@ public final class io.github.wzgrx.clearkit.ui.components.CardFlowRowState {
   public final boolean commitSideEffect(io.github.wzgrx.clearkit.ui.components.CardFlow, int, boolean);
   public final boolean getLastDivider();
   public final boolean getNeedsRevalidate();
+  public final int getLastOrdinal();
   public io.github.wzgrx.clearkit.ui.components.CardFlowRowState(boolean, boolean);
   public static final int $stable;
 }
@@ -303,6 +304,7 @@ public final class io.github.wzgrx.clearkit.ui.components.ControlsKt {
 }
 public final class io.github.wzgrx.clearkit.ui.components.DiagnosticsKt {
   public static final androidx.compose.ui.text.AnnotatedString buildHighlightedText-0YGnOg8(java.lang.String, java.lang.String, long, long);
+  public static final boolean tryCopyTextToClipboard(android.content.Context, java.lang.String, java.lang.String);
   public static final java.lang.String extractStackHeadline(java.lang.String);
   public static final java.util.List<java.lang.String> formatCodeLines(java.lang.String);
   public static final kotlin.Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> resolveSeverityColors(io.github.wzgrx.clearkit.ui.components.SeverityLevel, io.github.wzgrx.clearkit.ui.theme.ClearColors, boolean);
@@ -470,7 +472,9 @@ public final class io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec {
   public static io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec copy-lG28NQ4$default(io.github.wzgrx.clearkit.ui.components.LazyCardRowSpec, com.kyant.shapes.RoundedRectangularShape, float, boolean, int, java.lang.Object);
 }
 public final class io.github.wzgrx.clearkit.ui.components.MediaKt {
+  public static final <T> java.util.List<java.util.List<T>> partitionMasonryColumns(java.util.List<? extends T>, int);
   public static final <T> void MasonryColumns(java.util.List<? extends T>, int, kotlin.jvm.functions.Function3<? super T, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final float normalizeProgressFraction(float);
   public static final void CoverBadge(androidx.compose.foundation.layout.BoxScope, java.lang.String, androidx.compose.runtime.Composer, int);
   public static final void CoverCard(java.lang.String, java.lang.String, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.BoxScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
   public static final void ProgressBar(float, androidx.compose.ui.Modifier, androidx.compose.runtime.Composer, int, int);
@@ -665,12 +669,22 @@ public final class io.github.wzgrx.clearkit.ui.components.RuleEntry {
   public static io.github.wzgrx.clearkit.ui.components.RuleEntry copy$default(io.github.wzgrx.clearkit.ui.components.RuleEntry, java.lang.String, int, java.lang.String, int, java.lang.Object);
 }
 public final class io.github.wzgrx.clearkit.ui.components.RuleListEditorKt {
+  public static final boolean hasBatchDraftConflict(java.lang.String, java.lang.String, java.lang.String);
+  public static final java.lang.String rulesSnapshotText(java.util.List<io.github.wzgrx.clearkit.ui.components.RuleEntry>);
+  public static final java.lang.String validateBatchRuleDraft(java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>, java.util.List<java.lang.String>);
   public static final java.lang.String validateBatchRules(java.lang.String, boolean);
   public static final java.lang.String validateRulePattern(java.lang.String, boolean);
+  public static final java.lang.String validateSingleRuleDraft(java.lang.String, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>);
   public static final java.util.List<java.lang.String> parseBatchRules(java.lang.String, java.util.List<java.lang.String>, boolean);
+  public static final java.util.List<java.lang.String> removeRuleAt(java.util.List<java.lang.String>, int);
+  public static final java.util.List<java.lang.String> restoreDeletedRule(java.util.List<java.lang.String>, java.lang.String, int, boolean);
+  public static final kotlin.Pair<java.lang.String, java.lang.String> resolveBatchDraftOnEnter(java.lang.String, java.lang.String, java.lang.String);
+  public static final kotlin.Pair<java.lang.String, java.lang.String> syncBatchDraftOnExternalChange(java.lang.String, java.lang.String, java.lang.String);
   public static final void ClearRuleListEditor(java.util.List<io.github.wzgrx.clearkit.ui.components.RuleEntry>, kotlin.jvm.functions.Function1<? super java.util.List<java.lang.String>, kotlin.Unit>, androidx.compose.ui.Modifier, java.lang.String, boolean, java.lang.String, java.lang.String, java.lang.String, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>, androidx.compose.runtime.Composer, int, int);
+  public static java.lang.String validateBatchRuleDraft$default(java.lang.String, boolean, kotlin.jvm.functions.Function1, java.util.List, int, java.lang.Object);
   public static java.lang.String validateRulePattern$default(java.lang.String, boolean, int, java.lang.Object);
   public static java.util.List parseBatchRules$default(java.lang.String, java.util.List, boolean, int, java.lang.Object);
+  public static java.util.List restoreDeletedRule$default(java.util.List, java.lang.String, int, boolean, int, java.lang.Object);
 }
 public final class io.github.wzgrx.clearkit.ui.components.SelectionKt {
   public static final boolean shouldScrollSegmented(int, float);
@@ -736,11 +750,13 @@ public final class io.github.wzgrx.clearkit.ui.components.SliderKt {
   public static final float sliderFractionForPosition(float, float, float, boolean);
   public static final float sliderStepDelta(kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, java.lang.Float);
   public static final float snapSliderValue(float, kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, java.lang.Float);
+  public static final float stepSliderValue(float, int, kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, java.lang.Float);
   public static final void ClearSlider(float, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, androidx.compose.ui.Modifier, boolean, kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, boolean, java.util.List<java.lang.Float>, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Float, java.lang.String>, java.lang.Float, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, boolean, kotlin.jvm.functions.Function1<? super java.lang.Float, java.lang.String>, java.util.List<kotlin.Pair<java.lang.Float, java.lang.String>>, androidx.compose.runtime.Composer, int, int, int);
   public static final void SliderRow(java.lang.String, float, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, java.lang.String, java.lang.String, kotlin.ranges.ClosedFloatingPointRange<java.lang.Float>, int, boolean, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean, java.util.List<java.lang.Float>, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Float, java.lang.String>, java.lang.Float, kotlin.jvm.functions.Function1<? super java.lang.Float, java.lang.String>, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, boolean, java.util.List<kotlin.Pair<java.lang.Float, java.lang.String>>, androidx.compose.runtime.Composer, int, int, int);
   public static float sliderFractionForPosition$default(float, float, float, boolean, int, java.lang.Object);
   public static float sliderStepDelta$default(kotlin.ranges.ClosedFloatingPointRange, int, java.lang.Float, int, java.lang.Object);
   public static float snapSliderValue$default(float, kotlin.ranges.ClosedFloatingPointRange, int, java.lang.Float, int, java.lang.Object);
+  public static float stepSliderValue$default(float, int, kotlin.ranges.ClosedFloatingPointRange, int, java.lang.Float, int, java.lang.Object);
 }
 public final class io.github.wzgrx.clearkit.ui.components.SplitMenuAction {
   public boolean equals(java.lang.Object);
@@ -818,6 +834,7 @@ public final class io.github.wzgrx.clearkit.ui.components.SurfacesKt {
   public static void clearCardItemsIndexed-8NU2Mmk$default(androidx.compose.foundation.lazy.LazyListScope, java.util.List, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function2, boolean, float, float, kotlin.jvm.functions.Function5, int, java.lang.Object);
 }
 public final class io.github.wzgrx.clearkit.ui.components.TextKt {
+  public static final androidx.compose.ui.text.AnnotatedString transformAnnotatedString(androidx.compose.ui.text.AnnotatedString, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.String>);
   public static final void Text--4IGK_g(java.lang.String, androidx.compose.ui.Modifier, long, long, androidx.compose.ui.text.font.FontStyle, androidx.compose.ui.text.font.FontWeight, androidx.compose.ui.text.font.FontFamily, long, androidx.compose.ui.text.style.TextDecoration, androidx.compose.ui.text.style.TextAlign, long, int, boolean, int, int, kotlin.jvm.functions.Function1<? super androidx.compose.ui.text.TextLayoutResult, kotlin.Unit>, androidx.compose.ui.text.TextStyle, androidx.compose.runtime.Composer, int, int, int);
   public static final void Text-nUFttAo(androidx.compose.ui.text.AnnotatedString, androidx.compose.ui.Modifier, long, androidx.compose.ui.text.font.FontWeight, int, int, androidx.compose.ui.text.TextStyle, androidx.compose.runtime.Composer, int, int);
 }
@@ -1396,6 +1413,8 @@ public final class io.github.wzgrx.clearkit.ui.shell.LazyPageKt {
 }
 public final class io.github.wzgrx.clearkit.ui.shell.Navigator {
   public final <T> T consumeResult(java.lang.String);
+  public final <T> T consumeResult(java.lang.String, java.lang.Class<T>);
+  public final <T> T consumeResultTyped(java.lang.String);
   public final androidx.compose.ui.geometry.Rect originOf(java.lang.String);
   public final boolean hasResult(java.lang.String);
   public final boolean popUpTo(java.lang.String, boolean);

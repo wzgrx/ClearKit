@@ -9,24 +9,31 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import java.lang.ref.WeakReference
 
 /**
  * 重开【宿主】（适配卡片、设置窗的“立即重开”共用）：
  * 1. 有根权限：交给 App 强行停止再打开（App 收到请求先回复、再执行，因为会结束调用方本身）。
  * 2. 没有：定好马上打开自己的启动页（能用精确闹钟就用；Android 14 起声明允许从后台启动），再结束进程。
- * 第 2 步之后进程就没了，自动打开有没有成功只能下次看：记一个时间戳，下次启动时如果离得太远，[onFailed] 之类的提示由调用方决定。
  */
 object HostRestart {
+    private const val RESTART_REQUEST_CODE = 0x434B
     private val main = Handler(Looper.getMainLooper())
 
     fun restart(activity: Activity, onFailed: (Activity) -> Unit = {}) {
+        val ref = WeakReference(activity)
         SettingsWriter.requestRootRestart(activity) { rooted ->
+            val current = ref.get() ?: return@requestRootRestart
+            if (current.isFinishing || current.isDestroyed) return@requestRootRestart
             if (rooted) {
                 // App 那边几秒内会强行停止我们；要是迟迟没动静（App 被拦、命令失败），退回普通重开
-                main.postDelayed({ if (!activity.isFinishing) selfRestart(activity, onFailed) }, 6000)
+                main.postDelayed({
+                    val act = ref.get() ?: return@postDelayed
+                    if (!act.isFinishing && !act.isDestroyed) selfRestart(act, onFailed)
+                }, 6000)
                 return@requestRootRestart
             }
-            selfRestart(activity, onFailed)
+            selfRestart(current, onFailed)
         }
     }
 
@@ -34,19 +41,41 @@ object HostRestart {
     @android.annotation.SuppressLint("MissingPermission")
     private fun selfRestart(activity: Activity, onFailed: (Activity) -> Unit) {
         val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName)
-        if (launch == null) { onFailed(activity); return }
+        if (launch == null) {
+            onFailed(activity)
+            return
+        }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         val options = if (Build.VERSION.SDK_INT >= 34) {
-            ActivityOptions.makeBasic().setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()
+            ActivityOptions.makeBasic()
+                .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                .toBundle()
         } else null
-        val pending = PendingIntent.getActivity(activity, 0x6263, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT, options)
-        val scheduled = runCatching {
-            val alarms = activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = PendingIntent.getActivity(
+            activity,
+            RESTART_REQUEST_CODE,
+            launch,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
+            options,
+        )
+        val scheduled = try {
+            val alarms = activity.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                ?: throw IllegalStateException("AlarmManager unavailable")
             val at = System.currentTimeMillis() + 500
-            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pending)
-            else alarms.setAndAllowWhileIdle(AlarmManager.RTC, at, pending)
-        }.onFailure { ModuleLog.w("restart alarm not set", it) }.isSuccess
-        if (!scheduled) { onFailed(activity); return }
+            if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pending)
+            } else {
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC, at, pending)
+            }
+            true
+        } catch (e: Exception) {
+            ModuleLog.w("restart alarm not set", e)
+            false
+        }
+        if (!scheduled) {
+            onFailed(activity)
+            return
+        }
         ModuleLog.i("restarting the host without root")
         activity.finishAffinity()
         android.os.Process.killProcess(android.os.Process.myPid())

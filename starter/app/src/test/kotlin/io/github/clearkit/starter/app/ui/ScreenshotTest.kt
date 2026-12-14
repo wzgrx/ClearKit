@@ -28,8 +28,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
- * 界面截图：把各页渲染成 PNG，改界面时在电脑上逐页看（不占真机）。只在 `-Pbc.shots=<输出目录>` 时跑：
- * `./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -Pbc.shots=/tmp/shots`。
+ * 界面截图：把各页渲染成 PNG，改界面时在电脑上逐页看（不占真机）。只在 `-Pmod.shots=<输出目录>` 时跑：
+ * `./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -Pmod.shots=/tmp/shots`。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -41,8 +41,8 @@ class ScreenshotTest {
 
     @Test
     fun shots() {
-        val out = System.getProperty("bc.shots").orEmpty()
-        assumeTrue("没给 -Pbc.shots，跳过截图", out.isNotEmpty())
+        val out = System.getProperty("mod.shots").orEmpty()
+        assumeTrue("没给 -Pmod.shots，跳过截图", out.isNotEmpty())
         val dir = File(out).apply { mkdirs() }
         val app = ModuleApp.instance
         app.settings.set(Settings.Module.onboarded, true)
@@ -63,7 +63,7 @@ class ScreenshotTest {
             io.github.clearkit.starter.model.HOST_PACKAGE to io.github.clearkit.starter.app.adapt.HostAdapter.Status(io.github.clearkit.starter.model.HOST_PACKAGE, installed = true, versionCode = 1, versionName = "0.0.0", bundled = true, bundledMatches = true),
         )
         app.settings.set(Settings.Misc.exampleToast, true)
-        val routes = (System.getProperty("bc.shots.routes") ?: "").split(',').filter { it.isNotBlank() }.ifEmpty { DEFAULT }
+        val routes = (System.getProperty("mod.shots.routes") ?: "").split(',').filter { it.isNotBlank() }.ifEmpty { DEFAULT }
         var route by mutableStateOf(routes.first())
         var dark by mutableStateOf(false)
         rule.setContent {

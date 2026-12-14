@@ -17,6 +17,7 @@ import io.github.clearkit.starter.model.adapt.AdaptCardText
 import io.github.clearkit.starter.model.adapt.AdaptReport
 import io.github.clearkit.starter.symbols.SymbolCatalog
 import io.github.wzgrx.clearkit.ui.components.BottomActions
+import io.github.wzgrx.clearkit.ui.components.LocalClearToast
 import io.github.wzgrx.clearkit.ui.components.NavRow
 import io.github.wzgrx.clearkit.ui.components.Notice
 import io.github.wzgrx.clearkit.ui.components.SectionLabel
@@ -27,24 +28,35 @@ import io.github.wzgrx.clearkit.ui.theme.Clear
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val ADAPT_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA)
 
 /** 适配与运行状态：每个客户端用哪张表、上次扫描、手动重扫和自检。 */
 @Composable
 fun AdaptPage() {
     val adapter = ModuleApp.instance.hostAdapter
     val context = LocalContext.current
+    val toast = LocalClearToast.current
     val hosts by collect(adapter.statuses)
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { adapter.refresh() } }
     PageScaffold(
         "适配与运行状态", "每个渠道分别适配",
         bottom = {
-            BottomActions("复制报告", {
-                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("【模块】适配报告", adapter.report()))
-                Toast.makeText(context, "已复制适配报告", Toast.LENGTH_SHORT).show()
-            }, "重新检查") { adapter.check("手动检查") }
+            BottomActions(
+                "复制报告",
+                {
+                    val cm = context.getSystemService(ClipboardManager::class.java)
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("【模块】适配报告", adapter.report()))
+                        toast?.show("已复制适配报告", tone = Tone.OK) ?: Toast.makeText(context, "已复制适配报告", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                "重新检查",
+            ) { adapter.check("手动检查") }
         },
     ) {
         Notice("内置 ${HostBuild.entries.joinToString("、") { it.label }} 的适配；其它版本打开【模块】后自动在手机上适配，一般几十秒。共 ${SymbolCatalog.all.size} 处查找。")
@@ -68,7 +80,7 @@ private fun HostSection(st: HostAdapter.Status) {
     val reports by collect(ModuleApp.instance.status.all)
     reports[st.packageName]?.takeIf { it.hostVersionCode == st.versionCode }?.report?.let { ReportRows(it, st.packageName) }
     st.lastScan?.let { r ->
-        val at = SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(r.at))
+        val at = ADAPT_TIME_FMT.format(Instant.ofEpochMilli(r.at).atZone(ZoneId.systemDefault()))
         ValueRow("上次扫描", "$at · ${r.reason}", if (r.ok) "找到 ${r.found} / ${r.total}" else "失败")
     }
     when (st.phase) {
@@ -86,6 +98,7 @@ private fun HostSection(st: HostAdapter.Status) {
 /** 一份适配报告：找到几处、几项生效、要重开的（带“立即重开”）、用不了的和原因、先观察的。 */
 @Composable
 private fun ReportRows(r: AdaptReport, pkg: String) {
+    val app = ModuleApp.instance
     val nav = LocalNavigator.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -97,7 +110,10 @@ private fun ReportRows(r: AdaptReport, pkg: String) {
     )
     if (r.restart.isNotEmpty()) {
         Notice("重开【宿主】后 ${r.restart.size} 项生效：${r.restart.joinToString("、")}", Tone.WARN, "立即重开") {
-            scope.launch { HostControl.restart(context, pkg) }
+            val restartAt = System.currentTimeMillis()
+            scope.launch {
+                if (HostControl.restart(context, pkg)) app.settings.clearPendingRestartBefore(restartAt)
+            }
         }
     }
     if (r.unavailable.isNotEmpty()) {

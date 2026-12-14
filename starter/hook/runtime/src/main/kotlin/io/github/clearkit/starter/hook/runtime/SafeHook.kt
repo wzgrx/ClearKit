@@ -1,73 +1,78 @@
 package io.github.clearkit.starter.hook.runtime
 
 import io.github.libxposed.api.XposedInterface
+import io.github.wzgrx.dexadapt.hooks.ActiveHookStack
+import io.github.wzgrx.dexadapt.hooks.SafeHook as DexSafeHook
 
-/** Wraps a framework chain so host exceptions can be told apart from feature bugs. */
+/**
+ * 宿主原方法调用包装：委托给 DexAdapt v0.18.0 `SafeHook.ChainCall` 以保证幂等单次调用、宿主异常原样透传、
+ * 不吞 `VirtualMachineError`/`CancellationException`，并保留 `ChainCall` 类名作为 [CrashGuard] 的宿主边界帧。
+ */
 internal class ChainCall(private val chain: XposedInterface.Chain) : HookCall {
-    var proceeded = false
-        private set
-    var result: Any? = null
-        private set
-    var hostError: Throwable? = null
-        private set
+    internal val delegate = DexSafeHook.ChainCall(
+        thisObject = chain.thisObject,
+        args = chain.args,
+        invokeOriginal = { _, newArgs -> if (newArgs == null) chain.proceed() else chain.proceed(newArgs) },
+    )
 
-    override val thisObject: Any? get() = chain.thisObject
-    override val args: List<Any?> get() = chain.args
+    override val thisObject: Any? get() = delegate.thisObject
+    override val args: List<Any?> get() = delegate.args
 
-    override fun proceed(): Any? = run { chain.proceed() }
+    override fun proceed(): Any? = delegate.proceed()
 
-    override fun proceed(vararg newArgs: Any?): Any? = run { chain.proceed(arrayOf(*newArgs)) }
+    override fun proceed(vararg newArgs: Any?): Any? = delegate.proceed(arrayOf(*newArgs))
 
-    private inline fun run(block: () -> Any?): Any? {
-        proceeded = true
-        try {
-            return block().also { result = it }
-        } catch (t: Throwable) {
-            hostError = t
-            throw HostThrew(t)
+    companion object {
+        init {
+            DexSafeHook.registerHostCallBoundary(ChainCall::class.java.name)
         }
-    }
-
-    /** Marks an exception that came from the original method, so it is rethrown as-is. */
-    class HostThrew(val original: Throwable) : RuntimeException(original) {
-        override fun fillInStackTrace(): Throwable = this
     }
 }
 
 /**
- * Failure accounting for one feature: after [limit] failures within one process the feature is
- * switched off for the rest of the session (its hooks pass through).
+ * 单个功能的进程内熔断器：委托给 DexAdapt `SafeHook.Circuit`（原子计数防并发竞态），
+ * 仅在首次达到阈值时返回 true，避免重复触发熔断通知。
  */
-internal class Circuit(private val limit: Int = 5) {
-    @Volatile
-    var failures = 0
-        private set
+internal class Circuit(private val limit: Int = DexSafeHook.Circuit.DEFAULT_LIMIT) {
+    private val delegate = DexSafeHook.Circuit(limit)
 
     @Volatile
     var lastError: Throwable? = null
         private set
 
-    val open: Boolean get() = failures >= limit
+    val failures: Int get() = delegate.failures
+    val open: Boolean get() = delegate.isOpen
 
+    @Synchronized
     fun record(error: Throwable): Boolean {
+        if (delegate.isOpen) return false
         lastError = error
-        failures++
-        return failures == limit
+        return delegate.recordFailure()
     }
 }
 
-internal fun runHook(chain: XposedInterface.Chain, active: () -> Boolean, onFailure: (Throwable) -> Unit, body: (HookCall) -> Any?): Any? {
+internal fun runHook(
+    chain: XposedInterface.Chain,
+    active: () -> Boolean,
+    onFailure: (Throwable) -> Unit,
+    featureId: String = "",
+    symbolId: String = "",
+    activeStack: ActiveHookStack? = null,
+    body: (HookCall) -> Any?,
+): Any? {
     if (!active()) return chain.proceed()
     val call = ChainCall(chain)
-    return try {
-        body(call)
-    } catch (t: ChainCall.HostThrew) {
-        throw t.original
-    } catch (_: SkipHook) {
-        if (call.proceeded) call.result else chain.proceed()
-    } catch (t: Throwable) {
-        onFailure(t)
-        call.hostError?.let { throw it }
-        if (call.proceeded) call.result else chain.proceed()
+    return DexSafeHook.execute(
+        featureId = featureId,
+        symbolId = symbolId,
+        call = call.delegate,
+        activeStack = activeStack,
+        onError = onFailure,
+    ) {
+        try {
+            body(call)
+        } catch (_: SkipHook) {
+            throw DexSafeHook.SkipHook()
+        }
     }
 }

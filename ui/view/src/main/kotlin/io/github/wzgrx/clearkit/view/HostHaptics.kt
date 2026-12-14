@@ -53,9 +53,19 @@ object HostHaptics {
 
     fun perform(view: View?, kind: HostHaptic, enabled: Boolean = true) {
         if (!enabled || view == null) return
+        val ctx = try {
+            view.context
+        } catch (_: Exception) {
+            null
+        }
+        if (HostMotionPolicy.isReduceMotion(ctx)) return
         val constant = resolveConstant(kind)
-        if (!view.performHapticFeedback(constant)) {
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        try {
+            if (!view.performHapticFeedback(constant) && constant != HapticFeedbackConstants.CLOCK_TICK) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+        } catch (_: Exception) {
+            // 隔离 OEM 宿主 View 或定制 ROM 抛出的触觉反馈异常。
         }
     }
 }

@@ -28,7 +28,7 @@ implementation("io.github.wzgrx.clearkit:clearkit-view")
 在 ClearKit 根目录执行 `./gradlew publishToMavenLocal`，业务模块即可通过 BOM 统一对齐版本引入（含 sources jar）：
 
 ```kotlin
-implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.5.0"))
+implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.6.0"))
 implementation("io.github.wzgrx.clearkit:clearkit-ui")
 implementation("io.github.wzgrx.clearkit:clearkit-view")
 ```
@@ -46,7 +46,7 @@ implementation("io.github.wzgrx.clearkit:clearkit-view")
 | `icons` | `ClearIcons`：90+ 枚 24×24、2px 圆头统一线条图标（方向性图标自动 `autoMirror = true` 支持 RTL） |
 | `components` | 声明式与卡片流（`ClearCardGroup`、`LazyListScope.clearCardItems(pullUpGap)`、`CardSurface`、`ClearDivider`、`LazyCardRow`、`MetricTile`、`StackedMetricBar`、`ClearCompactField`）；高频业务与编辑（`ClearPinyinMatcher`、`ClearConfirmHost` / `LocalClearConfirm`、`ClearRestartBar`、`ClearHideTiles`、`ClearColorPicker` / `ClearColorSwatchGrid`、`ClearOrderChipPicker` / `ClearReorderableActionCard`、`ClearSecureTextField`、`ClearTextField(TextFieldState)`、`ClearEditDialog` / `ClearOptionDialog` / `ClearNumberDialog`、`ClearRuleListEditor`、`ClearConfigDiffPreview`）；首页与证据（`ClearProblemHeroCard`、`HeroCarousel` / `ClearHeroRankTile` / `ClearHeroBarTile`、`ClearDiffHighlightCard`、`ClearBeforeAfterCard`、`ClearEvidenceBarCard`、`ClearTimelineCard`）；诊断与日志（`ClearLogViewer`、`ClearIncidentCard`、`ClearLogFilterBar`、`SeverityBadge`、`StatusDot`、`ClearCodeBlock`、`ClearLogRow`、`ClearStackTraceCard`）；抽屉/弹窗/提示（`ClearLazySheet`、`ClearSheet(confirmDismiss, scrollable, paneTitle)`、`ClearEditSheet`、`ClearConfirmSheet`、`ClearDialog`、`InputDialog`、`ClearToastHost`（退场快照 + `LiveRegionMode`））；列表/交互（`SwitchRow`/`NavRow`/`ListRow`/`CheckboxRow`/`SliderRow`/`ClearSlider`/`ClearStepper`/`Segmented`/`SplitButton`/`PillButton(loading)`/`ClearSearchablePicker`/`ClearMultiSearchablePicker`/`ClearChipGroup` 等） |
 | `preview` | `LivePreviewCanvas` v2（`PreviewCompareMode` `ORIGINAL/SAVED/DRAFT` 三态对比、`PhonePreviewFrame`、`PreviewEvidenceGrid`、`KEYBOARD`/`LIST` 样式、`Modifier.Node` 零重组脉冲与 `PreviewPagerStage(horizontalMode)` 横滑/全景切换）、`ClearCapsulePreviewBox`（悬浮胶囊拖拽/贴边沙盒）与 `SchematicKit` 全套 |
-| `shell` | `ClearShell`（`rememberSaveable` 路由栈 + `ClearShellController` + `toastState` + `singleEntryRoute` + `onExit` + `doubleBackToExitText` + `deferGlassMs` + `bottomDock` + `floatingOverlay` + `maxMediumContentWidth` + 内置 `ClearConfirmHost`）、`LocalActiveTabKey` / `LocalTabVisible` / `LocalTabReselect` / `LocalBottomOverlayInset` / `BindScrollBackdropBudget`、`AdaptiveListDetail`、`LocalFoldingPosture`、`CollapsingPageHeader`、`Navigator`（`popUpTo`/`popWithResult`/`consumeResult`）、`PageStack`（防穿透 + 有符号预测返回） |
+| `shell` | `ClearShell`（`rememberSaveable` 路由栈 + `ClearShellController` + `toastState` + `singleEntryRoute` + `onExit` + `doubleBackToExitText` + `deferGlassMs` + `bottomDock` + `floatingOverlay` + `maxMediumContentWidth` + 内置 `ClearConfirmHost`）、`LocalActiveTabKey` / `LocalTabVisible` / `LocalTabReselect` / `LocalBottomOverlayInset` / `BindScrollBackdropBudget`、`AdaptiveListDetail`、`LocalFoldingPosture`、`CollapsingPageHeader`、`Navigator`（`popUpTo`/`popWithResult`/`consumeResult`/`consumeResultTyped`）、`PageStack`（防穿透 + 有符号预测返回） |
 
 ---
 
@@ -80,7 +80,7 @@ LivePreviewCanvas(
 
 ## 4. 宿主端（View）：`io.github.wzgrx.clearkit.view`
 
-详细文档与安全纪律见 [../docs/12-host-view-kit.md](../docs/12-host-view-kit.md)。核心能力（v2.5.0）：
+详细文档与安全纪律见 [../docs/12-host-view-kit.md](../docs/12-host-view-kit.md)。核心能力（v2.6.0）：
 - **配色 1:1 对齐、抗宿主污染与动效策略**：`clearViewColors(..., highContrast)`、`ViewAccent.from(seedArgb)`（含极端种子对比度保护）、`ClearViewPreviewPalette`、`HostContextIsolation`（Theme 隔离 + 抗 `AndroidAutoSize` + `viewContext` 百倍加速）、`HostMotionPolicy`（动效减敏 + 模糊动态降级）、`HostIcons` / `HostVectorDrawable` / `HostIconView`（24×24 纯 Canvas 矢量图标）、`HostBackDispatcherCompat`（API 33–36 返回分发）、`HostOverlayStack` + `HostTouchGate` + `HostDecorLayers`、`HostPinyinMatcher`、`HostWallpaperPalette`。
 - **生产级宿主浮层与导航容器**：`HostFloatingCapsule`（拖藏+撤销/IME 避让/2×2 图标/`raise()`/TalkBack `ACTION_HIDE`）、`HostFloatingLifecycleTracker` / `HostFloatingColdStart` / `HostPageDelivery`、`HostFloatingPositionStore`（跨进程 `FileChannel.lock` 原子持久化）、锚定 `HostToolPanel`（1/2/3/auto 列重排 + 双角缩放 + Sticky Footer）、多页可导航 `HostNavPanel`（路由栈 + 视差转场 + 行内搜索 + `PanelDialogLayer` + `HostMenuScrollView`）、跨 Activity 顶卡 `HostAdaptCard`、纯 View 交互示意图 `HostPreviewView`。
 - **加固基础弹层与全套控件**：防键盘高度卡死的 `HostDialog`（含 `singleChoice`/`multiChoice`/`textInput`/`numberInput`/`threeAction`/`dismissOwned`）、带 `ProgressToken` 所有权令牌的 `HostToast`、防连点含拼音搜索 `HostSheet.picker`/`multiPicker`、API 30+ `HostInsets.installImeAnimation` 与升级版 `HostUi`（`card(rows)`、`ToggleRow`、`compactTarget`、`hideChip`、`HostProgressBarView`、`HostPagedSlice` + `pagerBar`、API 36 无障碍代理、RTL `switchThumb` 与原地更新芯片组）。

@@ -12,9 +12,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,8 +29,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 
-/** 校验数值字符串是否合法且落在 `[min, max]` 区间内（纯函数，可 JVM 单测）。 */
+private const val MAX_EXACT_DOUBLE_INT = 9_007_199_254_740_992L // 2^53
+
+/** 校验数值字符串是否合法且落在 `[min, max]` 区间内（纯函数，可 JVM 单测；v2.6.0 补齐精确整数比较与非有限边界守卫）。 */
 fun validateNumberInput(
     raw: String,
     min: Double? = null,
@@ -36,35 +43,66 @@ fun validateNumberInput(
     integerOnly: Boolean = false,
     unit: String = "",
 ): String? {
+    if ((min != null && !min.isFinite()) || (max != null && !max.isFinite())) {
+        return "范围配置无效"
+    }
+    if (min != null && max != null && min > max) {
+        return "范围配置无效"
+    }
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return "请输入数值"
-    val parsed: Double = if (integerOnly) {
-        val iv = trimmed.toLongOrNull() ?: return "请输入整数"
-        iv.toDouble()
-    } else {
-        val dv = trimmed.toDoubleOrNull() ?: return "请输入有效数字"
-        if (!dv.isFinite()) return "请输入有效数字"
-        dv
-    }
     val suffix = if (unit.isNotEmpty()) " $unit" else ""
+    if (integerOnly) {
+        val iv = trimmed.toLongOrNull() ?: return "请输入整数"
+        if (iv !in -MAX_EXACT_DOUBLE_INT..MAX_EXACT_DOUBLE_INT) {
+            return "整数超出可精确表示范围"
+        }
+        val minCeil = min?.let { ceil(it) }
+        val maxFloor = max?.let { floor(it) }
+        if (minCeil != null && maxFloor != null && minCeil > maxFloor) {
+            return "范围内无可用整数"
+        }
+        if (minCeil != null) {
+            if (minCeil > MAX_EXACT_DOUBLE_INT.toDouble() || (minCeil >= -MAX_EXACT_DOUBLE_INT.toDouble() && iv < minCeil.toLong())) {
+                return "不能小于 ${formatBound(minCeil, true)}$suffix"
+            }
+        }
+        if (maxFloor != null) {
+            if (maxFloor < -MAX_EXACT_DOUBLE_INT.toDouble() || (maxFloor <= MAX_EXACT_DOUBLE_INT.toDouble() && iv > maxFloor.toLong())) {
+                return "不能大于 ${formatBound(maxFloor, true)}$suffix"
+            }
+        }
+        return null
+    }
+    val parsed = trimmed.toDoubleOrNull() ?: return "请输入有效数字"
+    if (!parsed.isFinite()) return "请输入有效数字"
     if (min != null && parsed < min) {
-        val bound = formatBound(min, integerOnly)
+        val bound = formatBound(min, false)
         return "不能小于 $bound$suffix"
     }
     if (max != null && parsed > max) {
-        val bound = formatBound(max, integerOnly)
+        val bound = formatBound(max, false)
         return "不能大于 $bound$suffix"
     }
     return null
 }
 
-private fun formatBound(value: Double, integerOnly: Boolean): String =
-    if (integerOnly || value == value.toLong().toDouble()) value.toLong().toString() else value.toString()
+private fun formatBound(value: Double, integerOnly: Boolean): String {
+    if (!value.isFinite()) return "—"
+    return if (integerOnly) {
+        value.toLong().toString()
+    } else if (abs(value) <= MAX_EXACT_DOUBLE_INT.toDouble() && value == value.toLong().toDouble()) {
+        value.toLong().toString()
+    } else {
+        value.toString()
+    }
+}
 
 /**
- * 通用文本值编辑对话框（v2.5.0）：
+ * 通用文本值编辑对话框（v2.5.0 / v2.6.0）：
  * - 基于 `rememberSaveable(stateSaver = TextFieldValue.Saver)` 完整保护中文拼音 IME 组字与旋转恢复；
- * - 支持快捷预设芯片 [presets]、自定义校验 [validate]、自动聚焦与可选「恢复默认」第三按钮。
+ * - 支持快捷预设芯片 [presets]、自定义校验 [validate]、自动聚焦与可选「恢复默认」第三按钮；
+ * - 提交时对当前最新文本快照重新校验，杜绝使用过期错误状态。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -105,9 +143,10 @@ fun ClearEditDialog(
 
     fun submit() {
         touched = true
-        if (error == null) {
+        val snapshot = tfv.text
+        if (validate(snapshot) == null) {
             haptics.perform(ClearHaptic.CONFIRM)
-            onConfirm(tfv.text)
+            onConfirm(snapshot)
         } else {
             haptics.perform(ClearHaptic.REJECT)
         }
@@ -194,9 +233,9 @@ fun ClearEditDialog(
 }
 
 /**
- * 通用单选 / 多选选项对话框（v2.5.0）：
+ * 通用单选 / 多选选项对话框（v2.5.0 / v2.6.0）：
  * - 单选模式点选即回调确认并关闭；
- * - 多选模式内置全选 / 反选快捷胶囊与底部确认栏；可选搜索框（接入拼音匹配）与「恢复默认」按钮。
+ * - 多选模式内置全选 / 反选快捷胶囊与底部确认栏；关闭搜索时自动清空过滤词，实时感知可变候选列表变动。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -216,8 +255,16 @@ fun <T> ClearOptionDialog(
     dismissText: String = "取消",
 ) {
     var query by remember { mutableStateOf("") }
+    LaunchedEffect(searchable) {
+        if (!searchable) query = ""
+    }
     var draft by remember(selectedValues) { mutableStateOf(selectedValues) }
-    val filtered = remember(options, query) { filterPickerOptions(options, query) }
+    val latestSearchable by rememberUpdatedState(searchable)
+    val filtered by remember(options) {
+        derivedStateOf {
+            filterPickerOptions(options.toList(), if (latestSearchable) query else "")
+        }
+    }
     val haptics = Clear.haptics
 
     ClearDialog(
@@ -336,8 +383,8 @@ fun <T> ClearOptionDialog(
 }
 
 /**
- * 通用数值编辑对话框（v2.5.0，支持整数与小数）：
- * 内置快捷预设芯片、实时 `[min, max]` 区间校验、单位后缀 [unit] 与可选「恢复默认」第三按钮。
+ * 通用数值编辑对话框（v2.5.0 / v2.6.0，支持整数与小数）：
+ * 内置快捷预设芯片、精确整数与有限区间校验、单位后缀 [unit] 与可选「恢复默认」第三按钮。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -358,7 +405,9 @@ fun ClearNumberDialog(
     dismissText: String = "取消",
     autoFocus: Boolean = true,
 ) {
-    val initialText = remember(initialValue, integerOnly) { formatBound(initialValue, integerOnly) }
+    val initialText = remember(initialValue, integerOnly) {
+        if (initialValue.isFinite()) formatBound(initialValue, integerOnly) else ""
+    }
     var tfv by rememberSaveable(initialText, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initialText, TextRange(initialText.length)))
     }
@@ -380,24 +429,44 @@ fun ClearNumberDialog(
 
     fun submit() {
         touched = true
-        if (error == null) {
-            val parsed = tfv.text.trim().toDoubleOrNull() ?: return
-            haptics.perform(ClearHaptic.CONFIRM)
-            onConfirm(if (integerOnly) parsed.toLong().toDouble() else parsed)
-        } else {
+        val snapshot = tfv.text
+        if (validateNumberInput(snapshot, min = min, max = max, integerOnly = integerOnly, unit = unit) != null) {
             haptics.perform(ClearHaptic.REJECT)
+            return
         }
+        val trimmed = snapshot.trim()
+        val parsed = if (integerOnly) {
+            trimmed.toLongOrNull()?.toDouble()
+        } else {
+            trimmed.toDoubleOrNull()?.takeIf { it.isFinite() }
+        }
+        if (parsed == null) {
+            haptics.perform(ClearHaptic.REJECT)
+            return
+        }
+        haptics.perform(ClearHaptic.CONFIRM)
+        onConfirm(parsed)
     }
 
-    val rangeHint = remember(min, max, unit, integerOnly) {
+    val safeMin = min?.takeIf { it.isFinite() }
+    val safeMax = max?.takeIf { it.isFinite() }
+    val rangeHint = remember(safeMin, safeMax, unit, integerOnly) {
         val suffix = if (unit.isNotEmpty()) " $unit" else ""
+        val displayMin = safeMin?.let { if (integerOnly) ceil(it) else it }
+        val displayMax = safeMax?.let { if (integerOnly) floor(it) else it }
         when {
-            min != null && max != null -> "范围：${formatBound(min, integerOnly)} ~ ${formatBound(max, integerOnly)}$suffix"
-            min != null -> "最小：${formatBound(min, integerOnly)}$suffix"
-            max != null -> "最大：${formatBound(max, integerOnly)}$suffix"
+            displayMin != null && displayMax != null && displayMin <= displayMax ->
+                "范围：${formatBound(displayMin, integerOnly)} ~ ${formatBound(displayMax, integerOnly)}$suffix"
+            displayMin != null && displayMax == null ->
+                "最小：${formatBound(displayMin, integerOnly)}$suffix"
+            displayMax != null && displayMin == null ->
+                "最大：${formatBound(displayMax, integerOnly)}$suffix"
             else -> null
         }
     }
+
+    val safePresets = remember(presets) { presets.filter { it.first.isFinite() } }
+    val safeDefault = defaultValue?.takeIf { it.isFinite() }
 
     ClearDialog(
         title = title,
@@ -422,8 +491,8 @@ fun ClearNumberDialog(
                         height = 44.dp,
                     )
                 }
-                if (defaultValue != null) {
-                    val defaultText = formatBound(defaultValue, integerOnly)
+                if (safeDefault != null) {
+                    val defaultText = formatBound(safeDefault, integerOnly)
                     if (tfv.text.trim() != defaultText) {
                         PillButton(
                             text = "$resetText ($defaultText${if (unit.isNotEmpty()) " $unit" else ""})",
@@ -441,17 +510,17 @@ fun ClearNumberDialog(
         },
     ) {
         Spacer(Modifier.height(12.dp))
-        if (presets.isNotEmpty()) {
+        if (safePresets.isNotEmpty()) {
             val currentParsed = tfv.text.trim().toDoubleOrNull()
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                presets.forEach { (presetVal, label) ->
+                safePresets.forEach { (presetVal, label) ->
                     val presetStr = formatBound(presetVal, integerOnly)
                     ClearChip(
                         label = label,
-                        selected = currentParsed != null && kotlin.math.abs(currentParsed - presetVal) < 1e-6,
+                        selected = currentParsed != null && currentParsed.isFinite() && abs(currentParsed - presetVal) < 1e-6,
                         onClick = {
                             touched = true
                             tfv = TextFieldValue(presetStr, TextRange(presetStr.length))

@@ -17,8 +17,8 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.File
 
 /**
- * 【宿主】里的界面截图（设置窗、工具盘），改界面时在电脑上看。只在 `-Pbc.shots=<输出目录>` 时跑：
- * `./gradlew :hook:ui:testDebugUnitTest --tests '*HostShotsTest*' -Pbc.shots=/tmp/shots`。
+ * 【宿主】里的界面截图（设置窗、工具盘），改界面时在电脑上看。只在 `-Pmod.shots=<输出目录>` 时跑：
+ * `./gradlew :hook:ui:testDebugUnitTest --tests '*HostShotsTest*' -Pmod.shots=/tmp/shots`。
  */
 @RunWith(org.robolectric.RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -36,7 +36,7 @@ class HostShotsTest {
         override fun openApp(activity: Activity, route: String?) = Unit
     }
 
-    private fun out(): File? = System.getProperty("bc.shots").orEmpty().takeIf { it.isNotEmpty() }?.let { File(it).apply { mkdirs() } }
+    private fun out(): File? = System.getProperty("mod.shots").orEmpty().takeIf { it.isNotEmpty() }?.let { File(it).apply { mkdirs() } }
 
     private fun capture(view: View, file: File) {
         val w = view.width.takeIf { it > 0 } ?: 780

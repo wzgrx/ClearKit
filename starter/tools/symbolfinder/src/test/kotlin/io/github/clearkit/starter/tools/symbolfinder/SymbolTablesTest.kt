@@ -1,9 +1,9 @@
 package io.github.clearkit.starter.tools.symbolfinder
 
-import io.github.wzgrx.dexadapt.dexlib.DexIndex
 import io.github.clearkit.starter.model.HostBuild
 import io.github.clearkit.starter.symbols.SymbolCatalog
 import io.github.wzgrx.dexadapt.SymbolTable
+import io.github.wzgrx.dexadapt.dexlib.DexIndex
 import io.github.wzgrx.dexadapt.resolve.MarginReport
 import io.github.wzgrx.dexadapt.resolve.SymbolMargin
 import org.junit.Assert.assertEquals
@@ -13,9 +13,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Re-resolves the catalog against the real host APKs and checks that the committed tables are
- * current and complete. Skipped when HOST_APK_DIR is not set (the APKs are not in the repo) —
- * except under `HOST_REQUIRE_APKS=1` (scripts/verify.sh full gate), where a missing APK fails.
+ * 重新用真实宿主 APK 解析符号目录，核对仓库内提交的符号表是否最新且无缺失。
+ * 未设置 HOST_APK_DIR 时跳过；设置 `HOST_REQUIRE_APKS=1`（完整门禁）时缺 APK 直接失败。
  */
 class SymbolTablesTest {
     private val apkDir = System.getenv("HOST_APK_DIR")?.let(::File)?.takeIf { it.isDirectory }
@@ -27,7 +26,7 @@ class SymbolTablesTest {
         if (required) HostBuild.entries.forEach { assertTrue("完整门禁缺 ${it.label} 的安装包：${apkFor(it, apkDir!!)}", apkFor(it, apkDir).isFile) }
         val builds = buildsWithApk(apkDir)
         assumeTrue("没有【宿主】安装包（HOST_APK_DIR），跳过", builds.isNotEmpty())
-        val margins = LinkedHashMap<Long, List<SymbolMargin>>()
+        val margins = LinkedHashMap<HostBuild, List<SymbolMargin>>()
         val tables = LinkedHashMap<HostBuild, SymbolTable>()
         for (build in builds) {
             val resolver = Resolver(DexIndex.load(apkFor(build, apkDir!!)), build)
@@ -36,13 +35,13 @@ class SymbolTablesTest {
             val committed = javaClass.classLoader!!.getResourceAsStream(SymbolTable.resourcePath(build.versionCode))
                 ?.bufferedReader()?.use { SymbolTable.fromJson(it.readText()) }
             assertEquals("${build.label} table is stale: run :tools:symbolfinder:run", generated, committed)
-            margins[build.versionCode] = resolver.margins(SymbolCatalog.all)
+            margins[build] = resolver.margins(SymbolCatalog.all)
             tables[build] = generated
         }
         // 余量只提示、不算失败：哪些查询的唯一性只靠一个条件（下个版本最容易失效），以及 margin.json 是否过期。
         val warning = StringBuilder("WARNING 单点依赖的查询（不影响通过，见 symbols/margin.json）：\n")
-        margins.forEach { (vc, list) -> warning.append(Resolver.marginSummary(HostBuild.entries.first { it.versionCode == vc }.label, list).lines().first()).append('\n') }
-        val report = MarginReport.of(SymbolCatalog.fingerprint, margins)
+        margins.forEach { (build, list) -> warning.append(Resolver.marginSummary(build.label, list).lines().first()).append('\n') }
+        val report = MarginReport.ofBuilds(SymbolCatalog.fingerprint, margins.mapKeys { AdaptMatrix.build(it.key) })
         val committedMargin = javaClass.classLoader!!.getResourceAsStream(MarginReport.RESOURCE)?.bufferedReader()?.use { MarginReport.fromJson(it.readText()) }
         if (committedMargin != report) warning.append("WARNING symbols/margin.json 过期：运行 :tools:symbolfinder:run 重新生成\n")
         val matrix = File("../../${AdaptMatrix.PATH}").takeIf { it.isFile }?.readText()

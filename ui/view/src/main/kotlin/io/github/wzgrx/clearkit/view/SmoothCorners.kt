@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.view.View
 import kotlin.math.min
 
 /**
@@ -24,7 +25,7 @@ object SmoothCornerMath {
     /** 三次 Bézier 逼近圆弧并向超椭圆微调的张力系数。 */
     const val HANDLE_RATIO = 0.58f
 
-    /** 按矩形宽高安全夹紧四角半径，保证任意退化尺寸下永不产生重叠或 NaN。 */
+    /** 按矩形宽高安全夹紧四角半径，保证任意退化尺寸、NaN 或无穷输入下永不产生重叠或 NaN。 */
     fun clampRadii(
         width: Float,
         height: Float,
@@ -33,18 +34,23 @@ object SmoothCornerMath {
         bottomRight: Float,
         bottomLeft: Float,
     ): FloatArray {
-        val w = width.coerceAtLeast(0f)
-        val h = height.coerceAtLeast(0f)
+        val w = if (width.isFinite()) width.coerceAtLeast(0f) else 0f
+        val h = if (height.isFinite()) height.coerceAtLeast(0f) else 0f
         if (w <= 0f || h <= 0f) return floatArrayOf(0f, 0f, 0f, 0f)
-        var tl = topLeft.coerceAtLeast(0f)
-        var tr = topRight.coerceAtLeast(0f)
-        var br = bottomRight.coerceAtLeast(0f)
-        var bl = bottomLeft.coerceAtLeast(0f)
-        val topScale = if (tl + tr > w) w / (tl + tr) else 1f
-        val botScale = if (bl + br > w) w / (bl + br) else 1f
-        val leftScale = if (tl + bl > h) h / (tl + bl) else 1f
-        val rightScale = if (tr + br > h) h / (tr + br) else 1f
-        val s = min(min(topScale, botScale), min(leftScale, rightScale)).coerceIn(0f, 1f)
+        val maxCorner = min(w, h)
+        var tl = if (topLeft.isFinite()) topLeft.coerceIn(0f, maxCorner) else 0f
+        var tr = if (topRight.isFinite()) topRight.coerceIn(0f, maxCorner) else 0f
+        var br = if (bottomRight.isFinite()) bottomRight.coerceIn(0f, maxCorner) else 0f
+        var bl = if (bottomLeft.isFinite()) bottomLeft.coerceIn(0f, maxCorner) else 0f
+        val topSum = tl.toDouble() + tr.toDouble()
+        val botSum = bl.toDouble() + br.toDouble()
+        val leftSum = tl.toDouble() + bl.toDouble()
+        val rightSum = tr.toDouble() + br.toDouble()
+        val topScale = if (topSum > w.toDouble()) w.toDouble() / topSum else 1.0
+        val botScale = if (botSum > w.toDouble()) w.toDouble() / botSum else 1.0
+        val leftScale = if (leftSum > h.toDouble()) h.toDouble() / leftSum else 1.0
+        val rightScale = if (rightSum > h.toDouble()) h.toDouble() / rightSum else 1.0
+        val s = min(min(topScale, botScale), min(leftScale, rightScale)).coerceIn(0.0, 1.0).toFloat()
         tl *= s
         tr *= s
         br *= s
@@ -52,10 +58,15 @@ object SmoothCornerMath {
         return floatArrayOf(tl, tr, br, bl)
     }
 
-    /** 计算单边允许的平滑起弧外延距离（不超过所在边半长）。 */
+    /** 计算单边允许的平滑起弧外延距离（不超过所在边半长，防御 NaN 与无穷值）。 */
     fun smoothExtent(radius: Float, availableHalfSpan: Float): Float {
-        if (radius <= 0f || availableHalfSpan <= 0f) return 0f
-        return min(radius * SMOOTHING_EXTEND, availableHalfSpan)
+        val safeRadius = if (radius.isFinite()) radius else 0f
+        val safeHalf = if (availableHalfSpan.isFinite()) availableHalfSpan else 0f
+        if (safeRadius <= 0f || safeHalf <= 0f) return 0f
+        val extended = (safeRadius.toDouble() * SMOOTHING_EXTEND.toDouble())
+            .coerceAtMost(safeHalf.toDouble())
+            .toFloat()
+        return if (extended.isFinite()) extended.coerceAtLeast(0f) else safeHalf
     }
 
     /** 将 G² 连续曲率圆角矩形写入目标 [Path]。 */
@@ -68,9 +79,12 @@ object SmoothCornerMath {
         bottomLeft: Float,
     ) {
         out.reset()
+        if (!rect.left.isFinite() || !rect.top.isFinite() || !rect.right.isFinite() || !rect.bottom.isFinite()) {
+            return
+        }
         val w = rect.width()
         val h = rect.height()
-        if (w <= 0f || h <= 0f) return
+        if (!w.isFinite() || !h.isFinite() || w <= 0f || h <= 0f) return
         val r = clampRadii(w, h, topLeft, topRight, bottomRight, bottomLeft)
         val tl = r[0]
         val tr = r[1]
@@ -128,13 +142,54 @@ object SmoothCornerMath {
         }
         out.close()
     }
+
+    /**
+     * 计算 API 28–32 硬件裁剪回退轮廓参数 `[left, top, right, bottom, radius]`（100% JVM 可单测）：
+     * 完整支持统一圆角、仅顶圆角与仅底圆角偏移，避免仅底圆角退化为直角。
+     */
+    internal fun computeCompatOutline(
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+        topLeft: Float,
+        topRight: Float,
+        bottomRight: Float,
+        bottomLeft: Float,
+    ): FloatArray {
+        val width = (right - left).coerceAtLeast(0)
+        val height = (bottom - top).coerceAtLeast(0)
+        val maxR = min(width, height) * 0.5f
+        val tl = if (topLeft.isFinite()) topLeft.coerceAtLeast(0f) else 0f
+        val tr = if (topRight.isFinite()) topRight.coerceAtLeast(0f) else 0f
+        val br = if (bottomRight.isFinite()) bottomRight.coerceAtLeast(0f) else 0f
+        val bl = if (bottomLeft.isFinite()) bottomLeft.coerceAtLeast(0f) else 0f
+        val uniform = tl == tr && tr == br && br == bl
+        if (uniform) {
+            return floatArrayOf(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), tl.coerceIn(0f, maxR))
+        }
+        val avgTop = min(tl, tr).coerceIn(0f, maxR)
+        val avgBot = min(bl, br).coerceIn(0f, maxR)
+        return when {
+            bl == 0f && br == 0f && avgTop > 0f -> {
+                floatArrayOf(left.toFloat(), top.toFloat(), right.toFloat(), (bottom + avgTop.toInt()).toFloat(), avgTop)
+            }
+            tl == 0f && tr == 0f && avgBot > 0f -> {
+                floatArrayOf(left.toFloat(), (top - avgBot.toInt()).toFloat(), right.toFloat(), bottom.toFloat(), avgBot)
+            }
+            else -> {
+                val fallbackR = maxOf(avgTop, avgBot)
+                floatArrayOf(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), fallbackR)
+            }
+        }
+    }
 }
 
 /**
  * 宿主端零依赖 G² 连续曲率圆角背景（规范 v2.3.0）：
  * - 使用三次 Bézier 超椭圆路径渲染顺滑过渡圆角，支持统一半径与四角独立半径（如 28dp 顶圆角抽屉）；
  * - Android 13+ 通过 `Outline.setPath` 提供硬件级真 G² 轮廓裁切（配合 `View.clipToOutline = true`），
- *   Android 9–12 自动无缝回退至 `Outline.setRoundRect` 保持稳定硬件裁剪。
+ *   Android 9–12 自动无缝回退至 `Outline.setRoundRect` 保持稳定硬件裁剪（含仅顶/仅底圆角）。
  */
 class SmoothRoundRectDrawable(
     fillColor: Int,
@@ -145,15 +200,20 @@ class SmoothRoundRectDrawable(
     strokeColor: Int? = null,
     private val strokeWidthPx: Float = 0f,
 ) : Drawable() {
+    private val safeStrokeWidthPx: Float = if (strokeWidthPx.isFinite()) strokeWidthPx.coerceAtLeast(0f) else 0f
+    private var baseFillColor: Int = fillColor
+    private var baseFillAlpha: Int = (fillColor ushr 24) and 0xFF
+    private val baseStrokeAlpha: Int = if (strokeColor != null && safeStrokeWidthPx > 0f) (strokeColor ushr 24) and 0xFF else 0
+
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = fillColor
     }
-    private val strokePaint: Paint? = if (strokeColor != null && strokeWidthPx > 0f) {
+    private val strokePaint: Paint? = if (strokeColor != null && safeStrokeWidthPx > 0f) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             color = strokeColor
-            strokeWidth = strokeWidthPx
+            strokeWidth = safeStrokeWidthPx
         }
     } else {
         null
@@ -164,6 +224,9 @@ class SmoothRoundRectDrawable(
     private val boundsF = RectF()
     private val strokeBoundsF = RectF()
     private var alphaByte = 255
+    private var autoMirrored = false
+    private var hasLayoutDirUpdate = false
+    private var lastLayoutDirection = View.LAYOUT_DIRECTION_LTR
 
     constructor(
         fillColor: Int,
@@ -172,34 +235,44 @@ class SmoothRoundRectDrawable(
         strokeWidthPx: Float = 0f,
     ) : this(fillColor, radiusPx, radiusPx, radiusPx, radiusPx, strokeColor, strokeWidthPx)
 
+    init {
+        applyPaintAlphas()
+    }
+
     fun setFillColor(color: Int) {
-        if (fillPaint.color != color) {
+        if (baseFillColor != color) {
+            baseFillColor = color
+            baseFillAlpha = (color ushr 24) and 0xFF
             fillPaint.color = color
+            applyPaintAlphas()
             invalidateSelf()
         }
+    }
+
+    override fun setAutoMirrored(mirrored: Boolean) {
+        if (autoMirrored != mirrored) {
+            autoMirrored = mirrored
+            rebuildPaths()
+            invalidateSelf()
+        }
+    }
+
+    override fun isAutoMirrored(): Boolean = autoMirrored
+
+    override fun onLayoutDirectionChanged(layoutDirection: Int): Boolean {
+        hasLayoutDirUpdate = true
+        lastLayoutDirection = layoutDirection
+        if (!autoMirrored) return false
+        if (topLeftPx == topRightPx && bottomLeftPx == bottomRightPx) return false
+        rebuildPaths()
+        invalidateSelf()
+        return true
     }
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
         boundsF.set(bounds)
-        SmoothCornerMath.buildPath(fillPath, boundsF, topLeftPx, topRightPx, bottomRightPx, bottomLeftPx)
-        if (strokePaint != null) {
-            val half = strokeWidthPx * 0.5f
-            strokeBoundsF.set(
-                boundsF.left + half,
-                boundsF.top + half,
-                (boundsF.right - half).coerceAtLeast(boundsF.left + half),
-                (boundsF.bottom - half).coerceAtLeast(boundsF.top + half),
-            )
-            SmoothCornerMath.buildPath(
-                strokePath,
-                strokeBoundsF,
-                (topLeftPx - half).coerceAtLeast(0f),
-                (topRightPx - half).coerceAtLeast(0f),
-                (bottomRightPx - half).coerceAtLeast(0f),
-                (bottomLeftPx - half).coerceAtLeast(0f),
-            )
-        }
+        rebuildPaths()
     }
 
     override fun draw(canvas: Canvas) {
@@ -209,11 +282,15 @@ class SmoothRoundRectDrawable(
     }
 
     override fun setAlpha(alpha: Int) {
-        alphaByte = alpha.coerceIn(0, 255)
-        fillPaint.alpha = alphaByte
-        strokePaint?.alpha = alphaByte
-        invalidateSelf()
+        val clamped = alpha.coerceIn(0, 255)
+        if (alphaByte != clamped) {
+            alphaByte = clamped
+            applyPaintAlphas()
+            invalidateSelf()
+        }
     }
+
+    override fun getAlpha(): Int = alphaByte
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         fillPaint.colorFilter = colorFilter
@@ -226,21 +303,80 @@ class SmoothRoundRectDrawable(
 
     override fun getOutline(outline: Outline) {
         if (bounds.isEmpty) return
-        val uniform = topLeftPx == topRightPx && topRightPx == bottomRightPx && bottomRightPx == bottomLeftPx
+        val r = resolvedCornerRadii()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !fillPath.isEmpty) {
             outline.setPath(fillPath)
-        } else if (uniform) {
-            val maxR = min(bounds.width(), bounds.height()) * 0.5f
-            outline.setRoundRect(bounds, topLeftPx.coerceIn(0f, maxR))
         } else {
-            val maxR = min(bounds.width(), bounds.height()) * 0.5f
-            val avgTop = min(topLeftPx, topRightPx).coerceIn(0f, maxR)
-            if (bottomLeftPx == 0f && bottomRightPx == 0f && avgTop > 0f) {
-                outline.setRoundRect(bounds.left, bounds.top, bounds.right, bounds.bottom + avgTop.toInt(), avgTop)
-            } else {
-                outline.setRoundRect(bounds, avgTop)
-            }
+            val spec = SmoothCornerMath.computeCompatOutline(
+                left = bounds.left,
+                top = bounds.top,
+                right = bounds.right,
+                bottom = bounds.bottom,
+                topLeft = r[0],
+                topRight = r[1],
+                bottomRight = r[2],
+                bottomLeft = r[3],
+            )
+            outline.setRoundRect(
+                spec[0].toInt(),
+                spec[1].toInt(),
+                spec[2].toInt(),
+                spec[3].toInt(),
+                spec[4],
+            )
         }
-        outline.alpha = if (alphaByte >= 255) 1f else alphaByte / 255f
+        val effectiveFillAlpha = effectiveFillAlpha()
+        outline.alpha = if (effectiveFillAlpha >= 255) 1f else effectiveFillAlpha / 255f
+    }
+
+    internal fun effectiveFillAlpha(): Int = (baseFillAlpha * alphaByte + 127) / 255
+
+    internal fun effectiveStrokeAlpha(): Int =
+        if (strokePaint != null) (baseStrokeAlpha * alphaByte + 127) / 255 else 0
+
+    internal fun resolvedCornerRadii(): FloatArray {
+        val dir = if (hasLayoutDirUpdate) lastLayoutDirection else layoutDirection
+        val mirror = autoMirrored && dir == View.LAYOUT_DIRECTION_RTL
+        return if (mirror) {
+            floatArrayOf(topRightPx, topLeftPx, bottomLeftPx, bottomRightPx)
+        } else {
+            floatArrayOf(topLeftPx, topRightPx, bottomRightPx, bottomLeftPx)
+        }
+    }
+
+    private fun applyPaintAlphas() {
+        fillPaint.alpha = effectiveFillAlpha()
+        strokePaint?.alpha = effectiveStrokeAlpha()
+    }
+
+    private fun rebuildPaths() {
+        if (boundsF.width() <= 0f || boundsF.height() <= 0f) {
+            fillPath.reset()
+            strokePath.reset()
+            return
+        }
+        val r = resolvedCornerRadii()
+        val tl = r[0]
+        val tr = r[1]
+        val br = r[2]
+        val bl = r[3]
+        SmoothCornerMath.buildPath(fillPath, boundsF, tl, tr, br, bl)
+        if (strokePaint != null) {
+            val half = safeStrokeWidthPx * 0.5f
+            strokeBoundsF.set(
+                boundsF.left + half,
+                boundsF.top + half,
+                (boundsF.right - half).coerceAtLeast(boundsF.left + half),
+                (boundsF.bottom - half).coerceAtLeast(boundsF.top + half),
+            )
+            SmoothCornerMath.buildPath(
+                strokePath,
+                strokeBoundsF,
+                (if (tl.isFinite()) tl - half else 0f).coerceAtLeast(0f),
+                (if (tr.isFinite()) tr - half else 0f).coerceAtLeast(0f),
+                (if (br.isFinite()) br - half else 0f).coerceAtLeast(0f),
+                (if (bl.isFinite()) bl - half else 0f).coerceAtLeast(0f),
+            )
+        }
     }
 }

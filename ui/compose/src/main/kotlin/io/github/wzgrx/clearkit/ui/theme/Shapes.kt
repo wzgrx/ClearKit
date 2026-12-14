@@ -55,6 +55,7 @@ data class ClearShapeTokens(
     val r9: RoundedRectangularShape = RoundedRectangle(9.dp, style)
     val r10: RoundedRectangularShape = RoundedRectangle(10.dp, style)
     val r13: RoundedRectangularShape = RoundedRectangle(13.dp, style)
+    private val r28: RoundedRectangularShape = RoundedRectangle(Radius.sheet, style)
 
     /** 任意圆角半径的连续曲率矩形（高频标准半径命中预分配单例，零重组分配）。 */
     fun rounded(radius: Dp): RoundedRectangularShape = when (radius) {
@@ -71,6 +72,7 @@ data class ClearShapeTokens(
         Radius.small -> small
         Radius.card -> card
         Radius.hero -> hero
+        Radius.sheet -> r28
         else -> RoundedRectangle(radius, style)
     }
 

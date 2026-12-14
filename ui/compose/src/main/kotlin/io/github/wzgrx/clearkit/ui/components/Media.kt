@@ -18,27 +18,47 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.Space
 
-/** 细进度条：浅灰轨道上一段强调色。 */
+/** 归一化进度值到 `[0f, 1f]`，将 `NaN` / `±Infinity` 安全回退为 `0f`（纯函数，可 JVM 单测）。 */
+internal fun normalizeProgressFraction(progress: Float): Float =
+    if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+
+/** 细进度条：浅灰轨道上一段强调色；守卫 `NaN`/无穷并提供标准无障碍 `progressBarRangeInfo`。 */
 @Composable
 fun ProgressBar(progress: Float, modifier: Modifier = Modifier) {
     val c = Clear.colors
     val pill = Clear.shapes.pill
-    Box(modifier.fillMaxWidth().height(6.dp).clip(pill).background(c.muted)) {
-        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp).clip(pill).background(c.accent))
+    val safe = normalizeProgressFraction(progress)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(pill)
+            .background(c.muted)
+            .semantics(mergeDescendants = true) {
+                progressBarRangeInfo = ProgressBarRangeInfo(safe, 0f..1f)
+            },
+    ) {
+        Box(Modifier.fillMaxWidth(safe).height(6.dp).clip(pill).background(c.accent))
     }
 }
 
@@ -69,7 +89,7 @@ fun ProgressCard(icon: ImageVector, title: String, trailing: String?, line: Stri
         }
         if (line != null) Text(line, style = Clear.type.label, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (progress != null) ProgressBar(progress)
-        if (action != null && onAction != null) PillButton(action, onAction, style = PillStyle.Tonal, height = 36.dp)
+        if (action != null && onAction != null) PillButton(action, onAction, style = PillStyle.Tonal, height = 40.dp)
     }
 }
 
@@ -77,8 +97,17 @@ fun ProgressCard(icon: ImageVector, title: String, trailing: String?, line: Stri
 @Composable
 fun BoxScope.CoverBadge(text: String) {
     Text(
-        text, fontSize = 11.sp, lineHeight = 18.sp, color = Color.White, maxLines = 1,
-        modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Clear.shapes.rounded(6.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp),
+        text,
+        style = Clear.type.micro,
+        color = Color.White,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(6.dp)
+            .clip(Clear.shapes.rounded(6.dp))
+            .background(Color.Black.copy(alpha = 0.68f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 
@@ -92,27 +121,57 @@ fun CoverCard(
     cover: @Composable BoxScope.() -> Unit,
 ) {
     val c = Clear.colors
+    val haptics = Clear.haptics
+    val shape = Clear.shapes.small
     Column(
-        modifier.fillMaxWidth().clip(Clear.shapes.small).background(c.surface)
-            .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick),
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.surface)
+            .lightCardHairline(shape, c.line, c.isDark)
+            .combinedClickable(
+                role = Role.Button,
+                onLongClick = onLongClick?.let { cb ->
+                    {
+                        haptics.perform(ClearHaptic.LONG_PRESS)
+                        cb()
+                    }
+                },
+                onClick = onClick,
+            ),
     ) {
         Box(Modifier.fillMaxWidth().background(c.muted), contentAlignment = Alignment.Center, content = cover)
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = Clear.type.label, fontWeight = FontWeight.Bold, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(meta, fontSize = 11.sp, lineHeight = 15.sp, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta, style = Clear.type.micro, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** 两列（或 [columns] 列）错落排列：依次分到各列，每列从上往下排。放在页面内容里，不另外滚动。 */
+/** 按列数将条目线性分桶（纯函数，可 JVM 单测）。 */
+internal fun <T> partitionMasonryColumns(items: List<T>, columns: Int): List<List<T>> {
+    val cols = columns.coerceAtLeast(1)
+    return List(cols) { ArrayList<T>() }.also { lists ->
+        items.forEachIndexed { idx, value ->
+            lists[idx % cols].add(value)
+        }
+    }
+}
+
+/** 两列（或 [columns] 列）错落排列：单次线性分桶至各列，每列从上往下排；兼容 `SnapshotStateList` 原地增删。放在页面内容里，不另外滚动。 */
 @Composable
 fun <T> MasonryColumns(items: List<T>, columns: Int = 2, item: @Composable (T) -> Unit) {
     val cols = columns.coerceAtLeast(1)
     CloseCard()
+    val buckets by remember(items, cols) {
+        derivedStateOf {
+            partitionMasonryColumns(items.toList(), cols)
+        }
+    }
     Row(Modifier.padding(horizontal = LocalHorizontalGutter.current).padding(bottom = Space.card), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-        repeat(cols) { col ->
+        buckets.forEach { bucket ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items.filterIndexed { i, _ -> i % cols == col }.forEach { item(it) }
+                bucket.forEach { item(it) }
             }
         }
     }
@@ -173,8 +232,17 @@ fun ThumbBox(badge: String? = null, content: @Composable BoxScope.() -> Unit) {
         content()
         if (badge != null) {
             Text(
-                badge, fontSize = 11.sp, lineHeight = 15.sp, color = Color.White, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(s.rounded(4.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 4.dp),
+                badge,
+                style = Clear.type.micro,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(3.dp)
+                    .clip(s.rounded(4.dp))
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
     }

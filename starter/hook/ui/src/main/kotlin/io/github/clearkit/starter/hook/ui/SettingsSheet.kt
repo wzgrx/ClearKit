@@ -43,6 +43,27 @@ interface SettingsStore {
     /** 写一项；[value] 为 null 时恢复默认。[done] 在主线程回调：null = 成功，否则是原因。 */
     fun write(setting: Setting<*>, value: Any?, done: (String?) -> Unit)
 
+    /** 一次批量写多项（示意图联动等场景）；默认顺序回退到 [write]，宿主实现可一次经桥接原子提交。 */
+    fun writeBatch(values: Map<Setting<*>, Any>, reset: Collection<Setting<*>> = emptyList(), done: (String?) -> Unit) {
+        val entries = values.entries.map { it.key to it.value as Any? } + reset.map { it to null }
+        if (entries.isEmpty()) {
+            done(null)
+            return
+        }
+        var idx = 0
+        fun next() {
+            if (idx >= entries.size) {
+                done(null)
+                return
+            }
+            val (s, v) = entries[idx++]
+            write(s, v) { err ->
+                if (err != null) done(err) else next()
+            }
+        }
+        next()
+    }
+
     /** 这次运行里改过、要重开【宿主】才生效的键。 */
     val pendingRestart: Set<String>
 
@@ -211,19 +232,26 @@ class SettingsSheet(
             return
         }
         val grouped = hits.take(MAX_RESULTS).groupBy { SettingPages.pageTitle(it.key) }
-        grouped.forEach { (pageTitle, list) ->
-            host.addView(ui.sectionLabel("$pageTitle · ${list.size} 项"))
-            val rows = list.map { s -> buildSettingControl(ui, s, pageTitle, nav) {} }
-            host.addView(
-                ui.card(rows),
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = ui.dp(12)
-                },
-            )
+        val resultsHost = LinearLayout(ui.viewContext).apply { orientation = LinearLayout.VERTICAL }
+        fun redrawResults() {
+            resultsHost.removeAllViews()
+            grouped.forEach { (pageTitle, list) ->
+                resultsHost.addView(ui.sectionLabel("$pageTitle · ${list.size} 项"))
+                val rows = list.map { s -> buildSettingControl(ui, s, pageTitle, nav, ::redrawResults) }
+                resultsHost.addView(
+                    ui.card(rows),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = ui.dp(12)
+                    },
+                )
+            }
+            if (hits.size > MAX_RESULTS) {
+                resultsHost.addView(ui.text("只显示前 $MAX_RESULTS 项，换个更具体的词", ViewType.CAPTION, colors.textSecondary))
+            }
+            syncRestartFooter(nav)
         }
-        if (hits.size > MAX_RESULTS) {
-            host.addView(ui.text("只显示前 $MAX_RESULTS 项，换个更具体的词", ViewType.CAPTION, colors.textSecondary))
-        }
+        host.addView(resultsHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        redrawResults()
     }
 
     private fun buildPreviewRow(ui: HostUi, page: PagePreviews.Page, nav: HostNavController): View {
@@ -281,7 +309,7 @@ class SettingsSheet(
                 val curIdx = s.options.indexOfFirst { it.id == curId }.coerceAtLeast(0)
                 if (s.options.size <= 3 && s.options.sumOf { it.label.length } <= 14) {
                     labeledBlock(ui, s.title, summary, ui.segmented(s.options.map { it.label }, curIdx) { i ->
-                        save(s, s.options[i].id, nav)
+                        save(s, s.options[i].id, nav) { ok -> if (!ok) onRefresh() }
                     })
                 } else {
                     ui.actionRow(
@@ -334,7 +362,7 @@ class SettingsSheet(
                 } else {
                     val idx = s.presets.indexOfFirst { it == cur }.coerceAtLeast(0)
                     labeledBlock(ui, s.title, summary, ui.chipRow(s.presets.map { "$it" }, idx) { i ->
-                        save(s, s.presets[i], nav)
+                        save(s, s.presets[i], nav) { ok -> if (!ok) onRefresh() }
                     })
                 }
             }
@@ -362,8 +390,9 @@ class SettingsSheet(
                 val row = LinearLayout(ui.viewContext).apply { orientation = LinearLayout.HORIZONTAL }
                 val chips = fixedOrCatalog.map { (id, label) ->
                     ui.hideChip(label, hidden = id in current) { hidden ->
-                        if (hidden) current += id else current -= id
-                        save(s, current.toSet(), nav)
+                        val latest = (store.value(s) as? Set<*>)?.map { it.toString() }?.toSet() ?: s.default
+                        val candidate = if (hidden) latest + id else latest - id
+                        save(s, candidate, nav) { ok -> if (!ok) onRefresh() }
                     }
                 }
                 chips.forEachIndexed { idx, chip ->
@@ -377,8 +406,9 @@ class SettingsSheet(
                 }
                 return labeledBlock(ui, s.title, listOfNotNull(summary, "点一下隐藏，再点恢复").joinToString(" · "), hScroll)
             }
+            val visibleIds = fixedOrCatalog.map { it.first }.toSet()
             val selectedIndices = fixedOrCatalog.indices.filter { fixedOrCatalog[it].first in current }.toSet()
-            return ui.actionRow(title = s.title, summary = summary, value = "已选 ${selectedIndices.size} 项") {
+            return ui.actionRow(title = s.title, summary = summary, value = "已选 ${current.size} 项") {
                 HostDialog.multiChoice(
                     activity = activity,
                     title = s.title,
@@ -387,8 +417,11 @@ class SettingsSheet(
                     colors = colors,
                     subtitle = summary,
                 ) { nextIndices ->
-                    val nextSet = nextIndices.mapNotNull { fixedOrCatalog.getOrNull(it)?.first }.toSet()
-                    save(s, nextSet, nav) { ok -> if (ok) onRefresh() }
+                    // 提交可见目录的增删差量，保留存储里当前目录暂时缺失的历史 ID
+                    val latest = (store.value(s) as? Set<*>)?.map { it.toString() }?.toSet() ?: s.default
+                    val preserved = latest - visibleIds
+                    val picked = nextIndices.mapNotNull { fixedOrCatalog.getOrNull(it)?.first }.toSet()
+                    save(s, preserved + picked, nav) { ok -> if (ok) onRefresh() }
                 }
             }
         }
@@ -499,11 +532,12 @@ class SettingsSheet(
 
     private fun writeAll(changes: Map<Setting<*>, Any>, nav: HostNavController, done: () -> Unit) {
         if (changes.isEmpty()) return
-        var left = changes.size
-        changes.forEach { (st, value) ->
-            save(st, value, nav) {
-                if (--left == 0) done()
+        store.writeBatch(changes) { error ->
+            if (error != null) {
+                HostToast.show(activity, colors, "没改成", error, tone = HostToastTone.DANGER)
             }
+            syncRestartFooter(nav)
+            done()
         }
     }
 

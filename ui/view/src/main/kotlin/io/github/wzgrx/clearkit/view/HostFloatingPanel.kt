@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,6 +13,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -134,7 +136,32 @@ object HostFloatingPanelMath {
         return rawPct.coerceIn(floor, MAX_OPACITY_PCT)
     }
 
-    /** 双底角缩放计算：支持左下角（同步左移 `left`）与右下角，严格夹紧在安全视口与最小尺寸内。 */
+    /** 结合真实可用视口上限夹紧浮窗宽高，避免小窗口/分屏/键盘下最小尺寸突破视口边界。 */
+    internal fun clampPanelSize(
+        requestedWidthPx: Int,
+        requestedHeightPx: Int,
+        minWidthPx: Int,
+        minHeightPx: Int,
+        visLeft: Int,
+        visTop: Int,
+        visRight: Int,
+        visBottom: Int,
+        marginPx: Int,
+    ): Pair<Int, Int> {
+        val spanW = (visRight - visLeft).coerceAtLeast(1)
+        val spanH = (visBottom - visTop).coerceAtLeast(1)
+        val padX = if (spanW > marginPx * 2) marginPx else 0
+        val padY = if (spanH > marginPx * 2) marginPx else 0
+        val availW = (spanW - padX * 2).coerceAtLeast(1)
+        val availH = (spanH - padY * 2).coerceAtLeast(1)
+        val effectiveMinW = minOf(minWidthPx.coerceAtLeast(1), availW)
+        val effectiveMinH = minOf(minHeightPx.coerceAtLeast(1), availH)
+        val w = requestedWidthPx.coerceIn(effectiveMinW, availW)
+        val h = requestedHeightPx.coerceIn(effectiveMinH, availH)
+        return w to h
+    }
+
+    /** 双底角缩放计算：支持左下角（同步左移 `left`）与右下角，真实视口作为硬上限，最小尺寸在小窗口下安全降级。 */
     fun computeDualCornerResize(
         fromLeftCorner: Boolean,
         startLeftPx: Int,
@@ -151,22 +178,34 @@ object HostFloatingPanelMath {
         marginPx: Int,
         currentTopPx: Int,
     ): Triple<Int, Int, Int> {
-        val safeLeft = visLeft + marginPx
-        val safeRight = (visRight - marginPx).coerceAtLeast(safeLeft + minWidthPx)
-        val safeBottom = (visBottom - marginPx).coerceAtLeast(visTop + marginPx + minHeightPx)
-        val maxH = (safeBottom - currentTopPx).coerceAtLeast(minHeightPx)
-        val newH = (startHeightPx + dyPx).coerceIn(minHeightPx, maxH)
+        val spanW = (visRight - visLeft).coerceAtLeast(1)
+        val spanH = (visBottom - visTop).coerceAtLeast(1)
+        val padX = if (spanW > marginPx * 2) marginPx else 0
+        val padY = if (spanH > marginPx * 2) marginPx else 0
+        val safeLeft = visLeft + padX
+        val safeRight = (visRight - padX).coerceAtLeast(safeLeft + 1)
+        val safeTop = visTop + padY
+        val safeBottom = (visBottom - padY).coerceAtLeast(safeTop + 1)
+
+        val availableW = (safeRight - safeLeft).coerceAtLeast(1)
+        val availableH = (safeBottom - safeTop).coerceAtLeast(1)
+        val effectiveMinW = minOf(minWidthPx.coerceAtLeast(1), availableW)
+        val effectiveMinH = minOf(minHeightPx.coerceAtLeast(1), availableH)
+
+        val clampedTop = currentTopPx.coerceIn(safeTop, (safeBottom - effectiveMinH).coerceAtLeast(safeTop))
+        val maxH = (safeBottom - clampedTop).coerceIn(effectiveMinH, availableH)
+        val newH = (startHeightPx + dyPx).coerceIn(effectiveMinH, maxH)
 
         return if (fromLeftCorner) {
-            val fixedRight = (startLeftPx + startWidthPx).coerceAtMost(safeRight)
-            val maxW = (fixedRight - safeLeft).coerceAtLeast(minWidthPx)
-            val newW = (startWidthPx - dxPx).coerceIn(minWidthPx, maxW)
+            val fixedRight = (startLeftPx + startWidthPx).coerceIn(safeLeft + effectiveMinW, safeRight)
+            val maxW = (fixedRight - safeLeft).coerceIn(effectiveMinW, availableW)
+            val newW = (startWidthPx - dxPx).coerceIn(effectiveMinW, maxW)
             val newLeft = (fixedRight - newW).coerceIn(safeLeft, (safeRight - newW).coerceAtLeast(safeLeft))
             Triple(newLeft, newW, newH)
         } else {
-            val clampedLeft = startLeftPx.coerceIn(safeLeft, (safeRight - minWidthPx).coerceAtLeast(safeLeft))
-            val maxW = (safeRight - clampedLeft).coerceAtLeast(minWidthPx)
-            val newW = (startWidthPx + dxPx).coerceIn(minWidthPx, maxW)
+            val clampedLeft = startLeftPx.coerceIn(safeLeft, (safeRight - effectiveMinW).coerceAtLeast(safeLeft))
+            val maxW = (safeRight - clampedLeft).coerceIn(effectiveMinW, availableW)
+            val newW = (startWidthPx + dxPx).coerceIn(effectiveMinW, maxW)
             Triple(clampedLeft, newW, newH)
         }
     }
@@ -183,10 +222,12 @@ object HostFloatingPanelMath {
         visBottom: Int,
         marginPx: Int,
     ): Pair<Float, Float> {
-        val minX = visLeft + marginPx
-        val maxX = (visRight - widthPx - marginPx).coerceAtLeast(minX)
-        val minY = visTop + marginPx
-        val maxY = (visBottom - heightPx - marginPx).coerceAtLeast(minY)
+        val padX = if (visRight - visLeft > marginPx * 2) marginPx else 0
+        val padY = if (visBottom - visTop > marginPx * 2) marginPx else 0
+        val minX = visLeft + padX
+        val maxX = (visRight - widthPx - padX).coerceAtLeast(minX)
+        val minY = visTop + padY
+        val maxY = (visBottom - heightPx - padY).coerceAtLeast(minY)
         val nx = if (maxX > minX) ((leftPx - minX).toFloat() / (maxX - minX)).coerceIn(0f, 1f) else 0.5f
         val ny = if (maxY > minY) ((topPx - minY).toFloat() / (maxY - minY)).coerceIn(0f, 1f) else 0.5f
         return nx to ny
@@ -204,12 +245,16 @@ object HostFloatingPanelMath {
         visBottom: Int,
         marginPx: Int,
     ): Pair<Int, Int> {
-        val minX = visLeft + marginPx
-        val maxX = (visRight - widthPx - marginPx).coerceAtLeast(minX)
-        val minY = visTop + marginPx
-        val maxY = (visBottom - heightPx - marginPx).coerceAtLeast(minY)
-        val x = (minX + ((maxX - minX) * normX.coerceIn(0f, 1f)).toInt()).coerceIn(minX, maxX)
-        val y = (minY + ((maxY - minY) * normY.coerceIn(0f, 1f)).toInt()).coerceIn(minY, maxY)
+        val padX = if (visRight - visLeft > marginPx * 2) marginPx else 0
+        val padY = if (visBottom - visTop > marginPx * 2) marginPx else 0
+        val minX = visLeft + padX
+        val maxX = (visRight - widthPx - padX).coerceAtLeast(minX)
+        val minY = visTop + padY
+        val maxY = (visBottom - heightPx - padY).coerceAtLeast(minY)
+        val safeNormX = if (normX.isFinite()) normX.coerceIn(0f, 1f) else 0.5f
+        val safeNormY = if (normY.isFinite()) normY.coerceIn(0f, 1f) else 0.5f
+        val x = (minX + ((maxX - minX) * safeNormX).toInt()).coerceIn(minX, maxX)
+        val y = (minY + ((maxY - minY) * safeNormY).toInt()).coerceIn(minY, maxY)
         return x to y
     }
 }
@@ -233,6 +278,7 @@ class HostFloatingPanel private constructor(
     private var dismissed = false
     private var dismissFinished = false
     private var cleanupFn: (() -> Unit)? = null
+    private var onLockChanged: ((Boolean) -> Unit)? = null
     private var headerView: LinearLayout? = null
     private var titleView: TextView? = null
     private var subtitleView: TextView? = null
@@ -258,6 +304,12 @@ class HostFloatingPanel private constructor(
 
     fun setLocked(lock: Boolean) {
         locked = lock
+        if (lock) {
+            // 拖拽途中锁定面板时立即清理临时视觉偏移，避免永久残留错位。
+            panelRoot.translationX = 0f
+            panelRoot.translationY = 0f
+            onLockChanged?.invoke(true)
+        }
     }
 
     fun setOpacityPct(rawPct: Int, dragging: Boolean = false) {
@@ -269,6 +321,8 @@ class HostFloatingPanel private constructor(
             panelRoot.setLayerType(targetLayer, null)
         }
         panelRoot.animate().cancel()
+        panelRoot.scaleX = 1f
+        panelRoot.scaleY = 1f
         panelRoot.alpha = alpha
         if (!dragging) scheduleIdleFade()
     }
@@ -320,6 +374,8 @@ class HostFloatingPanel private constructor(
         if (dismissed) return
         main.removeCallbacks(idleFadeTask)
         panelRoot.animate().cancel()
+        panelRoot.scaleX = 1f
+        panelRoot.scaleY = 1f
         panelRoot.alpha = currentOpacityPct / 100f
         scheduleIdleFade()
     }
@@ -332,7 +388,11 @@ class HostFloatingPanel private constructor(
     }
 
     companion object {
-        @SuppressLint("ClickableViewAccessibility")
+        private const val ACTION_RESIZE_GROW_ID = 0x434B0011
+        private const val ACTION_RESIZE_SHRINK_ID = 0x434B0012
+        private const val RESIZE_STEP_DP = 24
+
+        @SuppressLint("ClickableViewAccessibility", "RtlHardcoded")
         fun show(
             activity: Activity,
             colors: ClearViewColors,
@@ -353,9 +413,9 @@ class HostFloatingPanel private constructor(
 
             fun safeViewport(): Rect {
                 val rect = HostInsets.safeViewport(activity, includeIme = true)
-                val top = maxOf(rect.top, ui.dp(24))
-                val right = maxOf(rect.right, rect.left + ui.dp(220))
-                val bottom = maxOf(rect.bottom, top + ui.dp(180))
+                val right = maxOf(rect.right, rect.left)
+                val bottom = maxOf(rect.bottom, rect.top)
+                val top = maxOf(rect.top, ui.dp(24)).coerceAtMost(bottom)
                 return Rect(rect.left, top, right, bottom)
             }
 
@@ -384,10 +444,17 @@ class HostFloatingPanel private constructor(
             }
 
             val vis = safeViewport()
-            val availW = (vis.width() - marginPx * 2).coerceAtLeast(ui.dp(config.minWidthDp))
-            val availH = (vis.height() - marginPx * 2).coerceAtLeast(ui.dp(config.minHeightDp))
-            val initW = ui.dp(config.initialWidthDp).coerceIn(ui.dp(config.minWidthDp), availW)
-            val initH = ui.dp(config.initialHeightDp).coerceIn(ui.dp(config.minHeightDp), availH)
+            val (initW, initH) = HostFloatingPanelMath.clampPanelSize(
+                requestedWidthPx = ui.dp(config.initialWidthDp),
+                requestedHeightPx = ui.dp(config.initialHeightDp),
+                minWidthPx = ui.dp(config.minWidthDp),
+                minHeightPx = ui.dp(config.minHeightDp),
+                visLeft = vis.left,
+                visTop = vis.top,
+                visRight = vis.right,
+                visBottom = vis.bottom,
+                marginPx = marginPx,
+            )
             val (initX, initY) = HostFloatingPanelMath.denormalizePosition(
                 normX = config.initialNormX,
                 normY = config.initialNormY,
@@ -406,7 +473,8 @@ class HostFloatingPanel private constructor(
                 isClickable = true
                 elevation = ui.dpF(10f)
             }
-            val panelLp = FrameLayout.LayoutParams(initW, initH, Gravity.TOP or Gravity.START).apply {
+            // 浮窗物理坐标系统一使用 TOP|LEFT，与 leftMargin/rawX 保持严格一致，彻底修复 RTL 跳变。
+            val panelLp = FrameLayout.LayoutParams(initW, initH, Gravity.TOP or Gravity.LEFT).apply {
                 leftMargin = initX
                 topMargin = initY
             }
@@ -512,24 +580,33 @@ class HostFloatingPanel private constructor(
             var draggingHeader = false
 
             fun commitHeaderDrag(lp: FrameLayout.LayoutParams, notify: Boolean) {
-                if (draggingHeader && !instance.locked) {
+                val shouldCommit = draggingHeader && !instance.locked
+                if (shouldCommit) {
                     lp.leftMargin = dragTargetLeft
                     lp.topMargin = dragTargetTop
-                    panelRoot.translationX = 0f
-                    panelRoot.translationY = 0f
                     panelRoot.layoutParams = lp
-                    if (notify) {
-                        val bounds = safeViewport()
-                        val (nx, ny) = HostFloatingPanelMath.normalizePosition(
-                            lp.leftMargin, lp.topMargin, lp.width, lp.height,
-                            bounds.left, bounds.top, bounds.right, bounds.bottom, marginPx,
-                        )
-                        onGeometryChanged?.invoke(nx, ny, (lp.width / density).toInt(), (lp.height / density).toInt())
-                    }
+                }
+                panelRoot.translationX = 0f
+                panelRoot.translationY = 0f
+                if (shouldCommit && notify) {
+                    val bounds = safeViewport()
+                    val (nx, ny) = HostFloatingPanelMath.normalizePosition(
+                        lp.leftMargin, lp.topMargin, lp.width, lp.height,
+                        bounds.left, bounds.top, bounds.right, bounds.bottom, marginPx,
+                    )
+                    onGeometryChanged?.invoke(nx, ny, (lp.width / density).toInt(), (lp.height / density).toInt())
                 }
                 draggingHeader = false
                 reflow.endInteraction()
                 instance.scheduleIdleFade()
+            }
+
+            instance.onLockChanged = { isLocked ->
+                if (isLocked && draggingHeader) {
+                    draggingHeader = false
+                    headerPointers.onEnd()
+                    reflow.endInteraction()
+                }
             }
 
             header.setOnTouchListener { v, ev ->
@@ -564,10 +641,12 @@ class HostFloatingPanel private constructor(
                         }
                         if (draggingHeader && !instance.locked) {
                             val bounds = safeViewport()
-                            val minX = bounds.left + marginPx
-                            val maxX = (bounds.right - lp.width - marginPx).coerceAtLeast(minX)
-                            val minY = bounds.top + marginPx
-                            val maxY = (bounds.bottom - lp.height - marginPx).coerceAtLeast(minY)
+                            val padX = if (bounds.width() > marginPx * 2) marginPx else 0
+                            val padY = if (bounds.height() > marginPx * 2) marginPx else 0
+                            val minX = bounds.left + padX
+                            val maxX = (bounds.right - lp.width - padX).coerceAtLeast(minX)
+                            val minY = bounds.top + padY
+                            val maxY = (bounds.bottom - lp.height - padY).coerceAtLeast(minY)
                             dragTargetLeft = (dragStartLeft + dx.toInt()).coerceIn(minX, maxX)
                             dragTargetTop = (dragStartTop + dy.toInt()).coerceIn(minY, maxY)
                             panelRoot.translationX = (dragTargetLeft - dragStartLeft).toFloat()
@@ -585,8 +664,10 @@ class HostFloatingPanel private constructor(
             }
 
             if (config.resizable) {
+                val stepPx = ui.dp(RESIZE_STEP_DP).coerceAtLeast(1)
                 fun addCornerHandle(leftCorner: Boolean) {
-                    val cornerGravity = Gravity.BOTTOM or if (leftCorner) Gravity.START else Gravity.END
+                    // 双底角缩放手柄按物理左右固定，与 computeDualCornerResize 物理方向一一对应。
+                    val cornerGravity = Gravity.BOTTOM or if (leftCorner) Gravity.LEFT else Gravity.RIGHT
                     val badge = FrameLayout(ui.viewContext).apply {
                         background = GradientDrawable().apply {
                             setColor((colors.accentSoft and 0x00FFFFFF) or 0xD9000000.toInt())
@@ -608,11 +689,101 @@ class HostFloatingPanel private constructor(
                             FrameLayout.LayoutParams(ui.dp(14), ui.dp(14), Gravity.CENTER),
                         )
                     }
+                    val minWPx = ui.dp(config.minWidthDp)
+                    val minHPx = ui.dp(config.minHeightDp)
+
+                    fun applyDiscreteResize(targetHandle: View, dxPx: Int, dyPx: Int): Boolean {
+                        if (instance.locked) {
+                            HostHaptics.perform(targetHandle, HostHaptic.REJECT)
+                            return false
+                        }
+                        val lp = panelRoot.layoutParams as? FrameLayout.LayoutParams ?: return false
+                        val bounds = safeViewport()
+                        val startW = lp.width.takeIf { it > 0 } ?: panelRoot.width
+                        val startH = lp.height.takeIf { it > 0 } ?: panelRoot.height
+                        val (newLeft, newW, newH) = HostFloatingPanelMath.computeDualCornerResize(
+                            fromLeftCorner = leftCorner,
+                            startLeftPx = lp.leftMargin,
+                            startWidthPx = startW,
+                            startHeightPx = startH,
+                            dxPx = dxPx,
+                            dyPx = dyPx,
+                            visLeft = bounds.left,
+                            visTop = bounds.top,
+                            visRight = bounds.right,
+                            visBottom = bounds.bottom,
+                            minWidthPx = minWPx,
+                            minHeightPx = minHPx,
+                            marginPx = marginPx,
+                            currentTopPx = lp.topMargin,
+                        )
+                        val changed = newLeft != lp.leftMargin || newW != lp.width || newH != lp.height
+                        lp.leftMargin = newLeft
+                        lp.width = newW
+                        lp.height = newH
+                        panelRoot.layoutParams = lp
+                        instance.wakeAndScheduleIdleFade()
+                        if (changed) {
+                            HostHaptics.perform(targetHandle, HostHaptic.TICK)
+                            val (nx, ny) = HostFloatingPanelMath.normalizePosition(
+                                lp.leftMargin, lp.topMargin, lp.width, lp.height,
+                                bounds.left, bounds.top, bounds.right, bounds.bottom, marginPx,
+                            )
+                            onGeometryChanged?.invoke(nx, ny, (lp.width / density).toInt(), (lp.height / density).toInt())
+                        }
+                        return true
+                    }
+
                     val handle = FrameLayout(ui.viewContext).apply {
                         isClickable = true
                         isFocusable = true
-                        contentDescription = if (leftCorner) "左下角拖拽缩放" else "右下角拖拽缩放"
+                        contentDescription = if (leftCorner) "左下角缩放手柄，支持增大或缩小浮窗" else "右下角缩放手柄，支持增大或缩小浮窗"
                         addView(badge, FrameLayout.LayoutParams(ui.dp(24), ui.dp(24), cornerGravity))
+                        accessibilityDelegate = object : View.AccessibilityDelegate() {
+                            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                                super.onInitializeAccessibilityNodeInfo(host, info)
+                                info.addAction(
+                                    AccessibilityNodeInfo.AccessibilityAction(ACTION_RESIZE_GROW_ID, "增大浮窗尺寸"),
+                                )
+                                info.addAction(
+                                    AccessibilityNodeInfo.AccessibilityAction(ACTION_RESIZE_SHRINK_ID, "缩小浮窗尺寸"),
+                                )
+                            }
+
+                            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean = when (action) {
+                                ACTION_RESIZE_GROW_ID -> applyDiscreteResize(
+                                    host,
+                                    dxPx = if (leftCorner) -stepPx else stepPx,
+                                    dyPx = stepPx,
+                                )
+                                ACTION_RESIZE_SHRINK_ID -> applyDiscreteResize(
+                                    host,
+                                    dxPx = if (leftCorner) stepPx else -stepPx,
+                                    dyPx = -stepPx,
+                                )
+                                else -> super.performAccessibilityAction(host, action, args)
+                            }
+                        }
+                        setOnKeyListener { v, keyCode, event ->
+                            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+                            when (keyCode) {
+                                KeyEvent.KEYCODE_DPAD_LEFT -> applyDiscreteResize(v, -stepPx, 0)
+                                KeyEvent.KEYCODE_DPAD_RIGHT -> applyDiscreteResize(v, stepPx, 0)
+                                KeyEvent.KEYCODE_DPAD_UP -> applyDiscreteResize(v, 0, -stepPx)
+                                KeyEvent.KEYCODE_DPAD_DOWN -> applyDiscreteResize(v, 0, stepPx)
+                                KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS -> applyDiscreteResize(
+                                    v,
+                                    dxPx = if (leftCorner) -stepPx else stepPx,
+                                    dyPx = stepPx,
+                                )
+                                KeyEvent.KEYCODE_MINUS -> applyDiscreteResize(
+                                    v,
+                                    dxPx = if (leftCorner) stepPx else -stepPx,
+                                    dyPx = -stepPx,
+                                )
+                                else -> false
+                            }
+                        }
                     }
                     val resizePointers = FloatingPointerStream()
                     var rDownX = 0f
@@ -621,8 +792,6 @@ class HostFloatingPanel private constructor(
                     var rStartW = 0
                     var rStartH = 0
                     var resizing = false
-                    val minWPx = ui.dp(config.minWidthDp)
-                    val minHPx = ui.dp(config.minHeightDp)
 
                     handle.setOnTouchListener { v, ev ->
                         val lp = panelRoot.layoutParams as? FrameLayout.LayoutParams ?: return@setOnTouchListener false
@@ -717,24 +886,57 @@ class HostFloatingPanel private constructor(
                 {}
             }
 
-            val unobserve = HostInsets.observeInsets(overlay, includeIme = true) { _ ->
+            val applyViewportReflow: () -> Unit = {
                 reflow.requestOrDefer {
                     val bounds = safeViewport()
                     val lp = panelRoot.layoutParams as? FrameLayout.LayoutParams ?: return@requestOrDefer
-                    val maxW = (bounds.width() - marginPx * 2).coerceAtLeast(ui.dp(config.minWidthDp))
-                    val maxH = (bounds.height() - marginPx * 2).coerceAtLeast(ui.dp(config.minHeightDp))
-                    lp.width = lp.width.coerceIn(ui.dp(config.minWidthDp), maxW)
-                    lp.height = lp.height.coerceIn(ui.dp(config.minHeightDp), maxH)
-                    val minX = bounds.left + marginPx
-                    val maxX = (bounds.right - lp.width - marginPx).coerceAtLeast(minX)
-                    val minY = bounds.top + marginPx
-                    val maxY = (bounds.bottom - lp.height - marginPx).coerceAtLeast(minY)
-                    lp.leftMargin = lp.leftMargin.coerceIn(minX, maxX)
-                    lp.topMargin = lp.topMargin.coerceIn(minY, maxY)
-                    panelRoot.layoutParams = lp
+                    val (w, h) = HostFloatingPanelMath.clampPanelSize(
+                        requestedWidthPx = lp.width,
+                        requestedHeightPx = lp.height,
+                        minWidthPx = ui.dp(config.minWidthDp),
+                        minHeightPx = ui.dp(config.minHeightDp),
+                        visLeft = bounds.left,
+                        visTop = bounds.top,
+                        visRight = bounds.right,
+                        visBottom = bounds.bottom,
+                        marginPx = marginPx,
+                    )
+                    val padX = if (bounds.width() > marginPx * 2) marginPx else 0
+                    val padY = if (bounds.height() > marginPx * 2) marginPx else 0
+                    val minX = bounds.left + padX
+                    val maxX = (bounds.right - w - padX).coerceAtLeast(minX)
+                    val minY = bounds.top + padY
+                    val maxY = (bounds.bottom - h - padY).coerceAtLeast(minY)
+                    val nextLeft = lp.leftMargin.coerceIn(minX, maxX)
+                    val nextTop = lp.topMargin.coerceIn(minY, maxY)
+                    if (lp.width != w || lp.height != h || lp.leftMargin != nextLeft || lp.topMargin != nextTop) {
+                        lp.width = w
+                        lp.height = h
+                        lp.leftMargin = nextLeft
+                        lp.topMargin = nextTop
+                        panelRoot.layoutParams = lp
+                    }
                 }
             }
+
+            var lastOverlayW = overlay.width
+            var lastOverlayH = overlay.height
+            val overlayLayoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+                val newW = right - left
+                val newH = bottom - top
+                if (newW > 0 && newH > 0 && (newW != lastOverlayW || newH != lastOverlayH)) {
+                    lastOverlayW = newW
+                    lastOverlayH = newH
+                    applyViewportReflow()
+                }
+            }
+            overlay.addOnLayoutChangeListener(overlayLayoutListener)
+
+            val unobserve = HostInsets.observeInsets(overlay, includeIme = true) { _ ->
+                applyViewportReflow()
+            }
             instance.cleanupFn = {
+                overlay.removeOnLayoutChangeListener(overlayLayoutListener)
                 unobserve()
                 unregisterBack()
             }

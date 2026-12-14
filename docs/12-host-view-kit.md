@@ -1,6 +1,6 @@
 # 12 · 宿主端纯 View 套件指南（`:clearkit-view`）
 
-LSPosed / Xposed 模块在宿主 App 进程内运行时，无法安全初始化 Jetpack Compose 运行时，也无法直接读取模块 APK 的 `R.*` 资源。`:clearkit-view` 提供一整套**零 Compose、零 AndroidX、零资源依赖**的纯代码 Android View 组件，与 App 端 `:clearkit-ui` 保持像素级同源，并在 `v2.5.0` 完整补齐宿主防污染、无障碍、动效减敏与生产级容器体系。
+LSPosed / Xposed 模块在宿主 App 进程内运行时，无法安全初始化 Jetpack Compose 运行时，也无法直接读取模块 APK 的 `R.*` 资源。`:clearkit-view` 提供一整套**零 Compose、零 AndroidX、零资源依赖**的纯代码 Android View 组件，与 App 端 `:clearkit-ui` 保持像素级同源，并在 `v2.6.0` 完成全量 100% 边界硬化、无障碍、RTL 与动效减敏闭环。
 
 ---
 
@@ -20,7 +20,7 @@ implementation(project(":clearkit-view"))
 
 ---
 
-## 2. 核心模块一览（v2.5.0）
+## 2. 核心模块一览（v2.6.0）
 
 | 类 / 对象 | 职责 | 可纯 JVM 单测 |
 |---|---|---|

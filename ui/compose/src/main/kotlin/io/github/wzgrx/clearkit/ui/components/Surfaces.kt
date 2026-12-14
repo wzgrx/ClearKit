@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -122,7 +123,11 @@ fun CardSurface(
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = paddingHorizontal, vertical = paddingVertical),
     ) {
-        CompositionLocalProvider(LocalInCard provides true, LocalHorizontalGutter provides 0.dp) {
+        CompositionLocalProvider(
+            LocalInCard provides true,
+            LocalHorizontalGutter provides 0.dp,
+            LocalSuppressRowDivider provides true,
+        ) {
             content()
         }
     }
@@ -336,6 +341,10 @@ fun ClearCompactField(
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
+                .semantics {
+                    if (!label.isNullOrBlank()) contentDescription = label
+                    if (isError) error(supportingText?.takeIf { it.isNotBlank() } ?: "输入有误")
+                }
                 .heightIn(min = if (singleLine) 46.dp else 76.dp)
                 .clip(shape)
                 .background(bg)
@@ -477,7 +486,11 @@ fun LazyCardRow(
             .background(c.surface)
             .lightCardHairline(spec.shape, c.line, c.isDark, top = isFirst, bottom = isLast),
     ) {
-        CompositionLocalProvider(LocalInCard provides true, LocalHorizontalGutter provides 0.dp) {
+        CompositionLocalProvider(
+            LocalInCard provides true,
+            LocalHorizontalGutter provides 0.dp,
+            LocalSuppressRowDivider provides true,
+        ) {
             content()
         }
         if (spec.drawOuterDivider) {
@@ -534,9 +547,7 @@ fun <T> LazyListScope.clearCardItemsIndexed(
             dividerStartIndent = dividerStartIndent,
             pullUpGap = pullUpGap,
         ) {
-            CompositionLocalProvider(LocalSuppressRowDivider provides true) {
-                itemContent(idx, item)
-            }
+            itemContent(idx, item)
         }
     }
 }
@@ -549,17 +560,18 @@ data class MetricSegment(
     val label: String = "",
 )
 
-/** 将原始分段权重过滤无效值并按 [minVisualShare] 归一化，保障极小分段仍具备视觉可辨度（纯函数，可 JVM 单测）。 */
+/** 将原始分段权重过滤无效值并按 [minVisualShare] 归一化（`Double` 累计防极大有限值之和溢出，纯函数可 JVM 单测）。 */
 fun normalizeMetricWeights(
     weights: List<Float>,
     minVisualShare: Float = 0.02f,
 ): List<Float> {
     val positive = weights.filter { it.isFinite() && it > 0.0005f }
     if (positive.isEmpty()) return emptyList()
-    val total = positive.sum()
-    if (total <= 0f) return emptyList()
-    val floor = minVisualShare.coerceIn(0f, 1f / positive.size)
-    return positive.map { (it / total).coerceAtLeast(floor) }
+    val total = positive.sumOf { it.toDouble() }
+    if (!total.isFinite() || total <= 0.0) return emptyList()
+    val safeMin = if (minVisualShare.isFinite()) minVisualShare.toDouble() else 0.0
+    val floor = safeMin.coerceIn(0.0, 1.0 / positive.size.toDouble())
+    return positive.map { (it.toDouble() / total).coerceAtLeast(floor).toFloat() }
 }
 
 /** 构建 [StackedMetricBar] 的无障碍聚合描述文本（纯函数，可 JVM 单测）。 */

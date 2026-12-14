@@ -10,12 +10,16 @@ import io.github.clearkit.starter.app.ui.components.PreviewModeSwitch
 import io.github.clearkit.starter.app.ui.pages.Pages
 import io.github.clearkit.starter.app.ui.pages.needsOnboarding
 import io.github.clearkit.starter.model.preview.PagePreviews
+import io.github.wzgrx.clearkit.ui.components.ClearToastState
 import io.github.wzgrx.clearkit.ui.components.CloseCard
+import io.github.wzgrx.clearkit.ui.components.rememberClearToastState
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.shell.ClearShell
+import io.github.wzgrx.clearkit.ui.shell.ClearShellController
 import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
 import io.github.wzgrx.clearkit.ui.shell.PageFrame
 import io.github.wzgrx.clearkit.ui.shell.ShellTab
+import io.github.wzgrx.clearkit.ui.shell.rememberClearShellController
 
 private val StarterTabs = listOf(
     ShellTab("home", "首页", ClearIcons.Home),
@@ -24,11 +28,18 @@ private val StarterTabs = listOf(
 )
 
 /**
- * App 外壳：直接委托 ClearKit v2.5 `ClearShell`（120Hz `PageStack`、预测返回、平板侧边导航轨、双击返回防误退）。
+ * App 外壳：直接委托 ClearKit v2.6 `ClearShell`（120Hz `PageStack`、预测返回、平板侧边导航轨、
+ * `ClearShellController` 深链直驱与 `ClearToastState` 统一轻提示）。
  * [entry] 不为空时是从【宿主】、通知打开的单页：只显示那一页，返回即 [onExit]。
  */
 @Composable
-fun AppShell(entry: String = "", onExit: (() -> Unit)? = null) {
+fun AppShell(
+    entry: String = "",
+    onExit: (() -> Unit)? = null,
+    controller: ClearShellController = rememberClearShellController(),
+    toastState: ClearToastState = rememberClearToastState(),
+    singleEntryRoute: String? = null,
+) {
     ClearShell(
         tabs = StarterTabs,
         tabOf = Pages::tabOf,
@@ -38,6 +49,9 @@ fun AppShell(entry: String = "", onExit: (() -> Unit)? = null) {
             if (needsOnboarding()) nav.open("onboarding")
         },
         adaptive = true,
+        controller = controller,
+        toastState = toastState,
+        singleEntryRoute = singleEntryRoute,
         doubleBackToExitText = "再按一次退出【模块】",
         tab = { t -> Pages.Tab(t.key) },
         page = { route -> Pages.Page(route) },

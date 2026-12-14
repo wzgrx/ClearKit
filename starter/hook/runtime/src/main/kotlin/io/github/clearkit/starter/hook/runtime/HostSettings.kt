@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import io.github.clearkit.starter.model.settings.BoolSetting
 import io.github.clearkit.starter.model.settings.ChoiceSetting
+import io.github.clearkit.starter.model.settings.ConfigScope
 import io.github.clearkit.starter.model.settings.FloatSetting
 import io.github.clearkit.starter.model.settings.IntSetting
 import io.github.clearkit.starter.model.settings.MapSettingsReader
@@ -12,52 +13,76 @@ import io.github.clearkit.starter.model.settings.Settings
 import io.github.clearkit.starter.model.settings.SettingsReader
 import io.github.clearkit.starter.model.settings.StringSetSetting
 import io.github.clearkit.starter.model.settings.StringSetting
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Host-side settings: an immutable snapshot of the module's RemotePreferences, replaced on
- * every change notification. Hooks read [current] on hot paths, so reads never touch IPC.
+ * 宿主侧设置快照：所有写入口（[refresh]、[replace]、[applyLocal]）统一受同一把锁串行保护，
+ * 杜绝 Binder 线程与主线程并发交错丢失更新或丢版本增量；热路径读无锁直接读不可变快照。
  */
 class HostSettings(private val prefs: SharedPreferences?) : SettingsReader {
-    @Volatile
-    private var snapshot: Map<String, Any?> = read()
+    private val lock = Any()
+    private val versionCounter = AtomicInteger(0)
+    private val mainHandler: Handler? by lazy { Looper.getMainLooper()?.let(::Handler) }
 
-    /** Bumped whenever the snapshot is replaced; lets features cache values derived from settings. */
     @Volatile
-    var version: Int = 0
-        private set
+    private var remoteReadable = false
+
+    /** 免 Root 加载时没有远程设置：从 App 拉到（或从缓存读到）一次之后也算读得到。 */
+    @Volatile
+    private var pulled = false
+
+    @Volatile
+    private var snapshot: Map<String, Any?> = emptyMap()
+
+    /** 每次快照替换递增；功能据此使派生缓存失效。 */
+    val version: Int get() = versionCounter.get()
+
     private val listeners = CopyOnWriteArrayList<(changedKey: String?) -> Unit>()
 
-    // Kept as a field: SharedPreferences holds listeners weakly.
+    // 保留强引用：SharedPreferences 弱持有监听器。
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> refresh(key) }
 
     init {
-        runCatching { prefs?.registerOnSharedPreferenceChangeListener(prefListener) }
-            .onFailure { ModuleLog.w("settings change listener unavailable; changes apply after restart", it) }
+        if (prefs != null) {
+            val initial = readRemote()
+            if (initial != null) {
+                snapshot = initial
+                remoteReadable = true
+            }
+            try {
+                prefs.registerOnSharedPreferenceChangeListener(prefListener)
+            } catch (e: Exception) {
+                ModuleLog.w("settings change listener unavailable; changes apply after restart", e)
+            }
+        }
     }
 
-    /** 免 Root 加载时没有远程设置：从 App 拉到（或从缓存读到）一次之后也算读得到。 */
-    @Volatile private var pulled = false
+    /** 仅在至少一次成功读取到远端偏好或成功拉取/读到缓存后为 true；读取失败不冒充空配置。 */
+    val readable: Boolean get() = remoteReadable || pulled
 
-    val readable: Boolean get() = prefs != null || pulled
-
-    /** 读得到 LSPosed 的远程设置。 */
+    /** 是否绑定到了 LSPosed 的远程设置对象。 */
     val remote: Boolean get() = prefs != null
 
-    /** 分层配置开着时：账号覆盖（`u<UID>|键`）→ 客户端覆盖（`cn|键` / `play|键`）→ 全局值（见 ConfigScope）。 */
+    /** 分层配置开着时：账号覆盖（`u<UID>|键`）→ 客户端覆盖 → 全局值（见 [ConfigScope]）。 */
     private val reader = MapSettingsReader { key ->
         val snap = snapshot
-        if (snap[io.github.clearkit.starter.model.settings.Settings.Scope.enabled.key] == true) {
-            io.github.clearkit.starter.model.settings.ConfigScope.lookup(snap, key, client, account)
-        } else snap[key]
+        if (snap[Settings.Scope.enabled.key] == true) {
+            ConfigScope.lookup(snap, key, client, account)
+        } else {
+            snap[key]
+        }
     }
 
     companion object {
-        /** 当前客户端的配置层（cn / play），运行时启动时设置。 */
-        @Volatile var client: String? = null
+        /** 当前客户端的配置层，运行时启动时设置。 */
+        @Volatile
+        var client: String? = null
 
-        /** 当前登录账号的配置层（u<UID>），没登录为 null；账号切换时由 ScopeAccountFeature 更新。 */
-        @Volatile var account: String? = null
+        /** 当前登录账号的配置层（`u<UID>`），没登录为 null；账号切换时更新。 */
+        @Volatile
+        var account: String? = null
     }
 
     /** 在功能 install 里登记时，安装失败会自动撤销（[InstallRecorder]）。 */
@@ -74,22 +99,42 @@ class HostSettings(private val prefs: SharedPreferences?) : SettingsReader {
     }
 
     fun refresh(changedKey: String? = null) {
-        // 免 Root 加载时没有远程设置可读：保留拉来的快照，只通知一遍（例如换账号后重新按账号层取值）
-        if (prefs != null) snapshot = read()
-        version++
-        ModuleLog.d("settings pushed by framework: ${changedKey ?: "*"}")
-        notifyListeners(changedKey)
+        val shouldNotify = synchronized(lock) {
+            if (prefs != null) {
+                val fresh = readRemote()
+                if (fresh == null) {
+                    // 读取失败保留上次有效快照，绝不覆盖为空配置
+                    return
+                }
+                remoteReadable = true
+                snapshot = fresh
+            }
+            versionCounter.incrementAndGet()
+            true
+        }
+        if (shouldNotify) {
+            ModuleLog.d("settings pushed by framework: ${changedKey ?: "*"}")
+            notifyListeners(changedKey)
+        }
     }
 
-    /** Applies the settings pulled from the app (authoritative while the app is reachable). */
+    /** 应用从 App 拉取的权威快照；首次由不可读变为可读时即便为空配置也触发通知以安装默认开启功能。 */
     fun replace(values: Map<String, Any?>) {
-        pulled = true
-        if (values == snapshot) return
-        val changed = (values.keys + snapshot.keys).filter { values[it] != snapshot[it] }
-        snapshot = values
-        version++
-        notifyListeners(changed.singleOrNull())
-        ModuleLog.i("settings pulled from app: ${changed.joinToString()}")
+        val copy = HashMap(values)
+        val changedKeys: List<String>? = synchronized(lock) {
+            val wasReadable = readable
+            pulled = true
+            val prev = snapshot
+            if (wasReadable && copy == prev) return@synchronized null
+            val diff = (copy.keys + prev.keys).filter { copy[it] != prev[it] }
+            snapshot = copy
+            versionCounter.incrementAndGet()
+            diff
+        }
+        if (changedKeys != null) {
+            notifyListeners(changedKeys.singleOrNull())
+            ModuleLog.i("settings pulled from app: ${changedKeys.joinToString()}")
+        }
     }
 
     /**
@@ -98,31 +143,49 @@ class HostSettings(private val prefs: SharedPreferences?) : SettingsReader {
      */
     fun applyLocal(values: Map<String, Any?>) {
         if (values.isEmpty()) return
-        val next = HashMap(snapshot)
-        values.forEach { (k, v) -> if (v == null) next.remove(k) else next[k] = v }
-        if (next == snapshot) return
-        snapshot = next
-        version++
-        notifyListeners(values.keys.singleOrNull())
-        ModuleLog.i("settings applied from host write: ${values.keys.joinToString()}")
+        val changed = synchronized(lock) {
+            val next = HashMap(snapshot)
+            values.forEach { (k, v) -> if (v == null) next.remove(k) else next[k] = v }
+            if (next == snapshot) return@synchronized false
+            snapshot = next
+            versionCounter.incrementAndGet()
+            true
+        }
+        if (changed) {
+            notifyListeners(values.keys.singleOrNull())
+            ModuleLog.i("settings applied from host write: ${values.keys.joinToString()}")
+        }
     }
 
-    /**
-     * 监听者都在主线程收到通知：框架推送的变化（[refresh]）来自 binder 线程，而监听者大多直接改界面、
-     * 读写只在主线程用的状态。
-     */
+    /** 监听者都在主线程收到通知（退出临界区后再派发，防止死锁）。 */
     private fun notifyListeners(changedKey: String?) {
         val main = Looper.getMainLooper()
-        if (main == null || Looper.myLooper() == main) dispatch(changedKey) else Handler(main).post { dispatch(changedKey) }
+        val handler = mainHandler
+        if (main == null || handler == null || Looper.myLooper() == main) {
+            dispatch(changedKey)
+        } else {
+            handler.post { dispatch(changedKey) }
+        }
     }
 
     private fun dispatch(changedKey: String?) {
-        listeners.forEach { runCatching { it(changedKey) }.onFailure { e -> ModuleLog.w("settings listener failed", e) } }
+        for (listener in listeners) {
+            try {
+                listener(changedKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ModuleLog.w("settings listener failed", e)
+            }
+        }
     }
 
-    private fun read(): Map<String, Any?> = runCatching { prefs?.all.orEmpty() }
-        .onFailure { ModuleLog.w("settings unreadable", it) }
-        .getOrDefault(emptyMap())
+    private fun readRemote(): Map<String, Any?>? = try {
+        prefs?.all?.let { HashMap(it) }
+    } catch (e: Exception) {
+        ModuleLog.w("settings unreadable", e)
+        null
+    }
 
     override fun get(setting: BoolSetting) = reader[setting]
     override fun get(setting: IntSetting) = reader[setting]

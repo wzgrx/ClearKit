@@ -29,6 +29,11 @@ object ConfigScope {
     fun accountLayers(stored: Map<String, Any?>): List<String> =
         stored.keys.mapNotNull { split(it)?.first }.filter { accountMid(it) != null }.distinct().sorted()
 
+    fun isValidOverrideLayer(layer: String): Boolean =
+        layer != GLOBAL && (LAYERS.any { it.first == layer } || accountMid(layer) != null)
+
+    fun isValidLayer(layer: String): Boolean = layer == GLOBAL || isValidOverrideLayer(layer)
+
     fun scopable(s: Setting<*>): Boolean = s.key.substringBefore('.') !in GLOBAL_ONLY && s !in Settings.transient
 
     private val GLOBAL_ONLY = setOf("module", "scope", "appearance")
@@ -42,17 +47,26 @@ object ConfigScope {
         return raw.substring(0, i) to raw.substring(i + 1)
     }
 
-    /** 某一层的覆盖：设置键 → 值。 */
+    /** 某一层的覆盖：设置键 → 值（过滤不支持分层的全局专用设置）。 */
     fun overrides(stored: Map<String, Any?>, layer: String): Map<String, Any?> {
         if (layer == GLOBAL) return emptyMap()
         val out = LinkedHashMap<String, Any?>()
-        for ((k, v) in stored) { val (l, key) = split(k) ?: continue; if (l == layer) out[key] = v }
+        for ((k, v) in stored) {
+            val (l, key) = split(k) ?: continue
+            if (l != layer) continue
+            val setting = Settings.byKey(key)
+            if (setting != null && !scopable(setting)) continue
+            out[key] = v
+        }
         return out
     }
 
-    /** 【宿主】里读一项：账号覆盖 → 客户端覆盖 → 全局值。 */
-    fun lookup(stored: Map<String, Any?>, key: String, client: String?, account: String?): Any? =
-        account?.let { stored[key(it, key)] } ?: client?.let { stored[key(it, key)] } ?: stored[key]
+    /** 【宿主】里读一项：不支持分层的设置只读全局值；支持分层的按 账号覆盖 → 客户端覆盖 → 全局值。 */
+    fun lookup(stored: Map<String, Any?>, key: String, client: String?, account: String?): Any? {
+        val setting = Settings.byKey(key)
+        if (setting != null && !scopable(setting)) return stored[key]
+        return account?.let { stored[key(it, key)] } ?: client?.let { stored[key(it, key)] } ?: stored[key]
+    }
 
     /** 这一层实际生效的值：全局值叠上这一层的覆盖。 */
     fun effective(stored: Map<String, Any?>, layer: String?): Map<String, Any?> {

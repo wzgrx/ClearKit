@@ -211,7 +211,7 @@ private fun PageRow(title: String, summary: String, icon: ImageVector, on: Int, 
     }
 }
 
-/** 底部待重启提示条：直接委托 ClearKit v2.5 `ClearRestartBar`。 */
+/** 底部待重启提示条：直接委托 ClearKit v2.6 `ClearRestartBar`。 */
 @Composable
 fun RestartBar(count: Int) {
     val app = ModuleApp.instance
@@ -222,8 +222,9 @@ fun RestartBar(count: Int) {
         hostName = "【宿主】",
         onRestart = {
             val pkg = app.status.status.value?.hostPackage ?: HostControl.installed(context).firstOrNull()?.packageName ?: return@ClearRestartBar
+            val restartAt = System.currentTimeMillis()
             scope.launch {
-                if (HostControl.restart(context, pkg)) app.settings.clearPendingRestart()
+                if (HostControl.restart(context, pkg)) app.settings.clearPendingRestartBefore(restartAt)
                 else Toast.makeText(context, "在应用信息里点“强行停止”，再打开【宿主】，改动就会生效", Toast.LENGTH_LONG).show()
             }
         },

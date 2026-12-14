@@ -91,7 +91,7 @@ object Settings {
     /** 全部分组：新分组要加进来，App 的“功能”页按这里的顺序列。 */
     val groups: List<SettingGroup> = listOf(Module, Cleanup, Misc, Appearance, Scope)
 
-    val all: List<Setting<*>> by lazy { groups.flatMap { it.all } }
+    val all: List<Setting<*>> by lazy { groups.flatMap { it.all }.toList() }
 
     /** 一次性的请求和令牌：不是用户的配置，备份和恢复都不带。 */
     val transient: Set<Setting<*>> by lazy { setOf(Module.crashResetToken) }

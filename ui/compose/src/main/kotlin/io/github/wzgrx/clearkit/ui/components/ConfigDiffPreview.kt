@@ -88,7 +88,7 @@ fun ClearConfigDiffPreview(
     emptyText: String = "导入配置与当前设置完全一致，无需变更",
 ) {
     val c = Clear.colors
-    val summary = remember(changes, unknownKeys, rejectedKeys, skippedKeys) {
+    val summary = remember(changes.size, unknownKeys.size, rejectedKeys.size, skippedKeys.size) {
         summarizeConfigDiff(changes, unknownKeys, rejectedKeys, skippedKeys)
     }
     var showUnknown by remember { mutableStateOf(false) }
@@ -117,7 +117,12 @@ fun ClearConfigDiffPreview(
         }
 
         if (changes.isEmpty()) {
-            EmptyState(title = emptyText)
+            val resolvedEmptyText = if (summary.hasIssues && emptyText == "导入配置与当前设置完全一致，无需变更") {
+                "无有效变更（存在 ${summary.rejectedCount + summary.unknownCount} 项待检查条目）"
+            } else {
+                emptyText
+            }
+            EmptyState(title = resolvedEmptyText)
         } else {
             ClearCardGroup(title = "即将应用的变更 (${changes.size})", applyGutter = false) {
                 itemsIndexed(changes, key = { idx, item -> "${item.key}:$idx" }) { _, entry ->

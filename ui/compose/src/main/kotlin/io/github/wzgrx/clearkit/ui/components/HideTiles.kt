@@ -141,6 +141,7 @@ fun ClearHideTiles(
     val c = Clear.colors
     val haptics = Clear.haptics
     val hiddenCount = options.count { it.id in hiddenIds }
+    val restorableCount = options.count { !it.locked && it.id in hiddenIds }
     CardRow(divider) {
         Column(
             modifier = modifier
@@ -163,7 +164,7 @@ fun ClearHideTiles(
                         Badge(badge, tone = badgeTone)
                     }
                 }
-                if (hiddenCount > 0) {
+                if (restorableCount > 0) {
                     Text(
                         text = restoreAllText,
                         style = Clear.type.caption,

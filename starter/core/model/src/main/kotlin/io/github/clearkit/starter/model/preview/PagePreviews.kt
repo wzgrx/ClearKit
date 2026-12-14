@@ -115,7 +115,7 @@ object PagePreviews {
                 when {
                     t.isEmpty() -> none
                     s.format == io.github.clearkit.starter.model.settings.TextFormat.SECRET -> "已设置"
-                    s.format == io.github.clearkit.starter.model.settings.TextFormat.URL || t.contains("://") -> t.substringAfter("://").substringBefore('/').substringAfterLast('@')
+                    s.format == io.github.clearkit.starter.model.settings.TextFormat.URL || t.contains("://") -> extractHost(t)
                     s.format == io.github.clearkit.starter.model.settings.TextFormat.COLOR -> "#" + t.removePrefix("#").uppercase()
                     fmt == Fmt.LIST -> "${t.split(',').count { it.isNotBlank() }} 项"
                     t.contains('\n') -> "${t.lines().count { it.isNotBlank() }} 行"
@@ -139,7 +139,17 @@ object PagePreviews {
         }
     }
 
-    private fun trim(d: Double): String = if (d == Math.floor(d)) d.toLong().toString() else "%.2f".format(d).trimEnd('0').trimEnd('.')
+    private fun extractHost(raw: String): String {
+        val host = try {
+            java.net.URI(raw).host
+        } catch (_: Exception) {
+            null
+        }
+        return host?.takeIf { it.isNotBlank() } ?: "已设置网址"
+    }
+
+    private fun trim(d: Double): String =
+        if (d == Math.floor(d)) d.toLong().toString() else String.format(java.util.Locale.US, "%.2f", d).trimEnd('0').trimEnd('.')
 
     /** 这块能不能点：数值块只有带常用值的数字、选项不多的单选能点（点一下换下一个）。 */
     fun tappable(b: Block): Boolean {
@@ -162,7 +172,7 @@ object PagePreviews {
         val next: Pair<Setting<*>, Any>? = when (val st = bind.setting) {
             is IntSetting -> {
                 val cur = (values[st.key] as? Int) ?: st.default
-                val list = st.presets.distinct()
+                val list = st.presets.distinct().sorted()
                 (list.firstOrNull { it > cur } ?: list.first()).let { st to it }
             }
             is ChoiceSetting -> {

@@ -29,6 +29,7 @@ import re
 import shutil
 import stat
 import sys
+import tempfile
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
@@ -116,7 +117,8 @@ def derive_accent_tokens(seed_hex: str) -> dict[str, str]:
 
 def apply_accent(root: Path, package: str, seed_hex: str) -> dict[str, str]:
     t = derive_accent_tokens(seed_hex)
-    pkg_rel = Path(package.replace(".", "/"))
+    pkg_rel = Path(*package.split("."))
+    matched_files = 0
     theme_kt = root / "app" / "src" / "main" / "kotlin" / pkg_rel / "app" / "ui" / "theme" / "Theme.kt"
     if theme_kt.is_file():
         s = theme_kt.read_text(encoding="utf-8")
@@ -136,9 +138,15 @@ def apply_accent(root: Path, package: str, seed_hex: str) -> dict[str, str]:
             ("ok = Color(0xFF4FD1C5),", f"ok = Color(0xFF{t['dark_accent']}),"),
             ("hero = Color(0xFF133B38),", f"hero = Color(0xFF{t['dark_hero']}),"),
         ]
+        hits = 0
         for old, new in repl:
-            s = s.replace(old, new)
-        theme_kt.write_text(s, encoding="utf-8")
+            if old in s:
+                hits += 1
+                s = s.replace(old, new)
+        if hits == 0:
+            fail(f"--accent 未能在 {theme_kt.relative_to(root).as_posix()} 中匹配到任何强调色替换锚点")
+        theme_kt.write_text(s, encoding="utf-8", newline="\n")
+        matched_files += 1
 
     host_theme = root / "hook" / "ui" / "src" / "main" / "kotlin" / pkg_rel / "hook" / "ui" / "HostTheme.kt"
     if host_theme.is_file():
@@ -155,9 +163,18 @@ def apply_accent(root: Path, package: str, seed_hex: str) -> dict[str, str]:
             ('val onInverseAccent = c("#00302C", "#FFFFFF")', f'val onInverseAccent = c("#{t["dark_on"]}", "#{t["light_on"]}")'),
             ('val okSoft = c("#DCF1EE", "#1E3F3C")', f'val okSoft = c("#{t["light_soft"]}", "#{t["dark_soft"]}")'),
         ]
+        hits = 0
         for old, new in repl:
-            s = s.replace(old, new)
-        host_theme.write_text(s, encoding="utf-8")
+            if old in s:
+                hits += 1
+                s = s.replace(old, new)
+        if hits == 0:
+            fail(f"--accent 未能在 {host_theme.relative_to(root).as_posix()} 中匹配到任何强调色替换锚点")
+        host_theme.write_text(s, encoding="utf-8", newline="\n")
+        matched_files += 1
+
+    if matched_files == 0:
+        fail("--accent 替换失败：未在生成工程中找到 Theme.kt 或 HostTheme.kt")
     return t
 
 
@@ -176,6 +193,7 @@ def write_multi_target_guide(root: Path, name: str, code: str) -> None:
 - `:app`：聚合全部 `:target:*` 目标面板，复用 `:clearkit-ui` 的 `ClearShell(adaptive = true)`、`LazyPageFrame`、`HeroCarousel` 与 `LivePreviewCanvas`。
 """,
         encoding="utf-8",
+        newline="\n",
     )
 
 
@@ -238,7 +256,87 @@ def replacements(a):
 
 
 def rewrite_text(root: Path, pairs) -> int:
+    # 单次正则扫描替换（长键在前），避免替换结果被后续占位词再次误替换
+    ordered = sorted(pairs, key=lambda kv: len(kv[0]), reverse=True)
+    mapping = dict(ordered)
+    pattern = re.compile("|".join(re.escape(k) for k, _ in ordered)) if ordered else None
     n = 0
+    for p in root.rglob("*"):
+        if not p.is_file() or (p.suffix not in TEXT_EXT and p.name not in {"gradlew"}):
+            continue
+        raw = p.read_bytes()
+        try:
+            s_raw = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        s = s_raw.replace("\r\n", "\n").replace("\r", "\n")
+        t = pattern.sub(lambda m: mapping[m.group(0)], s) if pattern else s
+        rel_parts = p.relative_to(root).parts
+        is_bat = p.suffix.lower() == ".bat"
+        is_unix_script = p.name == "gradlew" or p.suffix == ".sh" or ".githooks" in rel_parts
+        needs_lf_fix = is_unix_script and b"\r" in raw
+        if t != s or needs_lf_fix:
+            p.write_text(t, encoding="utf-8", newline="\r\n" if is_bat else "\n")
+            if t != s:
+                n += 1
+    return n
+
+
+def move_packages(root: Path, package: str) -> int:
+    old_rel = Path("io/github/clearkit/starter")
+    new_rel = Path(*package.split("."))
+    moved = 0
+    for src_root in [d for d in root.rglob("kotlin") if d.is_dir()]:
+        old = src_root / old_rel
+        if not old.is_dir():
+            continue
+        new = src_root / new_rel
+        if old.resolve() == new.resolve():
+            continue
+        # 经同源根临时目录中转，安全支持新包名为旧包前缀或子包（如 io.github.clearkit.starter.xxx）
+        tmp_stage = Path(tempfile.mkdtemp(prefix=".pkgmove-", dir=src_root))
+        staged = tmp_stage / "pkg"
+        try:
+            shutil.move(str(old), str(staged))
+            d = old.parent
+            while d != src_root and d.is_dir() and not any(d.iterdir()):
+                d.rmdir()
+                d = d.parent
+            new.parent.mkdir(parents=True, exist_ok=True)
+            if new.exists():
+                for child in list(staged.iterdir()):
+                    shutil.move(str(child), str(new / child.name))
+            else:
+                shutil.move(str(staged), str(new))
+        finally:
+            shutil.rmtree(tmp_stage, ignore_errors=True)
+        moved += 1
+    return moved
+
+
+def _path_prefixes(posix_path: str) -> set[str]:
+    parts = [seg for seg in posix_path.split("/") if seg]
+    return {"/".join(parts[:i]) for i in range(1, len(parts) + 1)}
+
+
+def leftovers(root: Path, launch_given: bool, *, package: str = "", code: str = "", repo: str = ""):
+    bad = [OLD_PKG, "ClearStarter", "clearstarter", "【模块】", "【宿主】", "OWNER/"]
+    if launch_given:
+        bad.append("com.example.host")
+    # 避免 --code / --package / --repo 本身合法包含占位子串（如 MyClearStarter 或旧包前缀）时误杀
+    exempt_tokens: list[str] = []
+    if repo and repo != "OWNER/ClearStarter":
+        exempt_tokens.append(repo)
+    if package and package != OLD_PKG:
+        exempt_tokens.append(package)
+        exempt_tokens.append(package.replace(".", "/"))
+    if code and code != "ClearStarter":
+        exempt_tokens.append(code)
+    if code and code.lower() != "clearstarter":
+        exempt_tokens.append(code.lower())
+    exempt_tokens = sorted(set(exempt_tokens), key=len, reverse=True)
+
+    hits = []
     for p in root.rglob("*"):
         if not p.is_file() or (p.suffix not in TEXT_EXT and p.name not in {"gradlew"}):
             continue
@@ -246,52 +344,23 @@ def rewrite_text(root: Path, pairs) -> int:
             s = p.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        t = s
-        for old, new in pairs:
-            t = t.replace(old, new)
-        if t != s:
-            p.write_text(t, encoding="utf-8")
-            n += 1
-    return n
-
-
-def move_packages(root: Path, package: str) -> int:
-    old_rel = Path("io/github/clearkit/starter")
-    new_rel = Path(package.replace(".", "/"))
-    moved = 0
-    for src_root in [d for d in root.rglob("kotlin") if d.is_dir()]:
-        old = src_root / old_rel
-        if not old.is_dir():
-            continue
-        new = src_root / new_rel
-        new.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(old), str(new))
-        d = old.parent
-        while d != src_root and d.is_dir() and not any(d.iterdir()):
-            d.rmdir()
-            d = d.parent
-        moved += 1
-    return moved
-
-
-def leftovers(root: Path, launch_given: bool):
-    bad = [OLD_PKG, "ClearStarter", "clearstarter", "【模块】", "【宿主】", "OWNER/"]
-    if launch_given:
-        bad.append("com.example.host")
-    hits = []
-    for p in root.rglob("*"):
-        if not p.is_file() or p.suffix not in TEXT_EXT:
-            continue
-        try:
-            s = p.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
+        checked = s
+        for tok in exempt_tokens:
+            checked = checked.replace(tok, "")
         for b in bad:
-            if b in s:
-                hits.append(f"{p.relative_to(root)}: {b}")
+            if b in checked:
+                hits.append(f"{p.relative_to(root).as_posix()}: {b}")
+    new_pkg_posix = package.replace(".", "/") if package else ""
+    allowed_prefixes = _path_prefixes(new_pkg_posix) if (new_pkg_posix and "clearkit/starter" in new_pkg_posix) else set()
     for p in root.rglob("*"):
-        if "clearkit/starter" in str(p):
-            hits.append(f"目录没挪走：{p.relative_to(root)}")
+        rel_posix = p.relative_to(root).as_posix()
+        if "clearkit/starter" in rel_posix:
+            if new_pkg_posix and "clearkit/starter" in new_pkg_posix:
+                if new_pkg_posix in rel_posix:
+                    continue
+                if p.is_dir() and any(rel_posix.endswith(pref) for pref in allowed_prefixes):
+                    continue
+            hits.append(f"目录没挪走：{rel_posix}")
     return hits
 
 
@@ -310,32 +379,44 @@ def main() -> None:
     a = ap.parse_args()
     check_args(a)
     out = Path(os.path.expanduser(a.out)).resolve()
-    if out.exists():
+    if out.exists() or out.is_symlink():
         fail(f"{out} 已经存在；换个目录，或者确认没用后自己删掉")
+
+    # 在同父目录独占临时目录内完成全部生成与校验，绝不在失败或并发冲突时误删已有的 out 目录
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp_dir = Path(tempfile.mkdtemp(prefix=f".{out.name}.tmp-", dir=out.parent))
+    staging = tmp_dir / "project"
     try:
-        copy_tree(out)
-        changed = rewrite_text(out, replacements(a))
-        moved = move_packages(out, a.package)
-        accent_tokens = apply_accent(out, a.package, a.accent) if a.accent else None
+        copy_tree(staging)
+        changed = rewrite_text(staging, replacements(a))
+        moved = move_packages(staging, a.package)
+        accent_tokens = apply_accent(staging, a.package, a.accent) if a.accent else None
         if a.preset == "multi":
-            write_multi_target_guide(out, a.name, a.code)
-        ensure_executables(out)
-        left = leftovers(out, bool(a.launch_activity))
+            write_multi_target_guide(staging, a.name, a.code)
+        ensure_executables(staging)
+        left = leftovers(staging, bool(a.launch_activity), package=a.package, code=a.code, repo=a.repo)
         if left:
-            shutil.rmtree(out, ignore_errors=True)
-            print("错误：还有没替换的占位（已自动清理半成品目录）：", file=sys.stderr)
+            print("错误：还有没替换的占位（已自动清理临时目录）：", file=sys.stderr)
             for h in left[:40]:
                 print("  " + h, file=sys.stderr)
             sys.exit(1)
-    except Exception:
-        shutil.rmtree(out, ignore_errors=True)
-        raise
+        if out.exists() or out.is_symlink():
+            fail(f"{out} 已经存在；换个目录，或者确认没用后自己删掉")
+        try:
+            os.rename(staging, out)
+        except OSError as exc:
+            if out.exists() or out.is_symlink():
+                fail(f"{out} 已经存在；换个目录，或者确认没用后自己删掉")
+            raise exc
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
     print(f"已生成 {out}：替换了 {changed} 个文件，挪了 {moved} 个源码目录")
     if accent_tokens:
         print(f"已应用强调色种子 #{accent_tokens['light_accent']}（浅色 ink #{accent_tokens['light_ink']} / 深色 accent #{accent_tokens['dark_accent']}）")
     if a.preset == "multi":
         print("已生成多目标聚合指引：docs/MULTI_TARGET_GUIDE.md")
-    dexadapt = out.parent / "dexadapt"
+    dexadapt_override = os.environ.get("DEXADAPT_DIR", "").strip()
+    dexadapt = (out / dexadapt_override) if dexadapt_override else (out.parent / "dexadapt")
     candidates = [out.parent / "ClearKit", out.parent / "clear-kit"]
     override = os.environ.get("CLEARKIT_DIR", "")
     if override.strip():

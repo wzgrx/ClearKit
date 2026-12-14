@@ -88,7 +88,7 @@ data class FeatureStatus(
 }
 
 /**
- * 计数：[totals] 跨次累计（存在【宿主】的偏好文件里，比如 `sponsor.<分类>` 跳过次数），[process] 只算这次运行
+ * 计数：[totals] 跨次累计（存在【宿主】的偏好文件里，比如 `cleanup.<分类>` 拦截次数），[process] 只算这次运行
  * （比如 `w<年周>.card` 这周去掉的条数）。只有次数，没有内容。
  */
 @Serializable
@@ -109,15 +109,28 @@ data class SettingsSnapshot(
     val strings: Map<String, String> = emptyMap(),
     val sets: Map<String, List<String>> = emptyMap(),
 ) {
+    /** 检出同时出现在多个类型桶里的冲突键。 */
+    fun duplicateKeys(): Set<String> {
+        val seen = HashSet<String>()
+        val dup = LinkedHashSet<String>()
+        for (bucket in listOf(bools.keys, ints.keys, floats.keys, strings.keys, sets.keys)) {
+            for (k in bucket) {
+                if (!seen.add(k)) dup += k
+            }
+        }
+        return dup
+    }
+
     fun toMap(): Map<String, Any> = bools + ints + floats + strings + sets.mapValues { it.value.toSet() }
 
     companion object {
         fun of(values: Map<String, Any?>): SettingsSnapshot = SettingsSnapshot(
             bools = values.filterValues { it is Boolean }.mapValues { it.value as Boolean },
             ints = values.filterValues { it is Int }.mapValues { it.value as Int },
-            floats = values.filterValues { it is Float }.mapValues { it.value as Float },
+            floats = values.filterValues { it is Float && it.isFinite() }.mapValues { it.value as Float },
             strings = values.filterValues { it is String }.mapValues { it.value as String },
-            sets = values.filterValues { it is Set<*> }.mapValues { (it.value as Set<*>).map(Any?::toString) },
+            sets = values.filterValues { v -> v is Set<*> && v.all { it is String } }
+                .mapValues { (_, v) -> (v as Set<*>).map { it as String } },
         )
     }
 }
@@ -152,6 +165,7 @@ data class RollbackResult(
 @Serializable
 data class SettingsBatchRequest(val label: String, val change: SettingsChange, val source: String = "BATCH")
 
+/** 批量写入结果：[pointId] 保留完整唯一配置历史版本标识（含同毫秒序号），失败或未保存时为空串。 */
 @Serializable
-data class SettingsBatchResult(val result: SettingsWriteResult = SettingsWriteResult(), val pointId: Long = 0)
+data class SettingsBatchResult(val result: SettingsWriteResult = SettingsWriteResult(), val pointId: String = "")
 

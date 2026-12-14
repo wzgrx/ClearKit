@@ -141,11 +141,15 @@ interface SettingsReader {
 class MapSettingsReader(private val source: (String) -> Any?) : SettingsReader {
     override fun get(setting: BoolSetting) = source(setting.key) as? Boolean ?: setting.default
     override fun get(setting: IntSetting) = (source(setting.key) as? Int)?.coerceIn(setting.range) ?: setting.default
-    override fun get(setting: FloatSetting) = source(setting.key) as? Float ?: setting.default
+    override fun get(setting: FloatSetting) = (source(setting.key) as? Float)?.takeIf { it.isFinite() } ?: setting.default
     override fun get(setting: StringSetting) = source(setting.key) as? String ?: setting.default
 
-    @Suppress("UNCHECKED_CAST")
-    override fun get(setting: StringSetSetting) = (source(setting.key) as? Set<String>) ?: setting.default
+    override fun get(setting: StringSetSetting): Set<String> {
+        val raw = source(setting.key) as? Set<*> ?: return setting.default
+        if (raw.any { it !is String }) return setting.default
+        return raw.mapTo(LinkedHashSet(raw.size)) { it as String }
+    }
+
     override fun get(setting: ChoiceSetting): String {
         val id = source(setting.key) as? String ?: return setting.default
         return if (setting.options.any { it.id == id }) id else setting.default

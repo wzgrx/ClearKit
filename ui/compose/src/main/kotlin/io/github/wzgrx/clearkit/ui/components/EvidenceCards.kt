@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.wzgrx.clearkit.ui.theme.Clear
 
@@ -351,9 +352,10 @@ fun ClearEvidenceBarCard(
                                     )
                                     val barW = (size.width * ratio).coerceIn(size.height.coerceAtMost(size.width), size.width)
                                     if (ratio > 0f) {
+                                        val startX = if (layoutDirection == LayoutDirection.Rtl) size.width - barW else 0f
                                         drawRoundRect(
                                             color = fill,
-                                            topLeft = Offset.Zero,
+                                            topLeft = Offset(startX, 0f),
                                             size = Size(barW, size.height),
                                             cornerRadius = radius,
                                         )

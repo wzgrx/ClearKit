@@ -33,21 +33,26 @@ object HostDecorLayers {
         aboveSiblings: Boolean = false,
     ) {
         val parent = view.parent as? ViewGroup
-        var targetZ = maxOf(view.elevation, minElevationPx)
+        var maxSibling: Float? = null
         if (aboveSiblings && parent != null) {
-            var maxSibling = 0f
             for (i in 0 until parent.childCount) {
                 val child = parent.getChildAt(i)
                 if (child !== view) {
-                    maxSibling = maxOf(maxSibling, child.elevation + child.translationZ)
+                    val siblingZ = child.elevation + child.translationZ
+                    if (siblingZ.isFinite()) {
+                        maxSibling = maxSibling?.let { maxOf(it, siblingZ) } ?: siblingZ
+                    }
                 }
             }
-            if (maxSibling >= targetZ) {
-                targetZ = maxSibling + 1f
-            }
         }
-        if (view.elevation != targetZ) {
-            view.elevation = targetZ
+        val targetElevation = resolveTargetElevation(
+            currentElevation = view.elevation,
+            currentTranslationZ = view.translationZ,
+            minElevationPx = minElevationPx,
+            maxSiblingZ = maxSibling,
+        )
+        if (view.elevation != targetElevation) {
+            view.elevation = targetElevation
         }
         if (parent == null) return
         if (parent.isInLayout) {
@@ -59,5 +64,22 @@ object HostDecorLayers {
         } else {
             view.bringToFront()
         }
+    }
+
+    /** 计入目标视图自身 `translationZ` 后反算抬升所需的目标 `elevation`（100% JVM 可单测）。 */
+    internal fun resolveTargetElevation(
+        currentElevation: Float,
+        currentTranslationZ: Float,
+        minElevationPx: Float,
+        maxSiblingZ: Float?,
+    ): Float {
+        val safeElevation = if (currentElevation.isFinite()) currentElevation else 0f
+        val safeTranslationZ = if (currentTranslationZ.isFinite()) currentTranslationZ else 0f
+        val safeMin = if (minElevationPx.isFinite()) minElevationPx.coerceAtLeast(0f) else 0f
+        var requiredZ = maxOf(safeElevation + safeTranslationZ, safeMin)
+        if (maxSiblingZ != null && maxSiblingZ.isFinite() && maxSiblingZ >= requiredZ) {
+            requiredZ = maxSiblingZ + 1f
+        }
+        return maxOf(safeElevation, safeMin, requiredZ - safeTranslationZ)
     }
 }

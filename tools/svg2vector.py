@@ -43,7 +43,7 @@ def parse_transform(t):
     sx = sy = 1.0
     tx = ty = 0.0
     for kind, args in re.findall(r'(translate|scale|rotate|matrix|skew\w*)\s*\(([^)]*)\)', t or ''):
-        vals = [float(x) for x in re.split(r'[\s,]+', args.strip()) if x]
+        vals = [float(x) for x in NUM_RE.findall(args)]
         if kind == 'translate' and vals:
             tx += vals[0] * sx
             ty += (vals[1] if len(vals) > 1 else 0.0) * sy
@@ -77,29 +77,50 @@ def _read_flag(s, pos):
 
 
 def transform_path(d, sx, sy, tx, ty):
-    """把路径里的坐标按 (sx, sy, tx, ty) 变换（相对命令只缩放不平移；支持 SVG 紧凑弧线标志位与镜像翻转）。"""
+    """把路径里的坐标按 (sx, sy, tx, ty) 变换（首条相对 m 按绝对原点平移，后续隐式坐标保留相对 l；支持紧凑弧线标志位与镜像翻转）。"""
     out = []
     pos = 0
     length = len(d)
     cmd = None
+    first_cmd = True
+    need_emit_implicit_l = False
     flip_sweep = (sx * sy) < 0
 
     while True:
         pos = _skip_sep(d, pos)
         if pos >= length:
             break
+        start_pos = pos
         cm = CMD_RE.match(d, pos)
+        explicit_cmd = False
         if cm:
+            explicit_cmd = True
             cmd = cm.group(0)
-            out.append(cmd)
             pos = cm.end()
+            need_emit_implicit_l = False
             if cmd in 'Zz':
+                out.append(cmd)
+                cmd = None
+                first_cmd = False
                 continue
         if cmd is None:
-            sys.exit('路径数据格式不对：' + d[:40])
+            sys.exit('路径数据格式不对：' + d[pos : pos + 40])
 
         up = cmd.upper()
         rel = cmd.islower()
+        if explicit_cmd:
+            if first_cmd and cmd == 'm':
+                # SVG 规范：首条相对 m 的首组坐标视为绝对坐标（需叠加画布平移），后续隐式坐标仍为相对 l
+                out.append('M')
+                rel = False
+                need_emit_implicit_l = True
+            else:
+                out.append(cmd)
+        elif need_emit_implicit_l:
+            out.append('l')
+            need_emit_implicit_l = False
+        first_cmd = False
+
         if up == 'A':
             rx, pos = _read_number(d, pos)
             ry, pos = _read_number(d, pos)
@@ -109,10 +130,11 @@ def transform_path(d, sx, sy, tx, ty):
             x, pos = _read_number(d, pos)
             y, pos = _read_number(d, pos)
             if None in (rx, ry, rot, large, sweep, x, y):
-                break
+                sys.exit('路径弧线参数不足或格式错误：' + d[start_pos : start_pos + 40])
+            final_rot = -rot if flip_sweep else rot
             final_sweep = (1 - sweep) if flip_sweep else sweep
             out += [
-                fmt(rx * abs(sx)), fmt(ry * abs(sy)), fmt(rot),
+                fmt(rx * abs(sx)), fmt(ry * abs(sy)), fmt(final_rot),
                 str(large), str(final_sweep),
                 fmt(x * sx + (0 if rel else tx)), fmt(y * sy + (0 if rel else ty)),
             ]
@@ -125,7 +147,7 @@ def transform_path(d, sx, sy, tx, ty):
                     break
                 args.append(val)
             if len(args) < n:
-                break
+                sys.exit(f'路径命令 {cmd} 参数不足或格式错误：' + d[start_pos : start_pos + 40])
             if up in 'MLT':
                 x, y = args
                 out += [fmt(x * sx + (0 if rel else tx)), fmt(y * sy + (0 if rel else ty))]
@@ -137,8 +159,11 @@ def transform_path(d, sx, sy, tx, ty):
                 for k in range(0, n, 2):
                     out += [fmt(args[k] * sx + (0 if rel else tx)), fmt(args[k + 1] * sy + (0 if rel else ty))]
 
+        if pos <= start_pos:
+            sys.exit('路径数据格式不对：' + d[start_pos : start_pos + 40])
+
         if up == 'M':
-            cmd = 'l' if rel else 'L'
+            cmd = 'l' if cmd.islower() else 'L'
     return ' '.join(out)
 
 
@@ -171,10 +196,12 @@ def shape_to_d(el):
     if tag == 'line':
         return f'M{num(g("x1"))},{num(g("y1"))} L{num(g("x2"))},{num(g("y2"))}'
     if tag in ('polygon', 'polyline'):
-        pts = [p for p in re.split(r'[\s,]+', (g('points') or '').strip()) if p]
+        pts = NUM_RE.findall(g('points') or '')
         if len(pts) < 2:
             return None
-        pairs = [f'{pts[k]},{pts[k + 1]}' for k in range(0, len(pts) - 1, 2)]
+        if len(pts) % 2 != 0:
+            sys.exit(f'{tag} 的 points 坐标数量必须为偶数：{g("points")}')
+        pairs = [f'{pts[k]},{pts[k + 1]}' for k in range(0, len(pts), 2)]
         return 'M' + ' L'.join(pairs) + (' Z' if tag == 'polygon' else '')
     return None
 
@@ -182,18 +209,23 @@ def shape_to_d(el):
 def style_of(el, inherited):
     st = dict(inherited)
     base_opacity = float(st.get('_opacity', 1.0))
+    # 先应用 SVG 展示属性，再应用更高优先级的内联 style 属性，且同一元素的 opacity 只乘一次
+    elem_opacity = el.get('opacity')
+    for k in ('fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'fill-opacity', 'stroke-opacity'):
+        v = el.get(k)
+        if v is not None:
+            st[k] = v.strip()
     inline = dict(re.findall(r'([\w-]+)\s*:\s*([^;]+)', el.get('style') or ''))
     for k, v in inline.items():
-        if k == 'opacity':
-            base_opacity *= max(0.0, min(1.0, num(v, 1.0)))
+        key = k.strip().lower()
+        val = v.strip()
+        if key == 'opacity':
+            elem_opacity = val
         else:
-            st[k] = v.strip()
-    if el.get('opacity') is not None:
-        base_opacity *= max(0.0, min(1.0, num(el.get('opacity'), 1.0)))
+            st[key] = val
+    if elem_opacity is not None:
+        base_opacity *= max(0.0, min(1.0, num(elem_opacity, 1.0)))
     st['_opacity'] = base_opacity
-    for k in ('fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'fill-rule', 'fill-opacity', 'stroke-opacity'):
-        if el.get(k) is not None:
-            st[k] = el.get(k)
     return st
 
 
@@ -227,7 +259,7 @@ def walk(el, inherited, xf, out, ids, depth=0):
         return
     dd = shape_to_d(el)
     if dd:
-        if tag in ('line', 'polyline'):
+        if tag == 'line':
             st = dict(st, fill='none')
         out.append((transform_path(dd, *xf2), st, xf2))
     for child in el:
@@ -238,7 +270,10 @@ def convert(svg_path, size, fit, viewport=None):
     root = ET.parse(svg_path).getroot()
     vb = root.get('viewBox')
     if vb:
-        vx, vy, vw, vh = [float(x) for x in re.split(r'[\s,]+', vb.strip())]
+        vb_vals = [float(x) for x in NUM_RE.findall(vb)]
+        if len(vb_vals) != 4:
+            sys.exit(f'SVG viewBox 格式不对：{vb}')
+        vx, vy, vw, vh = vb_vals
     else:
         vx, vy, vw, vh = 0.0, 0.0, num(root.get('width'), 24.0), num(root.get('height'), 24.0)
     if vw <= 0 or vh <= 0:
@@ -293,17 +328,26 @@ def convert(svg_path, size, fit, viewport=None):
 
 
 def convert_batch(in_dir: Path, out_dir: Path, size: float, fit: float) -> list[Path]:
-    svgs = sorted(in_dir.glob('*.svg'))
+    svgs = sorted(p for p in in_dir.iterdir() if p.is_file() and p.suffix.lower() == '.svg') if in_dir.is_dir() else []
     if not svgs:
         sys.exit(f'目录 {in_dir} 下未找到任何 .svg 文件')
-    out_dir.mkdir(parents=True, exist_ok=True)
-    written = []
+    # 先构造全部目标映射并检测大小写不敏感重名冲突，避免静默覆盖
+    plan: list[tuple[Path, Path]] = []
+    seen: dict[str, Path] = {}
     for svg in svgs:
         safe_name = re.sub(r'[^a-z0-9_]+', '_', svg.stem.lower()).strip('_') or 'icon'
         if not safe_name.startswith('ic_'):
             safe_name = f'ic_{safe_name}'
         dest = out_dir / f'{safe_name}.xml'
-        dest.write_text(convert(str(svg), size, fit), encoding='utf-8')
+        key = dest.name.lower()
+        if key in seen:
+            sys.exit(f'批量转换输出文件重名冲突：{seen[key].name} 与 {svg.name} 均映射到 {dest.name}')
+        seen[key] = svg
+        plan.append((svg, dest))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written = []
+    for svg, dest in plan:
+        dest.write_text(convert(str(svg), size, fit), encoding='utf-8', newline='\n')
         written.append(dest)
     return written
 
@@ -324,7 +368,7 @@ def main():
         xml = convert(a.svg, a.size, fit)
         out_path = Path(a.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(xml, encoding='utf-8')
+        out_path.write_text(xml, encoding='utf-8', newline='\n')
         print('已写入', out_path)
     else:
         ap.error('请提供单个 SVG 文件，或使用 --batch-dir 指定目录')

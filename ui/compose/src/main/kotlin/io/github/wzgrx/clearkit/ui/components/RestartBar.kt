@@ -71,6 +71,8 @@ fun ClearRestartBar(
     if (count > 0) lastCount[0] = count
 
     val visible = count > 0 || waiting
+    val canRestart = count > 0 && !waiting
+    val effectiveCollapsed = collapsed && !waiting && onCollapsedChange != null
     val displayText = when {
         waiting -> waitingText
         !message.isNullOrBlank() -> message
@@ -89,10 +91,10 @@ fun ClearRestartBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = PageGutter, vertical = 6.dp),
-            contentAlignment = if (collapsed) Alignment.CenterEnd else Alignment.Center,
+            contentAlignment = if (effectiveCollapsed) Alignment.CenterEnd else Alignment.Center,
         ) {
             AnimatedContent(
-                targetState = collapsed && !waiting,
+                targetState = effectiveCollapsed,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "clearRestartBarMode",
             ) { isCollapsed ->
@@ -103,7 +105,7 @@ fun ClearRestartBar(
                             .clip(Clear.shapes.pill)
                             .background(c.inverseSurface)
                             .border(0.5.dp, c.line.copy(alpha = 0.35f), Clear.shapes.pill)
-                            .clickable(role = Role.Button, onClickLabel = "展开待重启提示条") {
+                            .clickable(enabled = canRestart, role = Role.Button, onClickLabel = "展开待重启提示条") {
                                 haptics.perform(ClearHaptic.TICK)
                                 onCollapsedChange?.invoke(false)
                             }
@@ -134,7 +136,7 @@ fun ClearRestartBar(
                             .background(c.inverseSurface)
                             .border(0.5.dp, c.line.copy(alpha = 0.35f), Clear.shapes.small)
                             .then(
-                                if (onDetailsClick != null && !waiting) {
+                                if (onDetailsClick != null && canRestart) {
                                     Modifier.clickable(role = Role.Button, onClick = onDetailsClick)
                                 } else {
                                     Modifier
@@ -159,7 +161,7 @@ fun ClearRestartBar(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        if (onCollapsedChange != null && !waiting) {
+                        if (onCollapsedChange != null && canRestart) {
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
@@ -182,7 +184,7 @@ fun ClearRestartBar(
                             text = if (waiting) waitingActionText else actionText,
                             onClick = onRestart,
                             style = PillStyle.Custom(bg = c.inverseAccent, fg = c.onInverseAccent),
-                            enabled = !waiting,
+                            enabled = canRestart,
                             loading = waiting,
                             height = 36.dp,
                         )

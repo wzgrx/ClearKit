@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import java.util.concurrent.CancellationException
 
 /**
  * 接口返回数据的改写规则：【宿主】解析一份 JSON（fastjson、kotlinx，个别 Gson）之前，按 JSON 内容找到规则，
@@ -41,7 +42,11 @@ object JsonRewrite {
         onChanged: (JsonRule) -> Unit = {},
     ): String? {
         if (rules.isEmpty()) return null
-        val root = runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
+        val root = try {
+            Json.parseToJsonElement(text) as? JsonObject
+        } catch (_: Exception) {
+            null
+        } ?: return null
         (root["data"] as? JsonArray)?.takeIf { "code" in root }?.let { list -> return rewriteList(root, list, rules, onError, onChanged) }
         val wrapped = "code" in root && root["data"] is JsonObject
         var data = if (wrapped) root["data"] as JsonObject else root
@@ -49,8 +54,10 @@ object JsonRewrite {
         for (rule in rules) {
             try {
                 rule.edit(data)?.let { data = it; changed = true; onChanged(rule) }
-            } catch (t: Throwable) {
-                onError(rule, t)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(rule, e)
             }
         }
         if (!changed) return null
@@ -70,8 +77,10 @@ object JsonRewrite {
             val edit = rule.editList ?: continue
             try {
                 edit(data)?.let { data = it; changed = true; onChanged(rule) }
-            } catch (t: Throwable) {
-                onError(rule, t)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(rule, e)
             }
         }
         return if (changed) JsonObject(root + ("data" to data)).toString() else null

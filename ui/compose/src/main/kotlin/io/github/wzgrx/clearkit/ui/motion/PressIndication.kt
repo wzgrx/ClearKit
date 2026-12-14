@@ -42,6 +42,7 @@ private class StaticPressNode(private val source: InteractionSource) : Modifier.
     private var pressed = false
 
     override fun onAttach() {
+        pressed = false
         coroutineScope.launch {
             var count = 0
             source.interactions.collect { interaction ->
@@ -58,6 +59,10 @@ private class StaticPressNode(private val source: InteractionSource) : Modifier.
         }
     }
 
+    override fun onDetach() {
+        pressed = false
+    }
+
     override fun ContentDrawScope.draw() {
         drawContent()
         if (pressed) {
@@ -72,7 +77,12 @@ private class PressNode(private val source: InteractionSource) : Modifier.Node()
     private var job: Job? = null
 
     override fun onAttach() {
+        job?.cancel()
+        job = null
         coroutineScope.launch {
+            if (progress.value != 0f) {
+                progress.snapTo(0f)
+            }
             var pressed = 0
             var pressedAt = 0L
             source.interactions.collect { i ->
@@ -98,6 +108,11 @@ private class PressNode(private val source: InteractionSource) : Modifier.Node()
                 }
             }
         }
+    }
+
+    override fun onDetach() {
+        job?.cancel()
+        job = null
     }
 
     override fun ContentDrawScope.draw() {

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -427,16 +429,18 @@ fun PreviewCompareModeBar(
     if (modes.isEmpty()) return
     val c = Clear.colors
     val haptics = Clear.haptics
+    val effectiveSelected = if (selected in modes) selected else modes.first()
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .selectableGroup()
             .clip(Clear.shapes.field)
             .background(c.recessed)
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         modes.forEach { mode ->
-            val isSelected = mode == selected
+            val isSelected = mode == effectiveSelected
             val activeBg = when (mode) {
                 PreviewCompareMode.ORIGINAL -> c.warn
                 PreviewCompareMode.SAVED -> c.ok
@@ -453,7 +457,7 @@ fun PreviewCompareModeBar(
                     .heightIn(min = 30.dp)
                     .clip(Clear.shapes.block)
                     .background(if (isSelected) activeBg else Color.Transparent)
-                    .clickable(role = Role.Tab) {
+                    .selectable(selected = isSelected, role = Role.Tab) {
                         if (!isSelected) {
                             haptics.perform(ClearHaptic.TICK)
                             onSelect(mode)

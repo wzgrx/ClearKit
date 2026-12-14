@@ -4,16 +4,19 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +36,7 @@ import io.github.clearkit.starter.model.settings.MapSettingsReader
 import io.github.clearkit.starter.model.settings.Settings
 import io.github.wzgrx.clearkit.ui.components.BottomActions
 import io.github.wzgrx.clearkit.ui.components.ClearTextField
+import io.github.wzgrx.clearkit.ui.components.LoadingState
 import io.github.wzgrx.clearkit.ui.components.NavRow
 import io.github.wzgrx.clearkit.ui.components.Notice
 import io.github.wzgrx.clearkit.ui.components.SectionLabel
@@ -43,14 +47,30 @@ import io.github.wzgrx.clearkit.ui.components.ValueRow
 import io.github.wzgrx.clearkit.ui.shell.LocalNavigator
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /** 会和本模块冲突的其它模块（作用于同一个【宿主】、改同样的东西）：装着时在冲突检查里提醒。没有就留空。 */
 private val CONFLICTING_MODULES: Set<String> = emptySet()
 
+private fun packageInfoCompat(pm: PackageManager, pkg: String, flags: Int): PackageInfo? = try {
+    if (Build.VERSION.SDK_INT >= 33) {
+        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(flags.toLong()))
+    } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(pkg, flags)
+    }
+} catch (_: Exception) {
+    null
+}
+
 private fun installedConflicts(context: Context): Set<String> = CONFLICTING_MODULES.filter { pkg ->
-    runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+    packageInfoCompat(context.packageManager, pkg, 0) != null
 }.toSet()
 
 private fun stateColorTone(s: FeatureStatus.State) = when (s) {
@@ -69,7 +89,10 @@ private fun buildReport(context: Context): String {
     val issues = Diagnostics.issues(reader, stored.keys, status, installedConflicts(context))
     return Diagnostics.report(
         Diagnostics.Device(Build.VERSION.RELEASE, Build.VERSION.SDK_INT, "${Build.MANUFACTURER} ${Build.MODEL}", "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）", Root.state.value.label),
-        stored, status, issues, System.currentTimeMillis(),
+        stored,
+        status,
+        issues,
+        System.currentTimeMillis(),
     )
 }
 
@@ -79,6 +102,7 @@ fun DiagnosticsPage() {
     val app = ModuleApp.instance
     val nav = LocalNavigator.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val all by collect(app.status.all)
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(Diagnostics.Filter.ALL) }
@@ -90,16 +114,48 @@ fun DiagnosticsPage() {
         if (r == null) "诊断中心" else "诊断报告", if (r == null) "功能记录与排查" else "确认内容后再复制或分享",
         bottom = if (r == null) null else ({
             BottomActions("复制", {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("【模块】诊断报告", r))
-                message = "已复制诊断报告（${r.length} 字）" to Tone.OK
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                if (cm != null) {
+                    cm.setPrimaryClip(ClipData.newPlainText("【模块】诊断报告", r))
+                    message = "已复制诊断报告（${r.length} 字）" to Tone.OK
+                } else {
+                    message = "无法访问剪贴板" to Tone.DANGER
+                }
             }, "分享") {
-                runCatching {
-                    val dir = File(context.cacheDir, "share").apply { mkdirs() }
-                    val f = File(dir, "clearstarter-report.txt").apply { writeText(r) }
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", f)
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "分享诊断报告"))
-                }.onFailure { message = "分享失败：${it.message}" to Tone.DANGER }
+                scope.launch {
+                    val shareFile = try {
+                        withContext(Dispatchers.IO) {
+                            val dir = File(context.cacheDir, "share").apply { mkdirs() }
+                            val f = Files.createTempFile(dir.toPath(), "clearstarter-report-", ".txt").toFile()
+                            f.writeText(r, Charsets.UTF_8)
+                            dir.listFiles().orEmpty()
+                                .filter { it.isFile && it != f }
+                                .sortedByDescending { it.lastModified() }
+                                .drop(3)
+                                .forEach { it.delete() }
+                            f
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = "写入分享文件失败：${e.message ?: e.javaClass.simpleName}" to Tone.DANGER
+                        return@launch
+                    }
+                    try {
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", shareFile)
+                        context.startActivity(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND)
+                                    .setType("text/plain")
+                                    .putExtra(Intent.EXTRA_STREAM, uri)
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                "分享诊断报告",
+                            ),
+                        )
+                    } catch (e: Exception) {
+                        message = "分享失败：${e.message ?: e.javaClass.simpleName}" to Tone.DANGER
+                    }
+                }
             }
         }),
     ) {
@@ -115,7 +171,9 @@ fun DiagnosticsPage() {
         NavRow("客户端兼容性", "【宿主】的版本、签名和适配情况", "查看") { nav.open("compat") }
         NavRow("全部配置详情", "每项设置的值和来源，凭据隐藏", "查看") { nav.open("diagnostics/settings") }
         NavRow("维护模式", "临时停用指定功能，找出引起问题的那个", "设置") { nav.open("maintenance") }
-        NavRow("日志与复现信息", "生成脱敏的诊断报告，先预览再复制或分享", divider = false) { report = buildReport(context) }
+        NavRow("日志与复现信息", "生成脱敏的诊断报告，先预览再复制或分享", divider = false) {
+            scope.launch { report = withContext(Dispatchers.IO) { buildReport(context.applicationContext) } }
+        }
         SectionLabel("功能记录")
         ClearTextField(query, { query = it }, label = { Text("搜索功能名、标识或原因") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 6.dp))
         ChipsPicker("状态", Diagnostics.Filter.entries.map { it.name to it.label }, setOf(filter.name)) { filter = Diagnostics.Filter.valueOf(it) }
@@ -164,7 +222,16 @@ fun SettingsDetailPage() {
     }
 }
 
-/** 客户端兼容性：每个客户端的包名、版本名和版本码、签名指纹、适配和功能证据分层。 */
+private data class InstalledHostCompat(
+    val packageName: String,
+    val label: String,
+    val versionName: String,
+    val versionCode: Long,
+    val signerDigests: List<String>,
+    val hasMultipleSigners: Boolean,
+)
+
+/** 客户端兼容性：异步读取各渠道包信息、完整签名指纹，并按 `versionCode` 精确核对报告版本。 */
 @Composable
 fun CompatPage() {
     val app = ModuleApp.instance
@@ -172,25 +239,77 @@ fun CompatPage() {
     val context = LocalContext.current
     val all by collect(app.status.all)
     var showSig by remember { mutableStateOf(false) }
-    PageScaffold("客户端兼容性", "诊断中心") {
-        for (pkg in HostBuild.Channel.entries.map { it.packageName }) {
-            val label = HostBuild.channelOf(pkg)?.label.orEmpty()
-            val info = runCatching { context.packageManager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES) }.getOrNull()
-            SectionLabel("【宿主】$label")
-            if (info == null) { ValueRow("没有安装", pkg, ""); continue }
-            ValueRow("包名", "从系统读取", pkg)
-            ValueRow("版本名称", null, info.versionName.orEmpty())
-            ValueRow("版本码", null, PackageInfoCompat.getLongVersionCode(info).toString())
-            if (showSig) {
-                val sig = info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
-                val digest = sig?.let { MessageDigest.getInstance("SHA-256").digest(it).joinToString(":") { b -> "%02X".format(b) } } ?: "读不到"
-                ValueRow("签名校验值", digest, "")
+    var hosts by remember { mutableStateOf<List<InstalledHostCompat?>?>(null) }
+
+    LaunchedEffect(Unit) {
+        hosts = withContext(Dispatchers.IO) {
+            val pm = context.applicationContext.packageManager
+            val md = MessageDigest.getInstance("SHA-256")
+            HostBuild.Channel.entries.map { ch ->
+                val info = packageInfoCompat(pm, ch.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                    ?: return@map null
+                val signingInfo = info.signingInfo
+                val digests = signingInfo?.apkContentsSigners.orEmpty().map { sig ->
+                    md.reset()
+                    md.digest(sig.toByteArray()).joinToString(":") { b -> "%02X".format(b) }
+                }
+                InstalledHostCompat(
+                    packageName = ch.packageName,
+                    label = ch.label,
+                    versionName = info.versionName.orEmpty(),
+                    versionCode = PackageInfoCompat.getLongVersionCode(info),
+                    signerDigests = digests,
+                    hasMultipleSigners = signingInfo?.hasMultipleSigners() == true,
+                )
             }
-            val s = all[pkg]
-            if (s == null) { ValueRow("运行证据", "还没收到这个客户端的报告", "无"); continue }
+        }
+    }
+
+    PageScaffold("客户端兼容性", "诊断中心") {
+        val loaded = hosts
+        if (loaded == null) {
+            LoadingState("正在读取客户端信息…")
+            return@PageScaffold
+        }
+        HostBuild.Channel.entries.forEachIndexed { idx, ch ->
+            val info = loaded.getOrNull(idx)
+            SectionLabel("【宿主】${ch.label}")
+            if (info == null) {
+                ValueRow("没有安装", ch.packageName, "")
+                return@forEachIndexed
+            }
+            ValueRow("包名", "从系统读取", info.packageName)
+            ValueRow("版本名称", null, info.versionName)
+            ValueRow("版本码", null, info.versionCode.toString())
+            if (showSig) {
+                val digestText = when {
+                    info.signerDigests.isEmpty() -> "读不到"
+                    info.hasMultipleSigners -> "多签名（${info.signerDigests.size}）：${info.signerDigests.joinToString("\n")}"
+                    else -> info.signerDigests.first()
+                }
+                ValueRow("签名校验值", digestText, "")
+            }
+            val s = all[info.packageName]
+            if (s == null) {
+                ValueRow("运行证据", "还没收到这个客户端的报告", "无")
+                return@forEachIndexed
+            }
             val counts = s.features.groupingBy { it.state }.eachCount()
-            ValueRow("适配表", if (s.hostVersionName == info.versionName) "和已安装的版本一致" else "报告来自 ${s.hostVersionName}，已安装的是 ${info.versionName}，打开一次【宿主】会更新", if (s.adapted) "有" else "没有")
-            ValueRow("功能证据", "生效 ${counts[FeatureStatus.State.ACTIVE] ?: 0}、观察中 ${counts[FeatureStatus.State.OBSERVING] ?: 0}、不可用 ${counts[FeatureStatus.State.UNAVAILABLE] ?: 0}、出错 ${(counts[FeatureStatus.State.FAILED] ?: 0) + (counts[FeatureStatus.State.CRASH_DISABLED] ?: 0)}、关闭 ${counts[FeatureStatus.State.OFF] ?: 0}", "", divider = false)
+            ValueRow(
+                "适配表",
+                if (s.hostVersionCode == info.versionCode) {
+                    "和已安装的版本一致"
+                } else {
+                    "报告来自 ${s.hostVersionName}（${s.hostVersionCode}），已安装的是 ${info.versionName}（${info.versionCode}），打开一次【宿主】会更新"
+                },
+                if (s.adapted) "有" else "没有",
+            )
+            ValueRow(
+                "功能证据",
+                "生效 ${counts[FeatureStatus.State.ACTIVE] ?: 0}、观察中 ${counts[FeatureStatus.State.OBSERVING] ?: 0}、不可用 ${counts[FeatureStatus.State.UNAVAILABLE] ?: 0}、出错 ${(counts[FeatureStatus.State.FAILED] ?: 0) + (counts[FeatureStatus.State.CRASH_DISABLED] ?: 0)}、关闭 ${counts[FeatureStatus.State.OFF] ?: 0}",
+                "",
+                divider = false,
+            )
         }
         SectionLabel("说明")
         Notice("“生效”只表示钩子装上了、开关开着；实际效果（比如广告真的没了）要在【宿主】里看。")
@@ -210,8 +329,12 @@ fun ConflictPage() {
     var query by remember { mutableStateOf("") }
     var level by remember { mutableStateOf<Diagnostics.Level?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    val issues = remember(values, all, refresh) {
-        Diagnostics.issues(MapSettingsReader { values[it] }, app.settings.stored().keys, all.values, installedConflicts(context))
+    var conflicts by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(refresh) {
+        conflicts = withContext(Dispatchers.IO) { installedConflicts(context.applicationContext) }
+    }
+    val issues = remember(values, all, conflicts, refresh) {
+        Diagnostics.issues(MapSettingsReader { values[it] }, app.settings.stored().keys, all.values, conflicts)
     }
     val shown = issues.filter { (level == null || it.level == level) && (query.isBlank() || it.title.contains(query, true) || it.detail.contains(query, true)) }
     PageScaffold("冲突检查", "诊断中心") {

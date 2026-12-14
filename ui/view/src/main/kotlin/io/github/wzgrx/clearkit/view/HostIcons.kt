@@ -84,7 +84,6 @@ object HostIcons {
         tintColor = tintColor,
         strokeWidthDp = strokeWidthDp,
         density = density,
-        autoMirror = icon.autoMirror,
     )
 
     /** 创建宿主端矢量图标 View（默认 20dp，支持 RTL 自动镜像）。 */
@@ -103,10 +102,15 @@ object HostIcons {
         strokeWidthDp = strokeWidthDp,
     )
 
+    private val primitiveCache: Array<List<HostIconPrimitive>> =
+        Array(HostIcon.entries.size) { index -> buildPrimitives(HostIcon.entries[index]) }
+
     /** 校验指定图标是否具备非空几何原语（便于纯 JVM 单测全量覆盖）。 */
     fun primitiveCount(icon: HostIcon): Int = primitivesOf(icon).size
 
-    internal fun primitivesOf(icon: HostIcon): List<HostIconPrimitive> = when (icon) {
+    internal fun primitivesOf(icon: HostIcon): List<HostIconPrimitive> = primitiveCache[icon.ordinal]
+
+    private fun buildPrimitives(icon: HostIcon): List<HostIconPrimitive> = when (icon) {
         HostIcon.Search -> listOf(
             HostIconPrimitive.Circle(10.5f, 10.5f, 6.5f),
             HostIconPrimitive.Line(15.4f, 15.4f, 20.5f, 20.5f),
@@ -236,19 +240,34 @@ class HostVectorDrawable(
     }
     private val path = Path()
     private val rectF = RectF()
+    private var baseTintColor: Int = tintColor
+    private var baseTintAlpha: Int = (tintColor ushr 24) and 0xFF
     private var alphaByte = 255
+    private var mirrorOverride: Boolean? = if (autoMirror != icon.autoMirror) autoMirror else null
+
+    init {
+        applyTintAlphas()
+    }
 
     fun setTintColor(color: Int) {
-        if (strokePaint.color != color || fillPaint.color != color) {
+        if (baseTintColor != color) {
+            baseTintColor = color
+            baseTintAlpha = (color ushr 24) and 0xFF
             strokePaint.color = color
             fillPaint.color = color
-            strokePaint.alpha = alphaByte
-            fillPaint.alpha = alphaByte
+            applyTintAlphas()
             invalidateSelf()
         }
     }
 
-    override fun isAutoMirrored(): Boolean = autoMirror
+    override fun setAutoMirrored(mirrored: Boolean) {
+        if (mirrorOverride != mirrored) {
+            mirrorOverride = mirrored
+            invalidateSelf()
+        }
+    }
+
+    override fun isAutoMirrored(): Boolean = mirrorOverride ?: icon.autoMirror
 
     override fun draw(canvas: Canvas) {
         if (bounds.isEmpty) return
@@ -261,7 +280,7 @@ class HostVectorDrawable(
         val oy = bounds.top + (h - size) * 0.5f
 
         strokePaint.strokeWidth = (strokeWidthDp * density).coerceAtLeast(1.2f)
-        val mirror = autoMirror && layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val mirror = isAutoMirrored() && layoutDirection == View.LAYOUT_DIRECTION_RTL
 
         canvas.save()
         if (mirror) {
@@ -317,10 +336,22 @@ class HostVectorDrawable(
     }
 
     override fun setAlpha(alpha: Int) {
-        alphaByte = alpha.coerceIn(0, 255)
-        strokePaint.alpha = alphaByte
-        fillPaint.alpha = alphaByte
-        invalidateSelf()
+        val clamped = alpha.coerceIn(0, 255)
+        if (alphaByte != clamped) {
+            alphaByte = clamped
+            applyTintAlphas()
+            invalidateSelf()
+        }
+    }
+
+    override fun getAlpha(): Int = alphaByte
+
+    internal fun effectiveAlpha(): Int = (baseTintAlpha * alphaByte + 127) / 255
+
+    private fun applyTintAlphas() {
+        val effective = effectiveAlpha()
+        strokePaint.alpha = effective
+        fillPaint.alpha = effective
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
@@ -350,8 +381,11 @@ class HostIconView @JvmOverloads constructor(
         tintColor = tintColor,
         strokeWidthDp = strokeWidthDp,
         density = metrics.density,
-        autoMirror = icon.autoMirror,
     )
+
+    internal fun isIconAutoMirrored(): Boolean = vector.isAutoMirrored()
+
+    internal fun effectiveTintAlpha(): Int = vector.effectiveAlpha()
 
     fun setIcon(next: HostIcon) {
         if (vector.icon != next) {

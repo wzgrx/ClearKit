@@ -8,26 +8,41 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 【宿主】报来的计数（只有次数）：存最近一份，App 重开后还能看到。清除计数时先在这里清掉，
- * 【宿主】那边看到令牌变化后自己清零。
+ * 【宿主】报来的计数（只有次数）：存最近一份，App 重开后还能看到。
+ * 内存快照与持久化共享同一把锁，避免并发上报与清零交错写回旧值。
  */
 class StatsRepository(context: Context) {
-    private val prefs = context.getSharedPreferences("host_stats", Context.MODE_PRIVATE)
+    private val lock = Any()
+    private val prefs = (context.applicationContext ?: context).getSharedPreferences("host_stats", Context.MODE_PRIVATE)
     private val _stats = MutableStateFlow(load())
     val stats: StateFlow<HostStats?> = _stats
 
-    private fun load(): HostStats? = prefs.getString("last", null)?.let { runCatching { Bridge.json.decodeFromString(HostStats.serializer(), it) }.getOrNull() }
-
-    fun update(json: String) {
-        val s = runCatching { Bridge.json.decodeFromString(HostStats.serializer(), json) }.getOrNull() ?: return
-        _stats.value = s
-        prefs.edit { putString("last", json) }
+    private fun load(): HostStats? = prefs.getString("last", null)?.let { raw ->
+        try {
+            Bridge.json.decodeFromString(HostStats.serializer(), raw)
+        } catch (_: Exception) {
+            null
+        }
     }
 
-    fun clearSponsor() = clearPrefix("sponsor.")
+    fun update(json: String) {
+        val s = try {
+            Bridge.json.decodeFromString(HostStats.serializer(), json)
+        } catch (_: Exception) {
+            return
+        }
+        update(s)
+    }
 
-    fun clearPrefix(prefix: String) {
-        val s = _stats.value ?: return
+    fun update(stats: HostStats) = synchronized(lock) {
+        val current = _stats.value
+        if (current != null && stats.reportedAt > 0L && current.reportedAt > stats.reportedAt) return@synchronized
+        _stats.value = stats
+        prefs.edit { putString("last", Bridge.json.encodeToString(HostStats.serializer(), stats)) }
+    }
+
+    fun clearPrefix(prefix: String) = synchronized(lock) {
+        val s = _stats.value ?: return@synchronized
         val cleared = s.copy(totals = s.totals.filterKeys { !it.startsWith(prefix) })
         _stats.value = cleared
         prefs.edit { putString("last", Bridge.json.encodeToString(HostStats.serializer(), cleared)) }

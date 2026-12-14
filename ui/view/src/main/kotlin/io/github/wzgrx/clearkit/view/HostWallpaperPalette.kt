@@ -109,14 +109,37 @@ object HostWallpaperPalette {
         val safeG = if (isDark) gMixed.coerceIn(14, DARK_MAX_CHANNEL) else gMixed.coerceIn(LIGHT_MIN_CHANNEL, 250)
         val safeB = if (isDark) bMixed.coerceIn(16, DARK_MAX_CHANNEL) else bMixed.coerceIn(LIGHT_MIN_CHANNEL, 248)
 
-        val opaqueSurface = (0xFF shl 24) or (safeR shl 16) or (safeG shl 8) or safeB
-        val surfaceArgb = (alpha shl 24) or (safeR shl 16) or (safeG shl 8) or safeB
-        val onSurface = if (isDark) {
-            bestOnColor(opaqueSurface, darkArgb = 0xFF0E1418.toInt(), lightArgb = 0xFFF4F5F7.toInt())
-        } else {
-            bestOnColor(opaqueSurface, darkArgb = 0xFF14161A.toInt(), lightArgb = 0xFFFFFFFF.toInt())
+        val surfaceRgb = (safeR shl 16) or (safeG shl 8) or safeB
+        val opaqueSurface = (0xFF shl 24) or surfaceRgb
+        val worstBackdrop = if (isDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        val extremeFg = if (isDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        val preferredPrimary = if (isDark) 0xFFF4F5F7.toInt() else 0xFF14161A.toInt()
+        val preferredSecondary = if (isDark) 0xFFC8CCD4.toInt() else 0xFF474A52.toInt()
+
+        // 在半透明毛玻璃场景下按最不利底层背景（暗表面配纯白底、亮表面配纯黑底）验证 AA 对比度，
+        // 若透明度过低导致对比度不足则逐步抬升表面不透明度。
+        var effectiveAlpha = alpha
+        var worstSurface = compositeOver((effectiveAlpha shl 24) or surfaceRgb, worstBackdrop)
+        while (effectiveAlpha < 255 && contrastRatio(preferredPrimary, worstSurface) < 4.5) {
+            effectiveAlpha++
+            worstSurface = compositeOver((effectiveAlpha shl 24) or surfaceRgb, worstBackdrop)
         }
-        val onSecondary = if (isDark) 0xFFC8CCD4.toInt() else 0xFF474A52.toInt()
+
+        val surfaceArgb = (effectiveAlpha shl 24) or surfaceRgb
+        val onSurface = ensureMinContrast(
+            initialFg = preferredPrimary,
+            targetFg = extremeFg,
+            worstBg = worstSurface,
+            opaqueBg = opaqueSurface,
+            minRatio = 4.5,
+        )
+        val onSecondary = ensureMinContrast(
+            initialFg = preferredSecondary,
+            targetFg = extremeFg,
+            worstBg = worstSurface,
+            opaqueBg = opaqueSurface,
+            minRatio = 4.5,
+        )
         val borderArgb = if (isDark) 0x33FFFFFF else 0x22000000
         return HostGlassSurfaceColors(
             dominantArgb = opaque,
@@ -126,6 +149,59 @@ object HostWallpaperPalette {
             borderArgb = borderArgb,
             isDark = isDark,
         )
+    }
+
+    /** 计算两个不透明 ARGB 颜色的 WCAG 2.1 对比度（1.0 .. 21.0）。 */
+    internal fun contrastRatio(a: Int, b: Int): Double {
+        val la = luminanceOf(a)
+        val lb = luminanceOf(b)
+        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+    }
+
+    /** 将半透明前景色 [foregroundArgb] 按标准 SrcOver 合成到不透明底色 [backgroundArgb] 上。 */
+    internal fun compositeOver(foregroundArgb: Int, backgroundArgb: Int): Int {
+        val alpha = (foregroundArgb ushr 24) and 0xFF
+        if (alpha >= 255) return foregroundArgb or 0xFF000000.toInt()
+        val inv = 255 - alpha
+        val fr = (foregroundArgb ushr 16) and 0xFF
+        val fg = (foregroundArgb ushr 8) and 0xFF
+        val fb = foregroundArgb and 0xFF
+        val br = (backgroundArgb ushr 16) and 0xFF
+        val bg = (backgroundArgb ushr 8) and 0xFF
+        val bb = backgroundArgb and 0xFF
+        val r = (fr * alpha + br * inv + 127) / 255
+        val g = (fg * alpha + bg * inv + 127) / 255
+        val b = (fb * alpha + bb * inv + 127) / 255
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    private fun ensureMinContrast(
+        initialFg: Int,
+        targetFg: Int,
+        worstBg: Int,
+        opaqueBg: Int,
+        minRatio: Double,
+    ): Int {
+        if (contrastRatio(initialFg, worstBg) >= minRatio && contrastRatio(initialFg, opaqueBg) >= minRatio) {
+            return initialFg
+        }
+        val ir = (initialFg ushr 16) and 0xFF
+        val ig = (initialFg ushr 8) and 0xFF
+        val ib = initialFg and 0xFF
+        val tr = (targetFg ushr 16) and 0xFF
+        val tg = (targetFg ushr 8) and 0xFF
+        val tb = targetFg and 0xFF
+        for (step in 1..24) {
+            val ratio = step / 24f
+            val r = (ir + (tr - ir) * ratio).roundToInt().coerceIn(0, 255)
+            val g = (ig + (tg - ig) * ratio).roundToInt().coerceIn(0, 255)
+            val b = (ib + (tb - ib) * ratio).roundToInt().coerceIn(0, 255)
+            val candidate = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            if (contrastRatio(candidate, worstBg) >= minRatio && contrastRatio(candidate, opaqueBg) >= minRatio) {
+                return candidate
+            }
+        }
+        return targetFg
     }
 
     /** 一步从像素数组推导壁纸毛玻璃色组。 */

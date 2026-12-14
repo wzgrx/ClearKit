@@ -24,8 +24,10 @@ android {
 }
 
 dependencies {
-    // 选表策略和“符号表 → 反射对象”来自 DexAdapt。
+    // 选表策略、“符号表 → 反射对象”、安全 Hook 护盾与宿主版本检查均来自 DexAdapt。
     api(libs.dexadapt.runtime)
+    api(libs.dexadapt.hooks)
+    api(libs.dexadapt.android.runtime)
     api(project(":core:model"))
     api(project(":core:symbols"))
     compileOnly(libs.libxposed.api)

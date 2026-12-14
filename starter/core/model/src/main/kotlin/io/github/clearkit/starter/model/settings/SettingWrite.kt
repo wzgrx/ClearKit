@@ -43,7 +43,9 @@ object SettingWrite {
                 val n = when (raw) {
                     is Int -> raw.toLong()
                     is Long -> raw
-                    is Float, is Double -> (raw as Number).toDouble().takeIf { it.isFinite() && it % 1.0 == 0.0 }?.toLong()
+                    is Float, is Double -> (raw as Number).toDouble()
+                        .takeIf { it.isFinite() && it % 1.0 == 0.0 && it >= Int.MIN_VALUE.toDouble() && it <= Int.MAX_VALUE.toDouble() }
+                        ?.toLong()
                     else -> null
                 } ?: return Result.Bad("应为整数")
                 val r = setting.range
@@ -83,17 +85,29 @@ object SettingWrite {
         }
     }
 
+    private val URL_REGEX = Regex("https?://[^\\s]+")
+    private val TIME_WINDOW_REGEX = Regex("([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d")
+    private val COLOR_REGEX = Regex("#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
+    private val HOST_REGEX = Regex("[A-Za-z0-9.-]+(:\\d{1,5})?")
+
     /** 有格式要求的文字：网址、时间段（`HH:mm-HH:mm`）、正则表达式、颜色。空值都允许（表示不用）。 */
     fun checkText(format: TextFormat, text: String): Result {
         if (text.isEmpty()) return Result.Ok(text)
         return when (format) {
             TextFormat.PLAIN -> Result.Ok(text)
-            TextFormat.URL -> if (Regex("https?://[^\\s]+").matches(text)) Result.Ok(text) else Result.Bad("应为 http:// 或 https:// 开头的网址")
-            TextFormat.TIME_WINDOW -> if (Regex("([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d").matches(text)) Result.Ok(text) else Result.Bad("应为 22:00-07:00 这样的时间段")
-            TextFormat.COLOR -> if (Regex("#?([0-9a-fA-F]{6}|[0-9a-fA-F]{8})").matches(text)) Result.Ok(text) else Result.Bad("应为八位色值（如 FFFFFFFF，前两位是透明度）或六位色值")
-            TextFormat.HOST -> if (Regex("[A-Za-z0-9.-]+(:\\d{1,5})?").matches(text)) Result.Ok(text) else Result.Bad("只写主机和端口，例如 api.example.com 或 api.example.com:8443，不要 https:// 和路径")
+            TextFormat.URL -> if (URL_REGEX.matches(text)) Result.Ok(text) else Result.Bad("应为 http:// 或 https:// 开头的网址")
+            TextFormat.TIME_WINDOW -> if (TIME_WINDOW_REGEX.matches(text)) Result.Ok(text) else Result.Bad("应为 22:00-07:00 这样的时间段")
+            TextFormat.COLOR -> if (COLOR_REGEX.matches(text)) Result.Ok(text) else Result.Bad("应为八位色值（如 FFFFFFFF，前两位是透明度）或六位色值")
+            TextFormat.HOST -> if (HOST_REGEX.matches(text)) Result.Ok(text) else Result.Bad("只写主机和端口，例如 api.example.com 或 api.example.com:8443，不要 https:// 和路径")
             TextFormat.SECRET -> if (text.any { it.isWhitespace() }) Result.Bad("不能有空格或换行") else Result.Ok(text)
-            TextFormat.REGEX -> runCatching { Regex(text) }.fold({ Result.Ok(text) }, { Result.Bad("正则表达式写法不对：${it.message?.lineSequence()?.firstOrNull().orEmpty()}") })
+            TextFormat.REGEX -> try {
+                val _ = Regex(text)
+                Result.Ok(text)
+            } catch (e: java.util.regex.PatternSyntaxException) {
+                Result.Bad("正则表达式写法不对：${e.message?.lineSequence()?.firstOrNull().orEmpty()}")
+            } catch (e: IllegalArgumentException) {
+                Result.Bad("正则表达式写法不对：${e.message?.lineSequence()?.firstOrNull().orEmpty()}")
+            }
         }
     }
 

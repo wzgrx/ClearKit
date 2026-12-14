@@ -37,6 +37,7 @@ import android.widget.Switch
 import android.widget.TextView
 import java.lang.reflect.Method
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * 可控开关设置行句柄（v2.5.0）：
@@ -79,7 +80,7 @@ class HostProgressBarView internal constructor(
     heightPx: Int,
 ) : FrameLayout(context) {
     private val fillView = View(context)
-    private var currentProgress: Float = initialProgress.coerceIn(0f, 1f)
+    private var currentProgress: Float = normalizeProgress(initialProgress)
     private var spring: HostViewSpring? = null
 
     val progress: Float get() = currentProgress
@@ -91,7 +92,7 @@ class HostProgressBarView internal constructor(
         fillView.background = ui.rounded(resolveToneFill(tone), 999f)
         addView(fillView, LayoutParams(0, heightPx))
         spring = HostViewSpring(stiffness = 280f, dampingRatio = 1f, threshold = 0.002f) { p ->
-            currentProgress = p.coerceIn(0f, 1f)
+            currentProgress = normalizeProgress(p)
             applyFillWidth()
         }
     }
@@ -99,7 +100,7 @@ class HostProgressBarView internal constructor(
     /** 动态更新进度（0f..1f），[animate] 为真且未开启减敏时走物理弹簧平滑过渡。 */
     @JvmOverloads
     fun setProgress(progress: Float, animate: Boolean = true) {
-        val target = progress.coerceIn(0f, 1f)
+        val target = normalizeProgress(progress)
         if (!animate || HostMotionPolicy.isReduceMotion(context) || !isAttachedToWindow) {
             spring?.cancel()
             currentProgress = target
@@ -127,13 +128,17 @@ class HostProgressBarView internal constructor(
     private fun applyFillWidth() {
         val w = width
         if (w <= 0) return
-        val targetW = (w * currentProgress).roundToInt().coerceIn(0, w)
+        val safeProgress = normalizeProgress(currentProgress)
+        val targetW = (w * safeProgress).roundToInt().coerceIn(0, w)
         val lp = fillView.layoutParams as? LayoutParams ?: return
         if (lp.width != targetW) {
             lp.width = targetW
             fillView.layoutParams = lp
         }
     }
+
+    private fun normalizeProgress(value: Float): Float =
+        if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
 
     private fun resolveToneFill(tone: HostToastTone): Int = when (tone) {
         HostToastTone.OK -> ui.colors.ok
@@ -163,11 +168,12 @@ object HostPagination {
     fun <T> slice(items: List<T>, page: Int, pageSize: Int = TREE_PAGE_SIZE): HostPagedSlice<T> {
         val safeSize = pageSize.coerceAtLeast(1)
         val total = items.size
-        val totalPages = if (total == 0) 1 else (total + safeSize - 1) / safeSize
+        val totalPages = if (total == 0) 1 else 1 + (total - 1) / safeSize
         val safePage = page.coerceIn(0, totalPages - 1)
-        val start = safePage * safeSize
-        val end = minOf(start + safeSize, total)
-        val pageItems = if (start < end) items.subList(start, end) else emptyList()
+        val startLong = safePage.toLong() * safeSize.toLong()
+        val start = startLong.coerceAtMost(total.toLong()).toInt()
+        val end = (startLong + safeSize.toLong()).coerceAtMost(total.toLong()).toInt()
+        val pageItems = if (start < end) items.subList(start, end).toList() else emptyList()
         return HostPagedSlice(
             page = safePage,
             pageSize = safeSize,
@@ -711,6 +717,11 @@ class HostUi @JvmOverloads constructor(
      * 支持 RTL 方向自动镜像与 [HostMotionPolicy.isReduceMotion] 零帧直达。
      */
     fun switchThumb(initialChecked: Boolean): Pair<FrameLayout, (Boolean) -> Unit> {
+        val (track, applyState) = createSwitchThumb(initialChecked)
+        return track to { next -> applyState(next, true) }
+    }
+
+    private fun createSwitchThumb(initialChecked: Boolean): Pair<FrameLayout, (checked: Boolean, animate: Boolean) -> Unit> {
         val trackW = dp(44)
         val trackH = dp(26)
         val knobSize = dp(20)
@@ -741,9 +752,9 @@ class HostUi @JvmOverloads constructor(
             track.background = rounded(if (checked) colors.accent else colors.switchOff, 999f)
             val tx = resolveTx(checked)
             if (animate && !HostMotionPolicy.isReduceMotion(context)) {
-                knob.animate().translationX(tx).setDuration(180L).setInterpolator(HostSpringInterpolator(0.82f, 10f)).start()
+                knob.animate()?.translationX(tx)?.setDuration(180L)?.setInterpolator(HostSpringInterpolator(0.82f, 10f))?.start()
             } else {
-                knob.animate().cancel()
+                knob.animate()?.cancel()
                 knob.translationX = tx
             }
         }
@@ -754,7 +765,7 @@ class HostUi @JvmOverloads constructor(
             }
         }
         applyState(initialChecked, animate = false)
-        return track to { next -> applyState(next, animate = true) }
+        return track to ::applyState
     }
 
     /** 宿主端可控开关设置行（v2.5.0）：返回 [ToggleRow] 句柄，支持编程同步状态与 API 36 无障碍开关播报。 */
@@ -769,7 +780,7 @@ class HostUi @JvmOverloads constructor(
         onChange: (Boolean) -> Unit,
     ): ToggleRow {
         var current = checked
-        val (toggleView, updateToggle) = switchThumb(checked)
+        val (toggleView, applyToggleState) = createSwitchThumb(checked)
         val summaryTv = text(summary.orEmpty(), ViewType.CAPTION, if (enabled) colors.textSecondary else colors.textDisabled, maxLines = 2).apply {
             setPadding(0, dp(2), 0, 0)
             visibility = if (summary.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -823,17 +834,7 @@ class HostUi @JvmOverloads constructor(
 
         fun applyVisual(next: Boolean, animate: Boolean) {
             current = next
-            if (animate) {
-                updateToggle(next)
-            } else {
-                val prevOverride = HostMotionPolicy.reduceMotionOverride
-                HostMotionPolicy.reduceMotionOverride = true
-                try {
-                    updateToggle(next)
-                } finally {
-                    HostMotionPolicy.reduceMotionOverride = prevOverride
-                }
-            }
+            applyToggleState(next, animate)
             row.contentDescription = "$title ${if (current) "已开启" else "已关闭"}"
         }
 
@@ -841,7 +842,6 @@ class HostUi @JvmOverloads constructor(
             row.setOnClickListener {
                 applyVisual(!current, animate = true)
                 HostHaptics.perform(row, if (current) HostHaptic.TOGGLE_ON else HostHaptic.TOGGLE_OFF)
-                row.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
                 onChange(current)
             }
         }
@@ -995,15 +995,18 @@ class HostUi @JvmOverloads constructor(
         onCommit: ((Int) -> Unit)? = null,
         onChange: (Int) -> Unit,
     ): LinearLayout {
-        val safeMax = maxOf(max, min + 1)
-        val clamped = value.coerceIn(min, safeMax)
+        val low = min.toLong()
+        val high = maxOf(max.toLong(), low)
+        val clamped = value.toLong().coerceIn(low, high).toInt()
+        val seekMax = sliderSeekMax(min, max)
+        val initialProgress = sliderValueToProgress(min, max, clamped)
         val badge = text(format(clamped), ViewType.CAPTION, colors.accentInk, bold = true, maxLines = 1).apply {
             background = rounded(colors.accentSoft, ViewRadius.BLOCK)
             setPadding(dp(8), dp(3), dp(8), dp(3))
         }
         val seek = SeekBar(viewContext).apply {
-            this.max = safeMax - min
-            progress = clamped - min
+            this.max = seekMax
+            progress = initialProgress
             minimumHeight = dp(44)
             progressTintList = ColorStateList.valueOf(colors.accent)
             thumbTintList = ColorStateList.valueOf(colors.accent)
@@ -1019,14 +1022,14 @@ class HostUi @JvmOverloads constructor(
             }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                    val v = min + p
+                    val v = sliderProgressToValue(min, max, p)
                     badge.text = format(v)
                     if (fromUser) onChange(v)
                 }
 
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
                 override fun onStopTrackingTouch(sb: SeekBar?) {
-                    val v = min + (sb?.progress ?: (clamped - min))
+                    val v = sliderProgressToValue(min, max, sb?.progress ?: initialProgress)
                     onCommit?.invoke(v)
                 }
             })
@@ -1260,7 +1263,7 @@ class HostUi @JvmOverloads constructor(
         val scroll = object : ScrollView(viewContext) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val cap = dp(maxHeightDp)
-                val capped = if (cap > 0) MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST) else heightMeasureSpec
+                val capped = constrainHeightMeasureSpec(heightMeasureSpec, cap)
                 super.onMeasure(widthMeasureSpec, capped)
             }
         }.apply {
@@ -1465,7 +1468,6 @@ class HostUi @JvmOverloads constructor(
                     renderBox()
                     contentDescription = "$title ${if (current) "已选中" else "未选中"}"
                     HostHaptics.perform(this, if (current) HostHaptic.TOGGLE_ON else HostHaptic.TOGGLE_OFF)
-                    sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
                     onChange(current)
                 }
             }
@@ -1628,13 +1630,16 @@ class HostUi @JvmOverloads constructor(
         progress: Float,
         tone: HostToastTone = HostToastTone.INFO,
         heightDp: Float = 6f,
-    ): HostProgressBarView = HostProgressBarView(
-        context = viewContext,
-        ui = this,
-        initialProgress = progress,
-        tone = tone,
-        heightPx = dp(heightDp).coerceAtLeast(2),
-    )
+    ): HostProgressBarView {
+        val safeHeightDp = if (heightDp.isFinite()) heightDp else 6f
+        return HostProgressBarView(
+            context = viewContext,
+            ui = this,
+            initialProgress = progress,
+            tone = tone,
+            heightPx = dp(safeHeightDp).coerceAtLeast(2),
+        )
+    }
 
     /** 宿主端底部分页控制条（v2.5.0，44dp 触控区，长按上一页/下一页直达首页/末页）。 */
     fun pagerBar(
@@ -1875,8 +1880,10 @@ class HostUi @JvmOverloads constructor(
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val availW = (r - l - paddingLeft - paddingRight).coerceAtLeast(0)
-            var x = paddingLeft
+            val totalW = r - l
+            val availW = (totalW - paddingLeft - paddingRight).coerceAtLeast(0)
+            val rtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+            var usedW = 0
             var y = paddingTop
             var lineH = 0
             for (i in 0 until childCount) {
@@ -1884,13 +1891,22 @@ class HostUi @JvmOverloads constructor(
                 if (child.visibility == View.GONE) continue
                 val cw = child.measuredWidth
                 val ch = child.measuredHeight
-                if (x > paddingLeft && x - paddingLeft + cw > availW) {
-                    x = paddingLeft
+                if (usedW > 0 && usedW + hGapPx + cw > availW) {
+                    usedW = 0
                     y += lineH + vGapPx
                     lineH = 0
                 }
-                child.layout(x, y, x + cw, y + ch)
-                x += cw + hGapPx
+                val startOffset = if (usedW == 0) 0 else usedW + hGapPx
+                val left = computeFlowChildLeft(
+                    containerWidth = totalW,
+                    paddingLeft = paddingLeft,
+                    paddingRight = paddingRight,
+                    startOffset = startOffset,
+                    childWidth = cw,
+                    rtl = rtl,
+                )
+                child.layout(left, y, left + cw, y + ch)
+                usedW = startOffset + cw
                 lineH = maxOf(lineH, ch)
             }
         }
@@ -1900,6 +1916,80 @@ class HostUi @JvmOverloads constructor(
         const val TOUCH_MIN_DP = 48
         private const val CHECKED_STATE_FALSE_COMPAT = 0
         private const val CHECKED_STATE_TRUE_COMPAT = 1
+
+        /** 用 Long 计算整数滑块最大步数，防 `Int.MIN_VALUE..Int.MAX_VALUE` 与 `min == Int.MAX_VALUE` 溢出。 */
+        internal fun sliderSeekMax(min: Int, max: Int): Int {
+            val low = min.toLong()
+            val high = maxOf(max.toLong(), low)
+            val span = high - low
+            return span.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
+
+        /** 将业务整数值安全映射为 `SeekBar.progress`（超大跨度走高精度 Double 比例映射）。 */
+        internal fun sliderValueToProgress(min: Int, max: Int, value: Int): Int {
+            val low = min.toLong()
+            val high = maxOf(max.toLong(), low)
+            val span = high - low
+            if (span <= 0L) return 0
+            val offset = value.toLong().coerceIn(low, high) - low
+            return if (span <= Int.MAX_VALUE.toLong()) {
+                offset.toInt()
+            } else {
+                val seekMax = Int.MAX_VALUE
+                ((offset.toDouble() / span.toDouble()) * seekMax.toDouble()).roundToInt().coerceIn(0, seekMax)
+            }
+        }
+
+        /** 将 `SeekBar.progress` 安全反算为业务整数值，绝不发生 Int 溢出。 */
+        internal fun sliderProgressToValue(min: Int, max: Int, progress: Int): Int {
+            val low = min.toLong()
+            val high = maxOf(max.toLong(), low)
+            val span = high - low
+            if (span <= 0L) return low.toInt()
+            val seekMax = sliderSeekMax(min, max)
+            val clampedP = progress.coerceIn(0, seekMax)
+            return if (span <= Int.MAX_VALUE.toLong()) {
+                (low + clampedP.toLong()).toInt()
+            } else {
+                val mapped = low + ((clampedP.toDouble() / seekMax.toDouble()) * span.toDouble()).roundToLong()
+                mapped.coerceIn(low, high).toInt()
+            }
+        }
+
+        /** 限高滚动容器的高度约束纯算法（100% JVM 可单测）：保留父级 `EXACTLY`/`AT_MOST` 硬约束。 */
+        internal fun constrainHeightModeAndSize(mode: Int, size: Int, maxHeightPx: Int): Pair<Int, Int> {
+            if (maxHeightPx <= 0) return mode to size
+            return when (mode) {
+                View.MeasureSpec.EXACTLY -> View.MeasureSpec.EXACTLY to minOf(size, maxHeightPx)
+                View.MeasureSpec.AT_MOST -> View.MeasureSpec.AT_MOST to minOf(size, maxHeightPx)
+                else -> View.MeasureSpec.AT_MOST to maxHeightPx
+            }
+        }
+
+        /** 在限高滚动容器测量时保留父级 `EXACTLY`/`AT_MOST` 约束，防止子控件突破父级上限。 */
+        internal fun constrainHeightMeasureSpec(heightMeasureSpec: Int, maxHeightPx: Int): Int {
+            if (maxHeightPx <= 0) return heightMeasureSpec
+            val (nextMode, nextSize) = constrainHeightModeAndSize(
+                mode = View.MeasureSpec.getMode(heightMeasureSpec),
+                size = View.MeasureSpec.getSize(heightMeasureSpec),
+                maxHeightPx = maxHeightPx,
+            )
+            return View.MeasureSpec.makeMeasureSpec(nextSize, nextMode)
+        }
+
+        /** 将流式芯片行内逻辑偏移转换为 LTR/RTL 物理左坐标（100% JVM 可单测）。 */
+        internal fun computeFlowChildLeft(
+            containerWidth: Int,
+            paddingLeft: Int,
+            paddingRight: Int,
+            startOffset: Int,
+            childWidth: Int,
+            rtl: Boolean,
+        ): Int = if (rtl) {
+            containerWidth - paddingRight - startOffset - childWidth
+        } else {
+            paddingLeft + startOffset
+        }
 
         private val setCheckedIntMethod: Method? by lazy {
             try {

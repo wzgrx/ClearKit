@@ -35,10 +35,15 @@ dependencyResolutionManagement {
 
 rootProject.name = "clearstarter"
 
-// 通用适配库 DexAdapt（查询、解析器、dexlib / DexKit 数据源）：和本仓库并排放在 ../dexadapt，用复合构建直接引用源码。
-includeBuild("../dexadapt") {
+// 通用适配库 DexAdapt（查询、解析器、dexlib / DexKit 数据源）：优先使用 DEXADAPT_DIR 环境变量，再查找并排目录 ../dexadapt，用复合构建直接引用源码。
+val dexAdaptDir = listOfNotNull(
+    System.getenv("DEXADAPT_DIR")?.takeIf { it.isNotBlank() },
+    "../dexadapt",
+).map { file(it) }.firstOrNull { it.isDirectory }
+    ?: error("未找到 DexAdapt 源码，请设置 DEXADAPT_DIR 或将仓库放在 ../dexadapt")
+includeBuild(dexAdaptDir) {
     dependencySubstitution {
-        for (m in listOf("core", "dexlib", "dexkit", "dexkit-desktop", "runtime", "android-runtime")) {
+        for (m in listOf("core", "dexlib", "dexkit", "dexkit-desktop", "runtime", "android-runtime", "hooks", "apk-lite")) {
             substitute(module("io.github.wzgrx.dexadapt:dexadapt-$m")).using(project(":$m"))
         }
     }

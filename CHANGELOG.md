@@ -1,5 +1,25 @@
 # 更新日志
 
+## 2.6.0（2026-12-14）
+
+### 核心库 100% 审计 P0/P1 根治（`:clearkit-ui`、`:clearkit-view`、`:catalog`，100% 向后兼容）
+- **`:clearkit-ui` 全部核心 P0 与高危 P1 硬化**：
+  - `Navigator`：新增类型安全 `consumeResult(key, clazz)` 与 `inline fun <reified T : Any> consumeResultTyped(key)`（自动兼容基本类型与装箱类，类型不匹配时保留原值不误删且返回 `null`）；全部退栈/清空/替换操作先修改栈结构再派发 `onDrop` 根治重入 `IndexOutOfBoundsException`；空操作 `popUpTo` 保留当前离开守卫；引入可观察栈版本号与 `mutableStateMapOf` 保证 `@Stable` 契约一致；`UnsavedGuard` 补齐 `finally` 解锁 `saving` 与条目 ID 所有权校验，避免异步保存取消卡死或误退新页。
+  - `ClearSlider` / `SliderRow`：统一校验并兜底反向区间、`NaN`/无穷区间、`-Float.MAX_VALUE..Float.MAX_VALUE` 浮点跨度溢出及 `steps = Int.MAX_VALUE` 整数溢出；拆分 `cancelDrag()` 与 `finishDrag()` 杜绝拖动取消误触发提交；修复非整除 `stepSize` 尾段跳步与极小范围容差失效，并将 `stepSize` 与轨道刻度、语义步数、预设吸附统一到同一刻度模型；修复 `displayedState` / `liveValue` 过期键与拖动中禁用残留。
+  - `ClearRuleListEditor`：批量草稿独立可保存生命周期（外部刷新 `hitCount`、重复点选当前段或 Activity 重建不丢草稿）；单条删除改为按索引精准移除（不误删同名规则），撤销按最新列表增量插回（不覆盖后续编辑）；实时防抖与点击应用统一走 `customValidate` 与 `trim()` 校验，大批量校验迁至 `Dispatchers.Default`。
+  - `ClearToastState` / `ClearToastHost`：全量复合状态迁移加互斥锁串行化消除并发 `current == null` 且队列非空卡死态；队尾去重返回真实已有 ID 并刷新最新动作回调；退场动画期间冻结动作并原子单次消费，退场后清空快照释放引用；同步累加拖动距离并分离按压/拖拽状态；`pendingCount` 升级为可观察状态。
+  - 其余核心组件全量加固：`ProgressBar` / `ClearLinearProgress` / `ProgressRow` 守卫 `NaN`/`Inf` 并补齐 `ProgressBarRangeInfo` 无障碍语义；`Notice` 补 `LiveRegionMode`、语气 `stateDescription`、44dp 动作热区、大字换行及 `CardFlowRowState` 参与；`Text(AnnotatedString)` 繁简转换完整保留 `LinkAnnotation`/`StringAnnotation`/`TtsAnnotation`/`ParagraphStyle`；`ClearChipGroup` / `ClearSingleChipGroup` 修复折叠丢失并补 44dp 热区与 `Role.RadioButton`；`ClearEvidenceBarCard` / `ClearHeroRankTile` / `ClearHeroBarTile` 补齐 RTL 镜像；`ValueEditors` 修复精确整数比较（2^53）与提交期最新快照重检；`ClearConfirmController` 增加递增请求令牌防旧回调误消费；`HeroCarousel` 修复自动轮播自取消动画、改用可选页签指示器并放宽大字高度上限；`Cards` 修复 `CloseCard` 条件显隐与重排圆角；`Surfaces` 修复 `normalizeMetricWeights` 大权重 `Float` 溢出与 `LazyCardRow` 双分割线；`SchematicKit` / `LivePreview` / `TabBar` / `Glass` / `LazyPage` / `PressIndication` / `Diagnostics` / `Pickers` / `Fields` / `RestartBar` / `Controls` / `Rows` / `Shapes` / `Haptics` 同步收口；`:catalog` 补齐状态可保存恢复与已保存脏状态基线。
+- **`:clearkit-view` 全部核心 P0 与高危 P1 硬化（零 Compose / 零 AndroidX / 零 `R.*`）**：
+  - `HostPagination.slice` 修复 `(total + safeSize - 1)` 与 `start + safeSize` 整数溢出并返回不可变快照；`HostProgressBarView` 全入口守卫 `NaN`/无穷防 `roundToInt()` 崩溃；`HostViewSpring` 收敛阈值与非有限输入安全归一化并防护结束帧重入覆盖新 `onEnd`。
+  - `SmoothRoundRectDrawable` 修复 `setAlpha`/`setFillColor`/`setStroke` 破坏半透明原始 Alpha、修复 `SmoothCornerMath` `NaN`/`Inf` 透传、支持 `isAutoMirrored` RTL 镜像及 API 28–32 仅底圆角 `getOutline`；`ViewMotion.physic` 保证 `t >= 1f` 精确返回 `1f` 并缓存默认实例；`HostHaptics` 接入 `HostMotionPolicy.isReduceMotion`、去冗余二次 `CLOCK_TICK` 并隔离宿主异常。
+  - `HostFloatingPanel` 统一物理左右几何与小视口硬上限、监听尺寸变化重排、清零锁定残余位移与唤醒缩放、为缩放手柄补齐无障碍动作；`HostInsets` 升级多订阅分发不互相覆盖、修正 Android 10 及以下根窗口屏幕坐标、补齐 API 30+ 底部 `displayCutout`；`HostToast` 严格区分创建与令牌更新防过期令牌抢占所有权、续期同步最新回调且按住期间不重启定时、离窗走幂等清理并防超长时长溢出；`HostWidgets` 整数滑块 `Long` 跨度防溢出、去冗余点击无障碍事件、`FlowChipLayout` 支持 RTL、移除开关临时篡改全局减敏覆写；`HostIcons` 切换图标动态沿用镜像策略并缓存只读图元与叠乘 Alpha；`HostWallpaperPalette` 校验主/次前景真实合成 WCAG AA 对比度；`HostDecorLayers` / `HostPinyinMatcher` / `HostLayoutMath` 同步收口。
+
+### 工具链与跨平台脚本加固（`tools/` + `scripts/`）
+- `tools/new_module.py`：全部非 `.bat` 写入强制 `newline="\n"` 根治 Windows CRLF 破坏 `gradlew`/`scripts/*.sh`/`.githooks/pre-commit`；改用同父目录独占临时目录生成校验后再发布，失败绝不误删已有目录；修复 Windows 反斜杠路径残留漏检与旧包前缀包名迁移。
+- `tools/svg2vector.py`：根治 `Z/z` 后非分隔符触发的确定性死循环；`--batch-dir` 预检目标重名冲突防止静默覆盖；首条相对 `m` 保留画布平移；修复畸形缺参、镜像未反弧线 `rot`、`10-20` 坐标与 `style` 优先级。
+- `tools/check_api.py` & `tools/check_docs.py`：修复函数类型 `->` 误扣泛型深度 `angle`；尾部函数类型后追加默认参数保守判 `[BREAKING]`；`check_docs.py` 支持 `%20` 链接解码、按重载分组校验命名参数与严格版本边界匹配。
+- `scripts/verify.sh`、`scripts/release.sh`、`starter/scripts/{smoke.sh,signing-env.sh}`：全量兼容 Windows `python`/`python3` 与 macOS BSD `grep`/`sed`/`mktemp`/`shasum`；`release.sh` 校验 `--publish` 参数与 `$TAG == HEAD`；`smoke.sh` 不再硬编码 4 段包名；`signing-env.sh` 兼容 `set -u`；`tests/test_tools.py` 扩充至 23 项回归单测。
+
 ## 2.5.0（2026-12-14）
 
 ### App Compose 端（`:clearkit-ui`）深度升级、120Hz 止血与全量稳定性硬化

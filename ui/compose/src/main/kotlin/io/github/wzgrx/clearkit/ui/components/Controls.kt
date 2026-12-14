@@ -285,8 +285,13 @@ fun SplitButton(
     val reduce = Clear.reduceMotion
     val motion = Clear.motion
     var menuOpen by remember { mutableStateOf(false) }
+    val canOpenMenu = enabled && menuItems.isNotEmpty()
+    androidx.compose.runtime.LaunchedEffect(canOpenMenu) {
+        if (!canOpenMenu) menuOpen = false
+    }
+    val effectiveMenuOpen = canOpenMenu && menuOpen
     val chevronAngleState = animateFloatAsState(
-        targetValue = if (menuOpen) 180f else 0f,
+        targetValue = if (effectiveMenuOpen) 180f else 0f,
         animationSpec = if (reduce) snap() else motion.fastSpatial,
         label = "splitChevronAngle",
     )
@@ -305,6 +310,7 @@ fun SplitButton(
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier
+                    .weight(1f, fill = false)
                     .heightIn(min = height)
                     .clip(leftShape)
                     .background(bg)
@@ -329,7 +335,7 @@ fun SplitButton(
                     .clip(rightShape)
                     .background(bg)
                     .then(if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, rightShape) else Modifier)
-                    .clickable(enabled = enabled && menuItems.isNotEmpty(), role = Role.Button, onClickLabel = "更多选项") {
+                    .clickable(enabled = canOpenMenu, role = Role.Button, onClickLabel = "更多选项") {
                         haptics.perform(ClearHaptic.TICK)
                         menuOpen = true
                     },
@@ -345,7 +351,7 @@ fun SplitButton(
                 )
             }
         }
-        ClearDropdown(expanded = menuOpen, onDismiss = { menuOpen = false }, items = menuItems)
+        ClearDropdown(expanded = effectiveMenuOpen, onDismiss = { menuOpen = false }, items = menuItems)
     }
 }
 

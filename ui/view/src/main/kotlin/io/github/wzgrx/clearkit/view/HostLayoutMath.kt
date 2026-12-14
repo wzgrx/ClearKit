@@ -102,15 +102,19 @@ object HostToastTiming {
     const val MIN_DURATION_MS = 1800L
     const val MIN_ACTION_DURATION_MS = 4000L
     const val AFTER_RELEASE_MIN_MS = 1500L
+    internal const val MAX_DURATION_MS = 600_000L
 
     fun timeout(requestedMs: Long, hasAction: Boolean, accessibilityRecommendedMs: Long? = null): Long {
         val floor = if (hasAction) MIN_ACTION_DURATION_MS else MIN_DURATION_MS
-        val base = maxOf(requestedMs, floor)
-        return if (accessibilityRecommendedMs != null) maxOf(base, accessibilityRecommendedMs) else base
+        val safeRequested = requestedMs.coerceIn(0L, MAX_DURATION_MS)
+        val base = maxOf(safeRequested, floor)
+        val safeAccessibility = accessibilityRecommendedMs?.coerceIn(0L, MAX_DURATION_MS)
+        return if (safeAccessibility != null) maxOf(base, safeAccessibility) else base
     }
 
     /** 用户按住提示阅读后松手，确保至少留出 [AFTER_RELEASE_MIN_MS] 避免立刻消失。 */
-    fun afterRelease(remainingMs: Long): Long = maxOf(remainingMs, AFTER_RELEASE_MIN_MS)
+    fun afterRelease(remainingMs: Long): Long =
+        remainingMs.coerceIn(0L, MAX_DURATION_MS).coerceAtLeast(AFTER_RELEASE_MIN_MS)
 }
 
 /**
@@ -137,7 +141,7 @@ object HostSheetMetrics {
         return minOf(byFraction, bySafeTop).coerceAtLeast(1)
     }
 
-    /** 计算抽屉内可滚动内容区最大像素高度（扣除顶部标题、底部固定操作栏与安全底距）。 */
+    /** 计算抽屉内可滚动内容区最大像素高度（扣除顶部标题、底部固定操作栏与安全底距，绝不超过实际可用高度）。 */
     fun maxScrollBodyHeightPx(
         maxSheetHeightPx: Int,
         headerHeightPx: Int,
@@ -146,9 +150,14 @@ object HostSheetMetrics {
         minBodyHeightPx: Int = 0,
     ): Int {
         if (maxSheetHeightPx <= 0) return 0
-        val available = maxSheetHeightPx - headerHeightPx.coerceAtLeast(0) -
-            footerHeightPx.coerceAtLeast(0) - verticalPaddingPx.coerceAtLeast(0)
-        return available.coerceAtLeast(minBodyHeightPx.coerceAtLeast(0))
+        val available = (
+            maxSheetHeightPx.toLong() -
+                headerHeightPx.coerceAtLeast(0).toLong() -
+                footerHeightPx.coerceAtLeast(0).toLong() -
+                verticalPaddingPx.coerceAtLeast(0).toLong()
+            ).coerceAtLeast(0L).toInt()
+        val effectiveMin = minOf(minBodyHeightPx.coerceAtLeast(0), available)
+        return available.coerceAtLeast(effectiveMin)
     }
 }
 
