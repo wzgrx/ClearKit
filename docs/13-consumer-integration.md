@@ -1,4 +1,4 @@
-# ClearKit 外部开发者 10 分钟接入指南与兼容性矩阵（v2.7.0）
+# ClearKit 外部开发者 10 分钟接入指南与兼容性矩阵（v2.8.0）
 
 > 对应战略蓝图 **CK-09**：面向独立应用与外部 LSPosed 模块开发者，提供经自动化独立消费者工程（`tools/verify_external_consumers.py`）实测验证的 10 分钟接入闭环、兼容矩阵、版本迁移指引与正式发布自检清单。
 
@@ -6,11 +6,11 @@
 
 ## 1. 已验证工具链与平台兼容矩阵
 
-以下组合已在 ClearKit v2.7.0 CI（Linux + Windows）及独立外部 Maven 消费者工程中实测全绿：
+以下组合已在 ClearKit v2.8.0 CI（Linux + Windows）及独立外部 Maven 消费者工程中实测全绿：
 
 | 维度 | 已验证基线版本 | 支持下限 / 说明 |
 |---|---|---|
-| **ClearKit 版本** | `2.7.0` | `2.x` 全系列保持 100% 源码与二进制向后兼容（`0 BREAKING`） |
+| **ClearKit 版本** | `2.8.0` | `2.x` 全系列保持 100% 源码与二进制向后兼容（`0 BREAKING`） |
 | **Android `minSdk`** | `28`（Android 9.0） | 运行时覆盖 API 28–37.2；API 31+ 启用液态玻璃/跨窗口模糊，API 33–36 启用预测返回 |
 | **Android `compileSdk` / `targetSdk`** | `37`（minor `2` / `37.2`） | `buildTools 37.0.0` |
 | **Android Gradle Plugin (AGP)** | `9.5.3` | Built-in Kotlin 模式（无需额外声明 `kotlin-android` 插件） |
@@ -26,7 +26,7 @@
 
 | 坐标 | 制品类型 | 定位与依赖边界 |
 |---|---|---|
-| `io.github.wzgrx.clearkit:clearkit-bom:2.7.0` | Gradle `java-platform` BOM | 统一锁定 `clearkit-ui` 与 `clearkit-view` 版本，免除双端版本漂移 |
+| `io.github.wzgrx.clearkit:clearkit-bom:2.8.0` | Gradle `java-platform` BOM | 统一锁定 `clearkit-ui` 与 `clearkit-view` 版本，免除双端版本漂移 |
 | `io.github.wzgrx.clearkit:clearkit-ui` | Android AAR + `sources.jar` | App 端 120Hz Jetpack Compose 设计系统、壳层、实物预览引擎与诊断组件 |
 | `io.github.wzgrx.clearkit:clearkit-view` | Android AAR + `sources.jar` | 宿主进程纯代码 View 套件（**零 Compose / 零 AndroidX / 零 `R.*` 传递依赖**） |
 
@@ -52,7 +52,7 @@ dependencyResolutionManagement {
 **`app/build.gradle.kts`：**
 ```kotlin
 dependencies {
-    implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.7.0"))
+    implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.8.0"))
     implementation("io.github.wzgrx.clearkit:clearkit-ui")
 }
 ```
@@ -68,7 +68,7 @@ fun DemoApp() {
             tabs = tabs,
             tabOf = { 0 },
             tab = {
-                PageFrame(title = "示例模块", subtitle = "ClearKit 2.7.0", back = false) {
+                PageFrame(title = "示例模块", subtitle = "ClearKit 2.8.0", back = false) {
                     ClearCardGroup(title = "核心设置") {
                         item {
                             SwitchRow(
@@ -92,7 +92,7 @@ fun DemoApp() {
 **`hook-ui/build.gradle.kts`：**
 ```kotlin
 dependencies {
-    implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.7.0"))
+    implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.8.0"))
     implementation("io.github.wzgrx.clearkit:clearkit-view")
 }
 ```
@@ -120,6 +120,13 @@ fun showHostSettings(activity: Activity) {
 
 ## 4. 相邻版本迁移指南
 
+### 从 `2.7.0` 升级至 `2.8.0`
+
+- **源码与二进制兼容性**：**100% 向后兼容（0 API BREAKING / 0 ABI BREAKING / 既有消费者 `allWarningsAsErrors = true` 零新增警告）**，直接将 `clearkit-bom` 更新至 `2.8.0` 即可，业务代码无需改动。
+- **可选增量能力（`@ClearExperimentalApi`）**：
+  - 宿主侧推荐逐步迁入 `HostAsyncTaskRunner.submit`、`HostToast.openProgress`（`ProgressTokenOwner`）与 `HostTouchGate.registerHandle` / `observeHandle` 自动释放句柄（晋升规则见 [实验 API 生命周期](api-lifecycle.md)）；
+  - Compose 端全部卡片、搜索条与胶囊已自动支持高 DPI 与大字号自适应折行，并达到 **100% stable + 100% skippable**。
+
 ### 从 `2.5.x` / `2.6.0` 升级至 `2.7.0`
 
 - **源码与二进制兼容性**：**100% 向后兼容（0 BREAKING）**，直接将 `clearkit-bom` 版本或子模块源码更新至 `2.7.0` 即可，业务代码无需改动。
@@ -143,6 +150,7 @@ fun showHostSettings(activity: Activity) {
 1. **工具与治理门禁**：`python3 -m unittest discover -s tests -v`、`python3 tools/check_api.py`、`python3 tools/check_docs.py` 全绿；
 2. **双端契约与真窗测试**：`:clearkit-ui:testDebugUnitTest`（含 `DesignContractParityTest`）、`:clearkit-view:testDebugUnitTest`（含 `ViewDesignContractParityTest`）、`:catalog:testDebugUnitTest`（含 `HostViewWindowLifecycleIntegrationTest` 8 组真窗场景、`ClearKitScaleBenchmarkTest`、`CatalogAccessibilityAuditTest` 与全部像素黄金图严格比对）100% 通过；
 3. **三模块 Release Lint 清零**：`:clearkit-ui:lintRelease`、`:clearkit-view:lintRelease`、`:catalog:lintRelease` 均 **0 issues**；
-4. **稳定性与二进制 ABI 守卫**：`verifyComposeStability`（100% stable / ≥ 95% skippable）与 `checkBinaryAbi`（Release AAR 字节码 **0 BREAKING**）通过；
-5. **独立外部消费者验证**：`python3 tools/verify_external_consumers.py`（或 `./gradlew verifyExternalConsumers`）在隔离 `build/tmp-consumer-maven` 下构建 Compose BOM、Pure View（0 AndroidX/Compose/`R.*`）与 Release R8 三个独立消费者全绿；
-6. **脚手架 E2E 与发版演练**：`bash scripts/verify.sh --full` 与 `bash scripts/release.sh --dry-run` 通过，且 `catalog/build/outputs/apk/release/catalog-release.apk` 存在并校验非空。
+4. **稳定性与二进制 ABI 守卫**：`verifyComposeStability` 与 `python3 tools/check_compose_stability.py`（100% stable / 100% skippable，0 通配符白名单）、`python3 tools/check_view_boundary.py --require-aar` 与 `checkBinaryAbi`（Release AAR 字节码 **0 BREAKING**）通过；
+5. **独立外部消费者验证**：`python3 tools/verify_external_consumers.py`（或 `./gradlew verifyExternalConsumers`）完成 GMM 随机探针正向溯源、POM-only 零探针隔离（含 R8 Release）、固定 4 生产配置 0 未解析边校验、UI-only / View-only / BOM Mixed / Legacy v2.7.0 预编译二进制四组消费者全绿；
+6. **真机功能与 120Hz 性能验收**：`bash scripts/verify_device.sh --all --serial <设备序列号>` 与 `python3 tools/check_device_metrics.py` 通过；
+7. **脚手架 E2E 与发版演练**：`bash scripts/verify.sh --full` 与 `bash scripts/release.sh --dry-run` 通过，且 `catalog/build/outputs/apk/release/catalog-release.apk` 存在并校验非空。

@@ -77,26 +77,42 @@ fun HeroCard(status: String, action: String? = null, onAction: (() -> Unit)? = n
             .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(c.heroLiveDotColor))
-            Spacer(Modifier.width(8.dp))
-            Text(status, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.onHero, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (action != null && onAction != null) {
-                Row(
-                    Modifier
-                        .heightIn(min = 32.dp)
-                        .clip(s.pill)
-                        .background(heroChip)
-                        .clickable(role = Role.Button, onClick = onAction)
-                        .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(action, style = Clear.type.label, color = c.onHero)
-                    Icon(ClearIcons.Chevron, contentDescription = null, tint = c.onHero, modifier = Modifier.size(16.dp))
-                }
+        if (action != null && onAction != null) {
+            AdaptivePairLayout(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalGap = 8.dp,
+                verticalGap = 6.dp,
+                justifyEnd = true,
+                primary = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(c.heroLiveDotColor))
+                        Spacer(Modifier.width(8.dp))
+                        Text(status, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.onHero, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                },
+                secondary = {
+                    Row(
+                        Modifier
+                            .heightIn(min = 32.dp)
+                            .clip(s.pill)
+                            .background(heroChip)
+                            .clickable(role = Role.Button, onClick = onAction)
+                            .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(action, style = Clear.type.label, color = c.onHero, maxLines = 1)
+                        Icon(ClearIcons.Chevron, contentDescription = null, tint = c.onHero, modifier = Modifier.size(16.dp))
+                    }
+                },
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(c.heroLiveDotColor))
+                Spacer(Modifier.width(8.dp))
+                Text(status, style = Clear.type.item, fontWeight = FontWeight.Bold, color = c.onHero, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
         }
-        if (line != null) Text(line, style = Clear.type.label, color = c.onHeroSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (line != null) Text(line, style = Clear.type.label, color = c.onHeroSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
         content()
     }
 }

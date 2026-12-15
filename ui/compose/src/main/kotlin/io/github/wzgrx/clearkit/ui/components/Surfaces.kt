@@ -292,34 +292,35 @@ fun ClearCompactField(
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (!label.isNullOrBlank() || trailingActions != null) {
-            Row(
+            AdaptivePairLayout(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 2.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (!label.isNullOrBlank()) {
-                    Text(
-                        text = label,
-                        style = Clear.type.label,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isError) c.danger else if (focused) c.accentInk else c.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                if (trailingActions != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        content = trailingActions,
-                    )
-                }
-            }
+                horizontalGap = 8.dp,
+                verticalGap = 6.dp,
+                justifyEnd = true,
+                primary = {
+                    if (!label.isNullOrBlank()) {
+                        Text(
+                            text = label,
+                            style = Clear.type.label,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isError) c.danger else if (focused) c.accentInk else c.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                secondary = {
+                    if (trailingActions != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            content = trailingActions,
+                        )
+                    }
+                },
+            )
             Spacer(Modifier.height(6.dp))
         }
         BasicTextField(
@@ -345,7 +346,7 @@ fun ClearCompactField(
                     if (!label.isNullOrBlank()) contentDescription = label
                     if (isError) error(supportingText?.takeIf { it.isNotBlank() } ?: "输入有误")
                 }
-                .heightIn(min = if (singleLine) 46.dp else 76.dp)
+                .heightIn(min = if (singleLine) 48.dp else 76.dp)
                 .clip(shape)
                 .background(bg)
                 .border(borderWidth, borderColor, shape)
@@ -369,8 +370,7 @@ fun ClearCompactField(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = if (singleLine) 10.dp else 12.dp)
-                            .padding(end = if (clearable) 0.dp else 0.dp),
+                            .padding(vertical = if (singleLine) 10.dp else 12.dp),
                         contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
                     ) {
                         if (value.isEmpty() && placeholder.isNotEmpty()) {
@@ -378,7 +378,7 @@ fun ClearCompactField(
                                 text = placeholder,
                                 style = Clear.type.body,
                                 color = c.textTertiary,
-                                maxLines = if (singleLine) 1 else 2,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

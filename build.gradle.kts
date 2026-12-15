@@ -100,24 +100,15 @@ subprojects {
 }
 
 /**
- * 仅允许已知非值类型控制器/内部底层节点（如 Modifier.Node / OverscrollEffect / ViewModel）豁免稳定类门禁，
- * 所有公开数据模型与状态控制器必须被 Compose 编译器判定为 stable。
+ * CK28-09：5 个历史非稳定类（CardFlowRowState / SliderDragTracker / PageStores / PageOwner / CardExpandShapes）
+ * 已在源码层完成语义安全稳定态重构，门禁收紧为 0 unstable（100% stable）+ 100% skippable，不再豁免上述类。
  */
-val composeStabilityAllowlist = setOf(
-    "RubberBandOverscroll",
-    "SliderDragTracker",
-    "CardFlowRowState",
-    "CardExpandShapes",
-    "MutableRectShape",
-    "PresentedHolder",
-    "PageStores",
-    "PageOwner",
-)
+val composeStabilityAllowlist = emptySet<String>()
 
-/** 校验 `:clearkit-ui` Release 编译产出的 Compose Compiler 稳定性报告（零侵入根任务）。 */
+/** 校验 `:clearkit-ui` Release 编译产出的 Compose Compiler 稳定性报告（零侵入根任务，CK28-09 严苛版）。 */
 tasks.register("verifyComposeStability") {
     group = "verification"
-    description = "校验 :clearkit-ui 的 Compose 编译器稳定性与可跳过率（要求公开模型 100% stable 且可跳过率 ≥ 95%）"
+    description = "校验 :clearkit-ui 的 Compose 编译器稳定性与可跳过率（要求 100% stable 且 100% skippable）"
     dependsOn(":clearkit-ui:compileReleaseKotlin")
 
     val reportsDir = layout.projectDirectory.dir("ui/compose/build/compose-reports/release").asFile
@@ -132,7 +123,7 @@ tasks.register("verifyComposeStability") {
             throw GradleException("Compose 报告文件缺失：$reportsDir")
         }
 
-        val unstableRegex = Regex("""^unstable\s+class\s+(\S+)\s*\{""")
+        val unstableRegex = Regex("""^(unstable|runtime)\s+class\s+(\S+)\s*\{""")
         val unstableViolations = mutableListOf<String>()
         var totalClasses = 0
         var stableClasses = 0
@@ -140,16 +131,16 @@ tasks.register("verifyComposeStability") {
             file.readLines(Charsets.UTF_8).forEach { raw ->
                 val line = raw.trim()
                 when {
-                    line.startsWith("stable class ") || line.startsWith("runtime class ") -> {
+                    line.startsWith("stable class ") -> {
                         totalClasses++
-                        if (line.startsWith("stable class ")) stableClasses++
+                        stableClasses++
                     }
-                    line.startsWith("unstable class ") -> {
+                    line.startsWith("unstable class ") || line.startsWith("runtime class ") -> {
                         totalClasses++
-                        val clsName = unstableRegex.find(line)?.groupValues?.getOrNull(1).orEmpty()
+                        val clsName = unstableRegex.find(line)?.groupValues?.getOrNull(2).orEmpty()
                         val simple = clsName.substringAfterLast('.')
                         if (simple !in composeStabilityAllowlist && !simple.endsWith("Node") && !simple.endsWith("Element")) {
-                            unstableViolations += "$clsName (${file.name})"
+                            unstableViolations += "$line (${file.name})"
                         }
                     }
                 }
@@ -187,13 +178,13 @@ tasks.register("verifyComposeStability") {
         )
         if (unstableViolations.isNotEmpty()) {
             throw GradleException(
-                "检测到未登记的不稳定 Compose 类（请补 @Immutable/@Stable 或登记 compose_compiler_config.conf）：\n" +
+                "检测到不稳定 Compose 类（要求 100% stable / 0 unstable）：\n" +
                     unstableViolations.joinToString("\n") { "  - $it" }
             )
         }
-        if (restartable > 0 && skipRate < 95.0) {
+        if (restartable > 0 && skippable < restartable) {
             throw GradleException(
-                "Compose 可跳过率过低：${String.format("%.1f", skipRate)}% < 95.0%（不可跳过示例：${unskippableFunctions.take(15).joinToString(", ")}）"
+                "Compose 可跳过率未达 100%：$skippable/$restartable（不可跳过示例：${unskippableFunctions.take(15).joinToString(", ")}）"
             )
         }
     }

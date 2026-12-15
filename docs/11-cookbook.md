@@ -323,3 +323,16 @@ ls /tmp/x/sources/com/bytedance/sdk/openadsdk /tmp/x/sources/com/qq/e /tmp/x/sou
 名单里没有的 SDK：在 `core/model/.../adsdk/AdSdks.kt` 的 `PREFIXES` 加包名前缀，`ENTRY_CLASSES` 加加载 / 展示入口类
 （从反编译源码里找宿主调用的那个类，类名必须没混淆），跑 `scripts/verify.sh --fast`（`AdSdksTest`）。
 思路参考 [Shuoh118/Ads-kill](https://github.com/Shuoh118/Ads-kill)（MIT）。
+
+## 15. 宿主异步任务、进度所有权与自动清理触摸句柄迁移指南（v2.8.0）
+
+宿主进程内禁止依赖协程运行时；v2.8.0 提供 `@ClearExperimentalApi` 闭环入口，迁移检查表如下：
+
+1. **旧手写 `Executor` + `HostToast.progress` 迁移至 `HostAsyncTaskRunner`**：
+   - 在主线程调用 `HostAsyncTaskRunner.submit(...)` 传入 `activity`、`executor`、`colors`、`label`、`timeoutMs`、`work`、`onSuccess`、`onFailure`；
+   - 在 `work` 内定期调用 `scope.throwIfCancelled()` 与 `scope.reportProgress(label, fraction)`，绝不强捕获 `Activity` 或页面 `View`；
+   - 取消任务直接调用返回的 `HostAsyncTask.cancel(true)` 或 `close()`，超时/拒绝/页面销毁均自动回收进度胶囊。
+2. **独占进度胶囊优先使用 `HostToast.openProgress` + `ProgressTokenOwner`**：
+   - 同一 Activity 下的多组并发任务各自持有独立 `ProgressTokenOwner`，旧任务延迟调用 `close()` 绝不会误关新任务进度胶囊。
+3. **触摸拦截与单击观察优先使用 `HostTouchGate.registerHandle` / `observeHandle`**：
+   - 返回的 `Closeable` 句柄支持任意线程幂等 `close()`，空表自动安全解包恢复宿主 `Window.Callback`，手势中途注销自动吞尾防点穿底层按钮。

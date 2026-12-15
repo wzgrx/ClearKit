@@ -179,22 +179,27 @@ class ClearKitComposeTest {
     }
 
     @Test
-    fun pageStackAlternatesClipShapesAndUpdatesReusedOutlines() {
-        fun outline(shape: Shape) =
+    fun pageStackImmutableCardExpandShapesProducesSafeIndependentOutlines() {
+        fun roundedOutline(shape: Shape) =
             (shape.createOutline(Size(320f, 640f), LayoutDirection.Ltr, Density(1f)) as Outline.Rounded).roundRect
 
-        val shapes = CardExpandShapes()
-        val first = shapes.next(100f, 16f)
-        val second = shapes.next(240f, 12f)
+        val first = CardExpandShapes(100f, 16f)
+        val second = CardExpandShapes(240f, 12f)
         assertNotSame(first, second)
-        assertEquals(100f, outline(first).bottom, 0f)
-        assertEquals(240f, outline(second).bottom, 0f)
-        val third = shapes.next(480f, 8f)
-        assertSame(first, third)
-        assertEquals(480f, outline(third).bottom, 0f)
-        assertEquals(8f, outline(third).topLeftCornerRadius.x, 0f)
-        assertEquals(12f, outline(second).topLeftCornerRadius.x, 0f)
-        assertSame(second, shapes.next(640f, 0f))
+        assertEquals(100f, roundedOutline(first).bottom, 0f)
+        assertEquals(240f, roundedOutline(second).bottom, 0f)
+        assertEquals(16f, roundedOutline(first).topLeftCornerRadius.x, 0f)
+        assertEquals(12f, roundedOutline(second).topLeftCornerRadius.x, 0f)
+
+        // 不可变形状：后续构造新尺寸不会污染此前任何 Shape 实例
+        val third = CardExpandShapes(480f, 8f)
+        assertEquals(100f, roundedOutline(first).bottom, 0f)
+        assertEquals(480f, roundedOutline(third).bottom, 0f)
+        assertEquals(8f, roundedOutline(third).topLeftCornerRadius.x, 0f)
+
+        // 零半径或非有限输入安全退化为矩形轮廓不崩溃
+        assertTrue(CardExpandShapes(640f, 0f).createOutline(Size(320f, 640f), LayoutDirection.Ltr, Density(1f)) is Outline.Rectangle)
+        assertTrue(CardExpandShapes(Float.NaN, Float.POSITIVE_INFINITY).createOutline(Size(320f, 640f), LayoutDirection.Ltr, Density(1f)) is Outline.Rectangle)
     }
 
     @Test

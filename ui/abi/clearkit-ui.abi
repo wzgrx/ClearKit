@@ -1,6 +1,43 @@
 # ClearKit Release AAR JVM 二进制 ABI 快照（KT-83410 待 Kotlin 2.5.20 切原生 abiValidation）
 public interface io.github.wzgrx.clearkit.ui.ClearExperimentalApi extends java.lang.annotation.Annotation {
 }
+public final class io.github.wzgrx.clearkit.ui.components.AdaptiveLayoutMetrics {
+  public boolean equals(java.lang.Object);
+  public final float component5();
+  public final float getFontScale();
+  public final int component1();
+  public final int component2();
+  public final int component3();
+  public final int component4();
+  public final int getAvailableWidthPx();
+  public final int getHorizontalGapPx();
+  public final int getPrimaryWidthPx();
+  public final int getSecondaryWidthPx();
+  public final io.github.wzgrx.clearkit.ui.components.AdaptiveLayoutMetrics copy(int, int, int, int, float);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.AdaptiveLayoutMetrics(int, int, int, int, float);
+  public io.github.wzgrx.clearkit.ui.components.AdaptiveLayoutMetrics(int, int, int, int, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.AdaptiveLayoutMetrics copy$default(io.github.wzgrx.clearkit.ui.components.AdaptiveLayoutMetrics, int, int, int, int, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.components.AdaptivePairMode extends java.lang.Enum<io.github.wzgrx.clearkit.ui.components.AdaptivePairMode> {
+  public static final io.github.wzgrx.clearkit.ui.components.AdaptivePairMode INLINE;
+  public static final io.github.wzgrx.clearkit.ui.components.AdaptivePairMode STACKED;
+  public static io.github.wzgrx.clearkit.ui.components.AdaptivePairMode valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.ui.components.AdaptivePairMode[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.components.AdaptivePairMode> getEntries();
+}
+public final class io.github.wzgrx.clearkit.ui.components.AdaptiveTextLayoutKt {
+  public static final void AdaptivePairLayout-YlGCr2M(kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function2<? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.ui.Modifier, float, float, boolean, boolean, androidx.compose.runtime.Composer, int, int);
+}
+public final class io.github.wzgrx.clearkit.ui.components.AdaptiveTextLayoutRules {
+  public final float availableTextWidthDp(float, float, float, float);
+  public final int recommendedLines(float, float, int, int);
+  public final io.github.wzgrx.clearkit.ui.components.AdaptivePairMode decidePairMode(io.github.wzgrx.clearkit.ui.components.AdaptiveLayoutMetrics);
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.components.AdaptiveTextLayoutRules INSTANCE;
+}
 public final class io.github.wzgrx.clearkit.ui.components.ButtonsKt {
   public static final androidx.compose.runtime.ProvidableCompositionLocal<java.lang.Boolean> getLocalBottomSlotManagesInsets();
   public static final void BottomActions(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
@@ -1347,10 +1384,19 @@ public final class io.github.wzgrx.clearkit.ui.shell.AdaptiveShellKt {
   public static io.github.wzgrx.clearkit.ui.shell.TwoPaneSplitPx resolveTwoPaneSplitPx$default(float, float, float, io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture, float, boolean, int, java.lang.Object);
   public static java.util.List recordDetailStateKey$default(java.util.LinkedHashSet, java.lang.String, int, int, java.lang.Object);
 }
-public final class io.github.wzgrx.clearkit.ui.shell.CardExpandShapes {
-  public final androidx.compose.ui.graphics.Shape next(float, float);
-  public io.github.wzgrx.clearkit.ui.shell.CardExpandShapes();
+public final class io.github.wzgrx.clearkit.ui.shell.CardExpandShapes implements androidx.compose.ui.graphics.Shape {
+  public androidx.compose.ui.graphics.Outline createOutline-Pq9zytI(long, androidx.compose.ui.unit.LayoutDirection, androidx.compose.ui.unit.Density);
+  public boolean equals(java.lang.Object);
+  public final float component1();
+  public final float component2();
+  public final float getHeightPx();
+  public final float getRadiusPx();
+  public final io.github.wzgrx.clearkit.ui.shell.CardExpandShapes copy(float, float);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.shell.CardExpandShapes(float, float);
+  public java.lang.String toString();
   public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.shell.CardExpandShapes copy$default(io.github.wzgrx.clearkit.ui.shell.CardExpandShapes, float, float, int, java.lang.Object);
 }
 public final class io.github.wzgrx.clearkit.ui.shell.CardOrigin {
   public final androidx.compose.ui.geometry.Rect getRect();
@@ -1461,14 +1507,37 @@ public final class io.github.wzgrx.clearkit.ui.shell.PageMotion {
   public static final int DURATION = 500;
   public static final io.github.wzgrx.clearkit.ui.shell.PageMotion INSTANCE;
 }
-public final class io.github.wzgrx.clearkit.ui.shell.PageOwner implements androidx.lifecycle.LifecycleOwner,androidx.lifecycle.ViewModelStoreOwner {
-  public androidx.lifecycle.Lifecycle getLifecycle();
-  public androidx.lifecycle.ViewModelStore getViewModelStore();
-  public final androidx.lifecycle.LifecycleRegistry getRegistry();
-  public final void moveTo(androidx.lifecycle.Lifecycle$State);
+public final class io.github.wzgrx.clearkit.ui.shell.PageOwner {
   public io.github.wzgrx.clearkit.ui.shell.PageOwner(androidx.lifecycle.ViewModelStore, kotlin.jvm.functions.Function1, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public io.github.wzgrx.clearkit.ui.shell.PageOwner(androidx.lifecycle.ViewModelStore, kotlin.jvm.functions.Function1<? super androidx.lifecycle.LifecycleOwner, ? extends androidx.lifecycle.LifecycleRegistry>);
   public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PageScreenCorners {
+  public boolean equals(java.lang.Object);
+  public final float component1();
+  public final float component2();
+  public final float component3();
+  public final float component4();
+  public final float effectiveRadius(boolean, boolean, boolean, boolean);
+  public final float getBottomLeft();
+  public final float getBottomRight();
+  public final float getTopLeft();
+  public final float getTopRight();
+  public final io.github.wzgrx.clearkit.ui.shell.PageScreenCorners copy(float, float, float, float);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.shell.PageScreenCorners();
+  public io.github.wzgrx.clearkit.ui.shell.PageScreenCorners(float, float, float, float);
+  public io.github.wzgrx.clearkit.ui.shell.PageScreenCorners(float, float, float, float, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static final io.github.wzgrx.clearkit.ui.shell.PageScreenCorners$Companion Companion;
+  public static float effectiveRadius$default(io.github.wzgrx.clearkit.ui.shell.PageScreenCorners, boolean, boolean, boolean, boolean, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.ui.shell.PageScreenCorners copy$default(io.github.wzgrx.clearkit.ui.shell.PageScreenCorners, float, float, float, float, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PageScreenCorners$Companion {
+  public final float resolveEffectiveFromView(android.view.View);
+  public final io.github.wzgrx.clearkit.ui.shell.PageScreenCorners readFromView(android.view.View);
+  public io.github.wzgrx.clearkit.ui.shell.PageScreenCorners$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 public final class io.github.wzgrx.clearkit.ui.shell.PageStackKt {
   public static final androidx.compose.ui.Modifier cardOrigin(androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.shell.CardOrigin);
@@ -1478,13 +1547,29 @@ public final class io.github.wzgrx.clearkit.ui.shell.PageStackKt {
   public static final void PageStack(java.util.List<java.lang.String>, androidx.compose.runtime.saveable.SaveableStateHolder, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.ui.Modifier, kotlin.jvm.functions.Function1<? super java.lang.String, androidx.compose.ui.geometry.Rect>, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.Float>, java.lang.String, kotlin.jvm.functions.Function3<? super androidx.compose.runtime.State<java.lang.Boolean>, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, kotlin.jvm.functions.Function3<? super java.lang.String, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
   public static io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot computePresentedSnapshot$default(io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot, java.util.List, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, int, java.lang.Object);
 }
+public final class io.github.wzgrx.clearkit.ui.shell.PageStoreKey {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.shell.PageStoreKey copy(java.lang.String, java.lang.String);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String getNamespace();
+  public final java.lang.String getPageId();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.shell.PageStoreKey(java.lang.String, java.lang.String);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.shell.PageStoreKey copy$default(io.github.wzgrx.clearkit.ui.shell.PageStoreKey, java.lang.String, java.lang.String, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PageStoreKeyKt {
+  public static final android.app.Activity findActivity(android.content.Context);
+}
 public final class io.github.wzgrx.clearkit.ui.shell.PageStores extends androidx.lifecycle.ViewModel {
   protected void onCleared();
-  public final androidx.lifecycle.ViewModelStore of(java.lang.String);
-  public final void clear(java.lang.String);
-  public final void clearNamespace(java.lang.String);
   public io.github.wzgrx.clearkit.ui.shell.PageStores();
   public static final int $stable;
+}
+public final class io.github.wzgrx.clearkit.ui.shell.PageViewportKt {
+  public static final float rememberScreenCorner(androidx.compose.runtime.Composer, int);
 }
 public final class io.github.wzgrx.clearkit.ui.shell.PresentedSnapshot {
   public boolean equals(java.lang.Object);

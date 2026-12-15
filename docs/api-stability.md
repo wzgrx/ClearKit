@@ -1,4 +1,4 @@
-# ClearKit 公开 API 稳定性分级治理与四下游调用热力图（v2.7.0）
+# ClearKit 公开 API 稳定性分级治理与四下游调用热力图（v2.8.0）
 
 > 对应战略蓝图 **CK-05**：ClearKit v2.6.0 已达到 **`656`（`:clearkit-ui`）+ `578`（`:clearkit-view`）= `1,234` 项公开声明**（共 `419` 个顶层符号）。本文档给出基于四下游真实源码的只读调用热力图统计、四级稳定性契约与 `2.7+` 公开声明增长控制准则。
 
@@ -54,4 +54,16 @@
 2. **新能力先走 `@ClearExperimentalApi`**：确需在公共库试探的新能力先标注 `@ClearExperimentalApi`，避免一落地即永久背负二进制兼容包袱；禁止批量修改或删除现有 Stable API。
 3. **参数膨胀收敛**：单一 Composable 或宿主构造器参数超过 12 个时，优先抽象不可变配置对象（如 `HostCapsuleConfig` / `HostToolPanelConfig`），而不是无限追加重载。
 4. **双端契约零共享模块**：设计参数与行为一致性统一登记在 [`ui/design-contract.json`](../ui/design-contract.json) 并由两端测试共同校验，严禁为共享常量新建运行时依赖破坏 `:clearkit-view` 的零依赖边界。
-5. **每次 API 变更必走双门禁**：源码层 `python3 tools/check_api.py`（区分 `[BREAKING]`/`[ADDITIVE]`）与字节码层 `./gradlew checkBinaryAbi`（Release AAR `classes.jar`）必须全部 **0 BREAKING**。
+5. **每次 API 变更必走双门禁**：源码层 `python3 tools/check_api.py`（区分 `[BREAKING]`/`[ADDITIVE]`，自动结合 [`tools/api_policy.json`](../tools/api_policy.json) 核验 `@ClearExperimentalApi` 与 `STABLE_WATCH` 观察名单）与字节码层 `./gradlew checkBinaryAbi`（Release AAR `classes.jar`）必须全部 **0 BREAKING**。
+
+---
+
+## 4. `v2.8.0` 零调用观察名单与实验 API 策略落盘（CK28-12）
+
+- 完整策略登记于 [`tools/api_policy.json`](../tools/api_policy.json)，实验期晋升条件见 [`docs/api-lifecycle.md`](api-lifecycle.md)。
+- **历史零调用符号零破坏原则**：v2.7.0 扫描出的零调用旧符号全量归入 `STABLE_WATCH`（保留原公开签名，**绝不追溯追加 `@ClearExperimentalApi`、`@Deprecated` 或 `@RequiresOptIn`**），确保启用 `allWarningsAsErrors = true` 的既有下游零新增警告。
+- **v2.8.0 新增 `@ClearExperimentalApi` 能力（17 条增量声明）**：
+  - `ProgressTokenOwner` 与 `HostToast.openProgress(...)`
+  - `HostAsyncTask`、`HostTaskScope`、`HostAsyncTaskRunner` 与 `HostAsyncTaskRunner.submit(...)`
+  - `HostTouchGate.registerHandle(...)` 与 `HostTouchGate.observeHandle(...)`
+- **门禁阻断规则**：`tools/check_api.py` 严格区分声明自身 `@ClearExperimentalApi`、所属公开类型继承的实验态、调用侧 `@OptIn`（绝不当作实验声明）与历史稳定 API；对历史稳定 API 追溯加实验注解立即判 `[BREAKING]`，实验 API 摘除实验标记必须提供 `>= 2` 项独立下游晋升证据。

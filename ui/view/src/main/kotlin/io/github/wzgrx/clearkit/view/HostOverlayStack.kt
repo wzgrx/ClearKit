@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 可挂载浮层的最顶层窗口目标（v2.5.0）：
@@ -45,59 +46,156 @@ internal class HostOverlayRegistry<T : Any> {
 }
 
 /**
- * 宿主进程按 Activity 隔离的多窗口叠层追踪栈（v2.5.0，全 `WeakReference` 防泄漏，零 AndroidX 依赖）：
- * - [trackOwnWindow] 登记模块自建 Dialog 窗口（`HostDialog` / `HostNavPanel` 自动登记）；
- * - [trackForeignWindow] 登记宿主自建评论弹层/分享弹窗等异源窗口；
- * - [topOverlayFor] 返回当前最顶层可见容器，使 `HostToast`、`HostAdaptCard` 等永不被上层弹窗挡住；
- * - [covered] 判定宿主主窗口是否正被独立弹层窗口覆盖（浮层据此自动切用独立 Dialog 承载）。
+ * 宿主进程按 Activity 隔离的多窗口叠层追踪栈（v2.8.0，CK28-06 线程安全与离窗自动回收强化版，零 AndroidX 依赖）：
+ * - 全表变更统一加锁保护，解绑句柄采用 [AtomicBoolean] 保证跨线程幂等；
+ * - 显式追踪 `PENDING_ATTACH` / `ATTACHED` / `DETACHED` / `DISPOSED` 窗口阶段，
+ *   曾附着随后离窗的 Decor 立即从栈移除，绝不因外部强持有旧 Decor 而长期占据顶部选择；
+ * - [topOverlayFor] 校验 Activity 未结束未销毁、Decor 已附着可见且窗口有效。
  */
 object HostOverlayStack {
-    private class Entry(activity: Activity, decor: ViewGroup, window: Window?) {
+    private class Entry(
+        activity: Activity,
+        decor: ViewGroup,
+        window: Window?,
+        initialAttached: Boolean,
+    ) {
         val activity = WeakReference(activity)
         val decor = WeakReference(decor)
         val window = window?.let { WeakReference(it) }
+        val removed = AtomicBoolean(false)
+
+        @Volatile
+        var state: HostWindowLifetime.State = if (initialAttached) {
+            HostWindowLifetime.State.ATTACHED
+        } else {
+            HostWindowLifetime.State.PENDING_ATTACH
+        }
+
+        @Volatile
+        var attachListener: View.OnAttachStateChangeListener? = null
     }
 
+    private val lock = Any()
     private val stack = HostOverlayRegistry<Entry>()
 
-    /** 登记模块自身创建的独立窗口，返回窗口关闭时调用的幂等解绑函数。 */
-    fun trackOwnWindow(activity: Activity, window: Window): () -> Unit {
-        stack.prune { it.activity.get() == null || it.decor.get() == null }
-        val decor = window.decorView as? ViewGroup ?: return {}
-        val entry = Entry(activity, decor, window)
-        stack.push(entry)
-        var removed = false
-        return {
-            if (!removed) {
-                removed = true
-                stack.remove(entry)
+    private fun detachListener(entry: Entry) {
+        val listener = entry.attachListener
+        entry.attachListener = null
+        val decor = entry.decor.get()
+        if (listener != null && decor != null) {
+            try {
+                decor.removeOnAttachStateChangeListener(listener)
+            } catch (_: Exception) {
+                // 忽略离窗移除监听异常。
             }
         }
+    }
+
+    private fun removeEntry(entry: Entry) {
+        if (!entry.removed.compareAndSet(false, true)) return
+        entry.state = HostWindowLifetime.State.DISPOSED
+        synchronized(lock) {
+            stack.remove(entry)
+        }
+        detachListener(entry)
+    }
+
+    private fun pruneDeadLocked() {
+        val dead = ArrayList<Entry>()
+        stack.prune { entry ->
+            val act = entry.activity.get()
+            val decor = entry.decor.get()
+            val isDead = entry.removed.get() ||
+                entry.state == HostWindowLifetime.State.DETACHED ||
+                entry.state == HostWindowLifetime.State.DISPOSED ||
+                act == null ||
+                act.isDestroyed ||
+                decor == null ||
+                (entry.state == HostWindowLifetime.State.ATTACHED && !decor.isAttachedToWindow)
+            if (isDead) {
+                entry.state = HostWindowLifetime.State.DISPOSED
+                entry.removed.set(true)
+                dead.add(entry)
+            }
+            isDead
+        }
+        for (i in dead.indices) {
+            detachListener(dead[i])
+        }
+    }
+
+    private fun registerDecor(activity: Activity, decor: ViewGroup, window: Window?): () -> Unit {
+        val entry = Entry(
+            activity = activity,
+            decor = decor,
+            window = window,
+            initialAttached = decor.isAttachedToWindow,
+        )
+        val entryRef = WeakReference(entry)
+        val listener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                val e = entryRef.get() ?: return
+                if (!e.removed.get() && e.state == HostWindowLifetime.State.PENDING_ATTACH) {
+                    e.state = HostWindowLifetime.State.ATTACHED
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                val e = entryRef.get() ?: return
+                e.state = HostWindowLifetime.State.DETACHED
+                removeEntry(e)
+            }
+        }
+        entry.attachListener = listener
+        try {
+            decor.addOnAttachStateChangeListener(listener)
+        } catch (_: Exception) {
+            entry.attachListener = null
+        }
+
+        synchronized(lock) {
+            pruneDeadLocked()
+            stack.push(entry)
+        }
+        return { removeEntry(entry) }
+    }
+
+    /** 登记模块自身创建的独立窗口，返回窗口关闭时调用的线程安全幂等解绑函数。 */
+    fun trackOwnWindow(activity: Activity, window: Window): () -> Unit {
+        if (activity.isFinishing || activity.isDestroyed) return {}
+        val decor = window.decorView as? ViewGroup ?: return {}
+        return registerDecor(activity, decor, window)
     }
 
     /**
      * 登记宿主异源弹层窗口（如评论 BottomSheet、转发弹窗的 `DecorView`）：
-     * 同一个 `decorView` 只登记一次，返回可选的手动移除回调（不调用时也会在离窗或 GC 后自动裁剪）。
+     * 同一 Activity 下的同一个 `decorView` 仅登记一次，返回幂等手动移除回调；
+     * 离窗后立即自动从栈移除，避免强持有旧 Decor 长期污染顶部选择。
      */
     fun trackForeignWindow(activity: Activity, decorView: ViewGroup): () -> Unit {
-        stack.prune { it.activity.get() == null || it.decor.get() == null }
+        if (activity.isFinishing || activity.isDestroyed) return {}
         if (decorView === activity.window?.decorView) return {}
-        if (stack.any { it.decor.get() === decorView }) return {}
-        val entry = Entry(activity, decorView, resolveWindowOf(decorView))
-        stack.push(entry)
-        var removed = false
-        return {
-            if (!removed) {
-                removed = true
-                stack.remove(entry)
+        synchronized(lock) {
+            pruneDeadLocked()
+            if (stack.any { it.decor.get() === decorView && it.activity.get() === activity }) {
+                return {}
             }
         }
+        return registerDecor(activity, decorView, resolveWindowOf(decorView))
     }
 
-    /** 获取 [activity] 当前最顶层可见窗口目标；无叠层时回退到页面主窗口。 */
+    /** 获取 [activity] 当前最顶层可见窗口目标；Activity 已结束或销毁时返回 `null`，无叠层时回退页面主窗口。 */
     fun topOverlayFor(activity: Activity): HostOverlayTarget? {
-        stack.prune { it.activity.get() == null || it.decor.get() == null }
-        val top = stack.top { it.activity.get() === activity && isDecorShowing(it.decor.get()) }
+        if (activity.isFinishing || activity.isDestroyed) return null
+        val top = synchronized(lock) {
+            pruneDeadLocked()
+            stack.top { entry ->
+                entry.activity.get() === activity &&
+                    entry.state != HostWindowLifetime.State.DETACHED &&
+                    entry.state != HostWindowLifetime.State.DISPOSED &&
+                    isDecorShowing(entry.decor.get())
+            }
+        }
         if (top != null) {
             val decor = top.decor.get()
             if (decor != null) {
@@ -111,6 +209,11 @@ object HostOverlayStack {
 
     /** 判断 [activity] 主窗口上方是否正叠着模块或宿主的其他窗口。 */
     fun covered(activity: Activity): Boolean = topOverlayFor(activity)?.ownedByPage == false
+
+    internal fun activeEntryCountForTest(): Int = synchronized(lock) {
+        pruneDeadLocked()
+        stack.size
+    }
 
     private fun isDecorShowing(decor: View?): Boolean =
         decor != null &&

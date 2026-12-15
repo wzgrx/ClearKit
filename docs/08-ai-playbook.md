@@ -100,6 +100,10 @@
 - 系统服务可能是子类重写了方法（HyperOS 的剪贴板），只挂基类拦不到。
 - 宿主切到后台时不要拉起任何页面（会把宿主带回前台）。
 - 列表控件里改外观，布局会被宿主自己改回来：在布局回调里再看一眼，不要只在创建时改一次。
+- **v2.8.0 宿主异步/进度/触摸与 Compose 稳定性红线**：
+  - 宿主侧非协程后台任务统一使用 `HostAsyncTaskRunner.submit`（自动绑定进度胶囊、超时与 Activity 销毁清理），进度胶囊独占管理优先使用 `HostToast.openProgress` 返回的 `ProgressTokenOwner`，触摸拦截使用 `HostTouchGate.registerHandle` / `observeHandle` 并在关闭时调用 `close()`；
+  - 新增 Compose 状态类必须做到 **100% stable（0 unstable / 0 runtime）+ 100% skippable**，禁止向 `ui/compose/compose_compiler_config.conf` 写入 `**` 通配符或豁免自有不稳定类；
+  - 窄卡与大字号（`1.5x`–`2.0x`）文本组件禁止写死容器高度或对关键业务文案强制 `maxLines = 1` 省略截断。
 
 ## 3. 任务：对照上游模块补功能
 

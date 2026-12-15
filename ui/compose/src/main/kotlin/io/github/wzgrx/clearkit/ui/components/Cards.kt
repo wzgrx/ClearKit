@@ -27,6 +27,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -158,20 +159,23 @@ internal data class CardRowPlan(val bypassCardFlow: Boolean, val drawInnerDivide
 internal fun resolveCardRowPlan(inCard: Boolean, divider: Boolean): CardRowPlan =
     CardRowPlan(bypassCardFlow = inCard, drawInnerDivider = divider)
 
-/** 单行在 [CardFlow] 中的副作用状态机：保证动态入流仅触发单次结构失效，绝不陷入无限重组循环。 */
+/** 单行在 [CardFlow] 中的副作用状态机（CK28-09 稳定态重构）：全部状态由 Compose Snapshot State 承载，仅在 SideEffect 提交。 */
+@Stable
 internal class CardFlowRowState(
     initialDivider: Boolean,
     enteredAfterSeal: Boolean,
 ) {
-    var needsRevalidate: Boolean = enteredAfterSeal
+    var needsRevalidate by mutableStateOf(enteredAfterSeal)
         private set
-    var lastDivider: Boolean = initialDivider
+    var lastDivider by mutableStateOf(initialDivider)
         private set
-    var lastOrdinal: Int = -1
+    var lastOrdinal by mutableIntStateOf(-1)
         private set
 
     internal fun recordOrdinal(ordinal: Int) {
-        lastOrdinal = ordinal
+        if (lastOrdinal != ordinal) {
+            lastOrdinal = ordinal
+        }
     }
 
     fun commitSideEffect(flow: CardFlow, version: Int, divider: Boolean): Boolean {
@@ -287,12 +291,12 @@ fun CardRow(divider: Boolean, content: @Composable ColumnScope.() -> Unit) {
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
     val rowState = remember(flow) { CardFlowRowState(initialDivider = divider, enteredAfterSeal = flow.isPassSealed(rev)) }
-    val top = remember(flow, rev) {
+    val (top, candidateOrdinal) = remember(flow, rev) {
         val result = flow.nextTop(divider, rev)
-        rowState.recordOrdinal(flow.currentPassOrdinal())
-        result
+        result to flow.currentPassOrdinal()
     }
     SideEffect {
+        rowState.recordOrdinal(candidateOrdinal)
         rowState.commitSideEffect(flow, rev, divider)
     }
     DisposableEffect(flow) {
@@ -311,12 +315,12 @@ fun CloseCard() {
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
     val closeState = remember(flow) { CardFlowRowState(initialDivider = false, enteredAfterSeal = flow.isPassSealed(rev)) }
-    val wasOpen = remember(flow, rev) {
+    val (wasOpen, candidateOrdinal) = remember(flow, rev) {
         val result = flow.closePass(rev)
-        closeState.recordOrdinal(flow.currentPassOrdinal())
-        result
+        result to flow.currentPassOrdinal()
     }
     SideEffect {
+        closeState.recordOrdinal(candidateOrdinal)
         closeState.commitSideEffect(flow, rev, divider = false)
     }
     DisposableEffect(flow) {
@@ -335,12 +339,12 @@ fun InCard(last: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val flow = LocalCardFlow.current
     val rev = flow.structureVersion
     val rowState = remember(flow) { CardFlowRowState(initialDivider = !last, enteredAfterSeal = flow.isPassSealed(rev)) }
-    val top = remember(flow, rev) {
+    val (top, candidateOrdinal) = remember(flow, rev) {
         val result = flow.nextTop(!last, rev)
-        rowState.recordOrdinal(flow.currentPassOrdinal())
-        result
+        result to flow.currentPassOrdinal()
     }
     SideEffect {
+        rowState.recordOrdinal(candidateOrdinal)
         rowState.commitSideEffect(flow, rev, !last)
     }
     DisposableEffect(flow) {
@@ -459,8 +463,8 @@ fun EntryCard(icon: ImageVector, title: String, subtitle: String, onClick: () ->
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = Clear.type.itemStrong, color = c.text)
-                Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = Clear.type.itemStrong, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Icon(ClearIcons.Chevron, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(18.dp))
         }

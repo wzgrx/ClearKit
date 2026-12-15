@@ -282,6 +282,29 @@ public final class io.github.wzgrx.clearkit.view.HostAdaptSuppressionPolicy {
   public static boolean isSuitable$default(io.github.wzgrx.clearkit.view.HostAdaptSuppressionPolicy, boolean, boolean, boolean, boolean, boolean, int, java.lang.Object);
   public static final io.github.wzgrx.clearkit.view.HostAdaptSuppressionPolicy INSTANCE;
 }
+public interface io.github.wzgrx.clearkit.view.HostAsyncTask extends java.io.Closeable {
+  public abstract boolean cancel(boolean);
+  public abstract boolean isCancelled();
+  public abstract boolean isDone();
+  public abstract void close();
+}
+public final class io.github.wzgrx.clearkit.view.HostAsyncTaskRunner {
+  public final <T> io.github.wzgrx.clearkit.view.HostAsyncTask submit(android.app.Activity, java.util.concurrent.Executor, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, long, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.view.HostTaskScope, ? extends T>, kotlin.jvm.functions.Function1<? super T, kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Throwable, kotlin.Unit>, io.github.wzgrx.clearkit.view.HostToastTone);
+  public static final io.github.wzgrx.clearkit.view.HostAsyncTaskRunner INSTANCE;
+  public static io.github.wzgrx.clearkit.view.HostAsyncTask submit$default(io.github.wzgrx.clearkit.view.HostAsyncTaskRunner, android.app.Activity, java.util.concurrent.Executor, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, long, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, io.github.wzgrx.clearkit.view.HostToastTone, int, java.lang.Object);
+}
+public interface io.github.wzgrx.clearkit.view.HostAsyncTaskRunner$Environment {
+  public abstract boolean isActivityAlive(android.app.Activity);
+  public abstract boolean isMainThread();
+  public abstract io.github.wzgrx.clearkit.view.ProgressTokenOwner openProgress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone);
+  public abstract kotlin.jvm.functions.Function0<kotlin.Unit> watchDestroy(android.app.Activity, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public abstract void cancelDelivery(java.lang.Object);
+  public abstract void cancelTimeout(java.lang.Object);
+  public abstract void onCallbackError(java.lang.Throwable);
+  public abstract void postCleanup(kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public abstract void postDelivery(java.lang.Object, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public abstract void scheduleTimeout(java.lang.Object, long, kotlin.jvm.functions.Function0<kotlin.Unit>);
+}
 public final class io.github.wzgrx.clearkit.view.HostBackDedup {
   public final boolean isRepeated(long);
   public final void reset();
@@ -309,6 +332,30 @@ public final class io.github.wzgrx.clearkit.view.HostBackDispatcherCompat {
   public static final io.github.wzgrx.clearkit.view.HostBackDispatcherCompat INSTANCE;
   public static kotlin.jvm.functions.Function0 register$default(io.github.wzgrx.clearkit.view.HostBackDispatcherCompat, android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
   public static kotlin.jvm.functions.Function0 register$default(io.github.wzgrx.clearkit.view.HostBackDispatcherCompat, android.view.View, android.app.Activity, io.github.wzgrx.clearkit.view.HostBackDedup, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostBackRegistrationKt {
+  public static final java.io.Closeable registerHostBack(android.view.Window, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function1<? super java.lang.Float, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
+}
+public final class io.github.wzgrx.clearkit.view.HostCallbackScheduler {
+  public final boolean isMainThread();
+  public final boolean postClearable(java.lang.Object, long, java.lang.Runnable);
+  public final boolean postOnMain(java.lang.Object, long, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final long safeUptime(long, long);
+  public final void cancelToken(java.lang.Object);
+  public final void runOnMain(kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public static boolean postOnMain$default(io.github.wzgrx.clearkit.view.HostCallbackScheduler, java.lang.Object, long, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static final io.github.wzgrx.clearkit.view.HostCallbackScheduler INSTANCE;
+}
+public final class io.github.wzgrx.clearkit.view.HostCallbackScheduler$ClearableTask implements java.lang.Runnable {
+  public final boolean isCancelled();
+  public final void clear();
+  public io.github.wzgrx.clearkit.view.HostCallbackScheduler$ClearableTask(kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public void run();
+}
+public final class io.github.wzgrx.clearkit.view.HostCallbackScheduler$WeakKeyTask<K> implements java.lang.Runnable {
+  public final void clear();
+  public io.github.wzgrx.clearkit.view.HostCallbackScheduler$WeakKeyTask(K, kotlin.jvm.functions.Function1<? super K, kotlin.Unit>);
+  public void run();
 }
 public final class io.github.wzgrx.clearkit.view.HostCapsuleConfig {
   public boolean equals(java.lang.Object);
@@ -486,18 +533,22 @@ public final class io.github.wzgrx.clearkit.view.HostFloatingCapsule$Companion {
 }
 public final class io.github.wzgrx.clearkit.view.HostFloatingColdStart<K> {
   public final long sweep(K, long[], kotlin.jvm.functions.Function1<? super java.lang.Long, java.lang.Boolean>);
+  public final long sweepManaged(K, long[], kotlin.jvm.functions.Function1<? super java.lang.Long, ? extends java.io.Closeable>);
   public final void retryForWindowToken(K, long, long[], kotlin.jvm.functions.Function0<java.lang.Boolean>, kotlin.jvm.functions.Function0<kotlin.Unit>);
   public io.github.wzgrx.clearkit.view.HostFloatingColdStart(io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker, kotlin.jvm.functions.Function2, int, kotlin.jvm.internal.DefaultConstructorMarker);
   public io.github.wzgrx.clearkit.view.HostFloatingColdStart(io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker<K>);
   public io.github.wzgrx.clearkit.view.HostFloatingColdStart(io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker<K>, kotlin.jvm.functions.Function2<? super java.lang.Long, ? super kotlin.jvm.functions.Function0<kotlin.Unit>, kotlin.Unit>);
   public static final io.github.wzgrx.clearkit.view.HostFloatingColdStart$Companion Companion;
   public static long sweep$default(io.github.wzgrx.clearkit.view.HostFloatingColdStart, java.lang.Object, long[], kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static long sweepManaged$default(io.github.wzgrx.clearkit.view.HostFloatingColdStart, java.lang.Object, long[], kotlin.jvm.functions.Function1, int, java.lang.Object);
   public static void retryForWindowToken$default(io.github.wzgrx.clearkit.view.HostFloatingColdStart, java.lang.Object, long, long[], kotlin.jvm.functions.Function0, kotlin.jvm.functions.Function0, int, java.lang.Object);
 }
 public final class io.github.wzgrx.clearkit.view.HostFloatingColdStart$Companion {
   public final long[] getCOLD_SWEEP_MS();
   public final long[] getTOKEN_RETRY_DELAYS_MS();
   public io.github.wzgrx.clearkit.view.HostFloatingColdStart$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostFloatingLifecycleKt {
 }
 public final class io.github.wzgrx.clearkit.view.HostFloatingLifecycleTracker<K> {
   public final boolean claimAttach(K, long);
@@ -1034,6 +1085,37 @@ public final class io.github.wzgrx.clearkit.view.HostPositionSnapshot {
   public java.lang.String toString();
   public static io.github.wzgrx.clearkit.view.HostPositionSnapshot copy$default(io.github.wzgrx.clearkit.view.HostPositionSnapshot, long, java.util.Map, int, java.lang.Object);
 }
+public final class io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine {
+  public final boolean dispose();
+  public final boolean onAnimationCallbackInvoked();
+  public final boolean onCancelled();
+  public final boolean onInvoked();
+  public final boolean onStandaloneInvoked();
+  public final boolean onStarted();
+  public final io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase getCurrentPhase();
+  public final java.lang.Float onProgress(float);
+  public io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine();
+  public io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine(kotlin.jvm.functions.Function0, long, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine(kotlin.jvm.functions.Function0<java.lang.Long>, long);
+  public static final io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Companion Companion;
+  public static final long DEFAULT_TERMINAL_GUARD_WINDOW_MS = 250l;
+}
+public final class io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Companion {
+  public io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase> {
+  public static final io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase CANCELLED;
+  public static final io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase IDLE;
+  public static final io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase INVOKED;
+  public static final io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase PROGRESS;
+  public static final io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase STARTED;
+  public static io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$Phase> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostPredictiveBackStateMachine$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
+}
 public final class io.github.wzgrx.clearkit.view.HostPreviewBlock {
   public boolean equals(java.lang.Object);
   public final boolean component5();
@@ -1159,6 +1241,150 @@ public final class io.github.wzgrx.clearkit.view.HostProgressBarView extends and
 public final class io.github.wzgrx.clearkit.view.HostProgressBarView$WhenMappings {
   public static final int[] $EnumSwitchMapping$0;
 }
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator<SlotKey> {
+  public final boolean commitDisplayed(SlotKey, long, long, long, int);
+  public final boolean endFlushSession(SlotKey);
+  public final boolean hasDisplayed(SlotKey);
+  public final boolean isTokenActive(io.github.wzgrx.clearkit.view.ProgressToken);
+  public final boolean matchesDisplay(io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey>, long, long, long);
+  public final boolean onExternalDetach(SlotKey, long, long, long);
+  public final int activeSlotCount();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey> markMountFailed(SlotKey, long, long);
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan<SlotKey> beginFlush(SlotKey);
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan<SlotKey> beginFlushSession(SlotKey);
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$ForceCloseCapture<SlotKey> captureForceCloseLegacy();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState stateOf(io.github.wzgrx.clearkit.view.ProgressToken);
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$ReserveResult<SlotKey> reserve(SlotKey, java.lang.String, float, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean);
+  public final kotlin.Triple<java.lang.Boolean, SlotKey, java.lang.Boolean> closeByToken(io.github.wzgrx.clearkit.view.ProgressToken);
+  public final kotlin.Triple<java.lang.Boolean, SlotKey, java.lang.Boolean> update(io.github.wzgrx.clearkit.view.ProgressToken, java.lang.String, float, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>, boolean);
+  public final long displayedTokenId(SlotKey);
+  public final long nextHolderIdentity();
+  public final void reset();
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator();
+  public static final io.github.wzgrx.clearkit.view.HostProgressCoordinator$Companion Companion;
+  public static kotlin.Triple update$default(io.github.wzgrx.clearkit.view.HostProgressCoordinator, io.github.wzgrx.clearkit.view.ProgressToken, java.lang.String, float, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$Companion {
+  public final float normalizeFraction(float);
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey> {
+  public boolean equals(java.lang.Object);
+  public final SlotKey component1();
+  public final SlotKey getSlotKey();
+  public final int component5();
+  public final int getDecorId();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey> copy(SlotKey, long, long, long, int);
+  public final long component2();
+  public final long component3();
+  public final long component4();
+  public final long getGeneration();
+  public final long getHolderId();
+  public final long getTokenId();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity(SlotKey, long, long, long, int);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity copy$default(io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity, java.lang.Object, long, long, long, int, int, java.lang.Object);
+}
+public abstract class io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan<SlotKey> {
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan(kotlin.jvm.internal.DefaultConstructorMarker);
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Apply<SlotKey> extends io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan<SlotKey> {
+  public boolean equals(java.lang.Object);
+  public final SlotKey component1();
+  public final SlotKey getSlotKey();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey> component5();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey> getExistingDisplay();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Apply<SlotKey> copy(SlotKey, long, long, io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot, io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey>);
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot component4();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot getSnapshot();
+  public final long component2();
+  public final long component3();
+  public final long getGeneration();
+  public final long getTokenId();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Apply(SlotKey, long, long, io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot, io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey>);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Apply copy$default(io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Apply, java.lang.Object, long, long, io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot, io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Close<SlotKey> extends io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan<SlotKey> {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey> component1();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey> getDisplay();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Close<SlotKey> copy(io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey>);
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Close(io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity<SlotKey>);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Close copy$default(io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Close, io.github.wzgrx.clearkit.view.HostProgressCoordinator$DisplayIdentity, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Noop<SlotKey> extends io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan<SlotKey> {
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$FlushPlan$Noop();
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$ForceCloseCapture<SlotKey> {
+  public boolean equals(java.lang.Object);
+  public final SlotKey component1();
+  public final SlotKey getSlotKey();
+  public final boolean component4();
+  public final boolean getShouldScheduleFlush();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$ForceCloseCapture<SlotKey> copy(SlotKey, long, long, boolean);
+  public final long component2();
+  public final long component3();
+  public final long getGeneration();
+  public final long getTokenId();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$ForceCloseCapture(SlotKey, long, long, boolean);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostProgressCoordinator$ForceCloseCapture copy$default(io.github.wzgrx.clearkit.view.HostProgressCoordinator$ForceCloseCapture, java.lang.Object, long, long, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState> {
+  public static final io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState CLOSED;
+  public static final io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState DISPLAYED;
+  public static final io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState FAILED;
+  public static final io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState NEW;
+  public static final io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState RESERVED;
+  public static final io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState SUPERSEDED;
+  public static io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostProgressCoordinator$RequestState> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$ReserveResult<SlotKey> {
+  public boolean equals(java.lang.Object);
+  public final SlotKey component4();
+  public final SlotKey getSupersededLegacySlot();
+  public final boolean component3();
+  public final boolean component5();
+  public final boolean getShouldScheduleFlush();
+  public final boolean getShouldScheduleLegacyClose();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$ReserveResult<SlotKey> copy(io.github.wzgrx.clearkit.view.ProgressToken, long, boolean, SlotKey, boolean);
+  public final io.github.wzgrx.clearkit.view.ProgressToken component1();
+  public final io.github.wzgrx.clearkit.view.ProgressToken getToken();
+  public final long component2();
+  public final long getGeneration();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$ReserveResult(io.github.wzgrx.clearkit.view.ProgressToken, long, boolean, SlotKey, boolean);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostProgressCoordinator$ReserveResult copy$default(io.github.wzgrx.clearkit.view.HostProgressCoordinator$ReserveResult, io.github.wzgrx.clearkit.view.ProgressToken, long, boolean, java.lang.Object, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot {
+  public boolean equals(java.lang.Object);
+  public final float component2();
+  public final float getFraction();
+  public final io.github.wzgrx.clearkit.view.ClearViewColors component3();
+  public final io.github.wzgrx.clearkit.view.ClearViewColors getColors();
+  public final io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot copy(java.lang.String, float, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>, long);
+  public final io.github.wzgrx.clearkit.view.HostToastTone component4();
+  public final io.github.wzgrx.clearkit.view.HostToastTone getTone();
+  public final java.lang.String component1();
+  public final java.lang.String getLabel();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component5();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnTap();
+  public final long component6();
+  public final long getSequence();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot(java.lang.String, float, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>, long);
+  public java.lang.String toString();
+  public static io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot copy$default(io.github.wzgrx.clearkit.view.HostProgressCoordinator$Snapshot, java.lang.String, float, io.github.wzgrx.clearkit.view.ClearViewColors, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0, long, int, java.lang.Object);
+}
 public final class io.github.wzgrx.clearkit.view.HostScrollQuietScheduler {
   public final boolean isScrolling();
   public final boolean offer(kotlin.jvm.functions.Function0<kotlin.Unit>);
@@ -1263,6 +1489,38 @@ public final class io.github.wzgrx.clearkit.view.HostTapTracker {
 public final class io.github.wzgrx.clearkit.view.HostTapTracker$Companion {
   public io.github.wzgrx.clearkit.view.HostTapTracker$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
+public interface io.github.wzgrx.clearkit.view.HostTaskScope {
+  public abstract boolean isCancelled();
+  public abstract boolean reportProgress(java.lang.String, float);
+  public abstract void throwIfCancelled();
+}
+public final class io.github.wzgrx.clearkit.view.HostTaskStateMachine {
+  public final boolean isCancelledState();
+  public final boolean isDone();
+  public final boolean isStopRequested();
+  public final boolean markQueued();
+  public final boolean markResultPending();
+  public final boolean markRunning();
+  public final boolean tryComplete(io.github.wzgrx.clearkit.view.HostTaskStateMachine$State);
+  public final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State getState();
+  public io.github.wzgrx.clearkit.view.HostTaskStateMachine();
+}
+public final class io.github.wzgrx.clearkit.view.HostTaskStateMachine$State extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostTaskStateMachine$State> {
+  public final boolean isTerminal();
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State CANCELLED;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State CREATED;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State DESTROYED;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State FAILURE;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State QUEUED;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State REJECTED;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State RESULT_PENDING;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State RUNNING;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State SUCCESS;
+  public static final io.github.wzgrx.clearkit.view.HostTaskStateMachine$State TIMEOUT;
+  public static io.github.wzgrx.clearkit.view.HostTaskStateMachine$State valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostTaskStateMachine$State[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostTaskStateMachine$State> getEntries();
+}
 public final class io.github.wzgrx.clearkit.view.HostThemeMode extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostThemeMode> {
   public static final io.github.wzgrx.clearkit.view.HostThemeMode DARK;
   public static final io.github.wzgrx.clearkit.view.HostThemeMode LIGHT;
@@ -1298,6 +1556,7 @@ public final class io.github.wzgrx.clearkit.view.HostToast {
   public final io.github.wzgrx.clearkit.view.ProgressToken progress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.HostToastTone);
   public final io.github.wzgrx.clearkit.view.ProgressToken progress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>);
   public final io.github.wzgrx.clearkit.view.ProgressToken progress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.ProgressToken, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final io.github.wzgrx.clearkit.view.ProgressTokenOwner openProgress(android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0<kotlin.Unit>);
   public final void dismissIfMessage(java.lang.String);
   public final void hideProgress();
   public final void hideProgress(io.github.wzgrx.clearkit.view.ProgressToken);
@@ -1305,6 +1564,7 @@ public final class io.github.wzgrx.clearkit.view.HostToast {
   public static final io.github.wzgrx.clearkit.view.HostToast INSTANCE;
   public static io.github.wzgrx.clearkit.view.ProgressToken progress$default(io.github.wzgrx.clearkit.view.HostToast, android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0, int, java.lang.Object);
   public static io.github.wzgrx.clearkit.view.ProgressToken progress$default(io.github.wzgrx.clearkit.view.HostToast, android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.ProgressToken, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0, int, java.lang.Object);
+  public static io.github.wzgrx.clearkit.view.ProgressTokenOwner openProgress$default(io.github.wzgrx.clearkit.view.HostToast, android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, float, io.github.wzgrx.clearkit.view.HostToastTone, kotlin.jvm.functions.Function0, int, java.lang.Object);
   public static void hideProgress$default(io.github.wzgrx.clearkit.view.HostToast, io.github.wzgrx.clearkit.view.ProgressToken, int, java.lang.Object);
   public static void show$default(io.github.wzgrx.clearkit.view.HostToast, android.app.Activity, io.github.wzgrx.clearkit.view.ClearViewColors, java.lang.String, java.lang.String, java.lang.String, long, boolean, io.github.wzgrx.clearkit.view.HostToastTone, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
 }
@@ -1524,7 +1784,7 @@ public final class io.github.wzgrx.clearkit.view.HostTouchGate implements androi
   public final void remove(io.github.wzgrx.clearkit.view.HostTouchTarget);
   public final void removeObserver(io.github.wzgrx.clearkit.view.HostTapObserver);
   public final void replayTap(float, float);
-  public io.github.wzgrx.clearkit.view.HostTouchGate(android.view.Window$Callback, io.github.wzgrx.clearkit.view.HostTouchGate$WindowRegistry, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.view.HostTouchGate(android.view.Window$Callback, io.github.wzgrx.clearkit.view.HostTouchGate$WindowRegistry, long, kotlin.jvm.internal.DefaultConstructorMarker);
   public static final io.github.wzgrx.clearkit.view.HostTouchGate$Companion Companion;
   public void onActionModeFinished(android.view.ActionMode);
   public void onActionModeStarted(android.view.ActionMode);
@@ -1543,12 +1803,83 @@ public final class io.github.wzgrx.clearkit.view.HostTouchGate$Companion {
   public final io.github.wzgrx.clearkit.view.HostTouchGate observe(android.view.Window, io.github.wzgrx.clearkit.view.HostTapObserver);
   public final io.github.wzgrx.clearkit.view.HostTouchGate of(android.view.Window);
   public final io.github.wzgrx.clearkit.view.HostTouchGate register(android.view.Window, io.github.wzgrx.clearkit.view.HostTouchTarget);
+  public final java.io.Closeable observeHandle(android.view.Window, io.github.wzgrx.clearkit.view.HostTapObserver);
+  public final java.io.Closeable registerHandle(android.view.Window, io.github.wzgrx.clearkit.view.HostTouchTarget);
   public io.github.wzgrx.clearkit.view.HostTouchGate$Companion(kotlin.jvm.internal.DefaultConstructorMarker);
 }
 public final class io.github.wzgrx.clearkit.view.HostTouchGrace {
   public final boolean claims(float, float, long, io.github.wzgrx.clearkit.view.HostTouchBox, io.github.wzgrx.clearkit.view.HostTouchBox, long);
   public static final io.github.wzgrx.clearkit.view.HostTouchGrace INSTANCE;
   public static final long COLLAPSE_GRACE_MS = 800l;
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchRegistry<T, O> {
+  public final T unregisterLegacyTarget(T);
+  public final T unregisterTargetHandle(long);
+  public final boolean isEmptyForUnwrap(boolean);
+  public final boolean isIdleAndEmpty();
+  public final boolean isObserverRegistrationActive(long);
+  public final boolean unregisterLegacyObserver(O);
+  public final boolean unregisterObserverHandle(long);
+  public final int getObserverCount();
+  public final int getRebuildCountForTest();
+  public final int getTargetCount();
+  public final io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase getGesturePhase();
+  public final io.github.wzgrx.clearkit.view.HostTouchRegistry$ObserverEntry<O> getTapOwner();
+  public final io.github.wzgrx.clearkit.view.HostTouchRegistry$ObserverEntry<O> pickTapObserverOnDown(kotlin.jvm.functions.Function1<? super O, java.lang.Boolean>);
+  public final io.github.wzgrx.clearkit.view.HostTouchRegistry$ObserverEntry<O> takeTapOwner();
+  public final io.github.wzgrx.clearkit.view.HostTouchRegistry$TargetEntry<T> getGestureOwner();
+  public final io.github.wzgrx.clearkit.view.HostTouchRegistry$TargetEntry<T> pickTargetOnDown(kotlin.jvm.functions.Function1<? super T, java.lang.Boolean>);
+  public final java.lang.Long unregisterLegacyObserverReturningKey(O);
+  public final java.lang.Long unregisterObserverHandleReturningKey(long);
+  public final kotlin.Pair<T, java.lang.Boolean> routeGesture(int, kotlin.jvm.functions.Function0<io.github.wzgrx.clearkit.view.HostTouchRegistry$TargetEntry<T>>);
+  public final long advanceCallbackGeneration();
+  public final long clearAll();
+  public final long getCallbackGeneration();
+  public final long getTapSequence();
+  public final long nextTapSequence();
+  public final long registerHandleObserver(O);
+  public final long registerHandleTarget(T);
+  public final void clearTapOwner();
+  public final void onDeliveryError(boolean);
+  public final void onGateSuperseded();
+  public final void registerLegacyObserver(O);
+  public final void registerLegacyTarget(T);
+  public final void resetGestureOnError(boolean);
+  public io.github.wzgrx.clearkit.view.HostTouchRegistry(kotlin.jvm.functions.Function1<? super T, java.lang.Integer>);
+  public static void resetGestureOnError$default(io.github.wzgrx.clearkit.view.HostTouchRegistry, boolean, int, java.lang.Object);
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase> {
+  public static final io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase DRAINING;
+  public static final io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase IDLE;
+  public static final io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase OWNED;
+  public static io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostTouchRegistry$GesturePhase> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchRegistry$ObserverEntry<O> {
+  public final O getObserver();
+  public final boolean getActive();
+  public final boolean getLegacyRegistered();
+  public final java.util.LinkedHashSet<java.lang.Long> getHandleIds();
+  public final long getRegistrationKey();
+  public final void setActive(boolean);
+  public final void setLegacyRegistered(boolean);
+  public io.github.wzgrx.clearkit.view.HostTouchRegistry$ObserverEntry(O, long);
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchRegistry$TargetEntry<T> {
+  public final T getTarget();
+  public final boolean getActive();
+  public final boolean getLegacyRegistered();
+  public final int getCachedLayer();
+  public final java.util.LinkedHashSet<java.lang.Long> getHandleIds();
+  public final long getOrderSeq();
+  public final void setActive(boolean);
+  public final void setCachedLayer(int);
+  public final void setLegacyRegistered(boolean);
+  public io.github.wzgrx.clearkit.view.HostTouchRegistry$TargetEntry(T, long, int);
+}
+public final class io.github.wzgrx.clearkit.view.HostTouchRegistry$WhenMappings {
+  public static final int[] $EnumSwitchMapping$0;
 }
 public interface io.github.wzgrx.clearkit.view.HostTouchTarget {
   public abstract boolean claims(float, float, long);
@@ -1758,6 +2089,24 @@ public final class io.github.wzgrx.clearkit.view.HostWindow {
   public static final io.github.wzgrx.clearkit.view.HostWindow INSTANCE;
   public static void configureCleanDialogWindow$default(io.github.wzgrx.clearkit.view.HostWindow, android.view.Window, boolean, boolean, int, java.lang.Object);
 }
+public final class io.github.wzgrx.clearkit.view.HostWindowLifetime {
+  public final boolean isDisposed();
+  public final io.github.wzgrx.clearkit.view.HostWindowLifetime$State getState();
+  public final java.util.List<java.lang.Throwable> dispose();
+  public final void addCleanup(java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final void markAttached();
+  public final void markDetached();
+  public io.github.wzgrx.clearkit.view.HostWindowLifetime();
+}
+public final class io.github.wzgrx.clearkit.view.HostWindowLifetime$State extends java.lang.Enum<io.github.wzgrx.clearkit.view.HostWindowLifetime$State> {
+  public static final io.github.wzgrx.clearkit.view.HostWindowLifetime$State ATTACHED;
+  public static final io.github.wzgrx.clearkit.view.HostWindowLifetime$State DETACHED;
+  public static final io.github.wzgrx.clearkit.view.HostWindowLifetime$State DISPOSED;
+  public static final io.github.wzgrx.clearkit.view.HostWindowLifetime$State PENDING_ATTACH;
+  public static io.github.wzgrx.clearkit.view.HostWindowLifetime$State valueOf(java.lang.String);
+  public static io.github.wzgrx.clearkit.view.HostWindowLifetime$State[] values();
+  public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostWindowLifetime$State> getEntries();
+}
 public final class io.github.wzgrx.clearkit.view.ProgressToken {
   public boolean equals(java.lang.Object);
   public final io.github.wzgrx.clearkit.view.ProgressToken copy(long);
@@ -1767,6 +2116,12 @@ public final class io.github.wzgrx.clearkit.view.ProgressToken {
   public io.github.wzgrx.clearkit.view.ProgressToken(long);
   public java.lang.String toString();
   public static io.github.wzgrx.clearkit.view.ProgressToken copy$default(io.github.wzgrx.clearkit.view.ProgressToken, long, int, java.lang.Object);
+}
+public interface io.github.wzgrx.clearkit.view.ProgressTokenOwner extends java.io.Closeable {
+  public abstract boolean isActive();
+  public abstract boolean update(java.lang.String, float);
+  public abstract io.github.wzgrx.clearkit.view.ProgressToken getToken();
+  public abstract void close();
 }
 public final class io.github.wzgrx.clearkit.view.SmoothCornerMath {
   public final float smoothExtent(float, float);

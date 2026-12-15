@@ -2,12 +2,10 @@ package io.github.wzgrx.clearkit.view
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.Application
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -20,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 宿主端干净窗口配置工具（规范 v2.3.0，反哺自 `InHostFloatingSurfaceKit.configureCleanDialogWindow`）：
@@ -48,79 +47,39 @@ object HostWindow {
 }
 
 /**
- * 纯平台 API 的 Activity 销毁监听绑定（零 AndroidX 依赖）：
- * 监听目标 [activity] 的 `onActivityDestroyed` 自动收起弹层以防 `WindowLeaked`，
- * 正常关闭时配对注销回调避免内存泄漏。
- */
-internal object HostActivityDestroyWatcher {
-    fun watch(activity: Activity, onDestroy: () -> Unit): () -> Unit {
-        val app = activity.application ?: return {}
-        val targetRef = WeakReference(activity)
-        var unregistered = false
-        val callbacks = object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(a: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityStarted(a: Activity) = Unit
-            override fun onActivityResumed(a: Activity) = Unit
-            override fun onActivityPaused(a: Activity) = Unit
-            override fun onActivityStopped(a: Activity) = Unit
-            override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) = Unit
-            override fun onActivityDestroyed(a: Activity) {
-                val target = targetRef.get()
-                if (target == null || a === target) {
-                    if (!unregistered) {
-                        unregistered = true
-                        try {
-                            app.unregisterActivityLifecycleCallbacks(this)
-                        } catch (_: Exception) {
-                            // 宿主 Application 异常时忽略。
-                        }
-                        if (a === target) {
-                            onDestroy()
-                        }
-                    }
-                }
-            }
-        }
-        return try {
-            app.registerActivityLifecycleCallbacks(callbacks)
-            val dispose: () -> Unit = {
-                if (!unregistered) {
-                    unregistered = true
-                    try {
-                        app.unregisterActivityLifecycleCallbacks(callbacks)
-                    } catch (_: Exception) {
-                        // 忽略重复注销异常。
-                    }
-                }
-            }
-            dispose
-        } catch (_: Exception) {
-            {}
-        }
-    }
-}
-
-/**
- * 宿主进程零依赖统一模态对话框（v2.5.0 强化版）：
+ * 宿主进程零依赖统一模态对话框（v2.8.0，CK28-06 强化版）：
  * - 基于 [HostWindow.configureCleanDialogWindow] 彻底剥离系统 `FLAG_DIM_BEHIND` 与 `dimAmount = 0f`；
- * - 采用 `MaxHeightCardLayout` 在 `onMeasure` 动态限高，彻底根治软键盘收起后卡片高度卡死问题；
+ * - 采用 `MaxHeightCardLayout` 区分 `UNSPECIFIED` / `AT_MOST` / `EXACTLY` 测量契约，防键盘二次扣减；
  * - 使用 [HostInsets.safeViewport] 与 API 30+ [HostInsets.installImeAnimation] 120Hz 跟手避让键盘与分屏；
- * - 自动登记到 [HostOverlayStack] 并按 Activity 托管（支持 [dismissOwned] 一键回收），遵守 [HostMotionPolicy.isReduceMotion]；
- * - 内置 `confirm` / `threeAction` / `input` / `textInput` / `numberInput` / `singleChoice` / `multiChoice` 全套预设。
+ * - 统一托管至 [HostWindowLifetime] 与 [HostOverlayStack]，单项清理异常绝不中断 `dialog.dismiss()`，
+ *   并在显示期间保持强锚点避免 `dismissOwned()` 因提前 GC 失效。
  */
 class HostDialog private constructor(
     val dialog: Dialog,
     private val cleanup: () -> Unit,
 ) {
+    private val dismissedOnce = AtomicBoolean(false)
+
     val isShowing: Boolean get() = dialog.isShowing
 
     fun dismiss() {
-        cleanup()
-        if (dialog.isShowing) {
-            try {
-                dialog.dismiss()
-            } catch (_: Exception) {
-                // 宿主窗口可能已随页面销毁。
+        try {
+            cleanup()
+        } catch (e: VirtualMachineError) {
+            throw e
+        } catch (e: ThreadDeath) {
+            throw e
+        } catch (_: Exception) {
+            // 清理异常绝不中断后续 Dialog.dismiss()。
+        } finally {
+            if (dismissedOnce.compareAndSet(false, true) || dialog.isShowing) {
+                try {
+                    if (dialog.isShowing) {
+                        dialog.dismiss()
+                    }
+                } catch (_: Exception) {
+                    // 宿主窗口可能已随页面销毁。
+                }
             }
         }
     }
@@ -130,36 +89,58 @@ class HostDialog private constructor(
         var maxHeightPx: Int = 0
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val cappedHeightSpec = if (maxHeightPx > 0) {
-                val mode = MeasureSpec.getMode(heightMeasureSpec)
-                val size = MeasureSpec.getSize(heightMeasureSpec)
-                val limit = if (mode == MeasureSpec.UNSPECIFIED) maxHeightPx else minOf(size, maxHeightPx)
-                MeasureSpec.makeMeasureSpec(limit.coerceAtLeast(1), MeasureSpec.AT_MOST)
-            } else {
-                heightMeasureSpec
-            }
+            val (nextMode, nextSize) = resolveCardHeightModeAndSize(
+                mode = MeasureSpec.getMode(heightMeasureSpec),
+                size = MeasureSpec.getSize(heightMeasureSpec),
+                maxHeightPx = maxHeightPx,
+            )
+            val cappedHeightSpec = MeasureSpec.makeMeasureSpec(nextSize, nextMode)
             super.onMeasure(widthMeasureSpec, cappedHeightSpec)
         }
     }
 
     companion object {
+        private val ownedLock = Any()
         private val ownedDialogs = WeakHashMap<Activity, MutableList<WeakReference<HostDialog>>>()
 
-        private fun trackOwned(activity: Activity, dialog: HostDialog) {
+        /** 供单测与内部使用的 [MaxHeightCardLayout] 高度测量策略（CK28-06，纯逻辑免 Android stub）。 */
+        internal fun resolveCardHeightModeAndSize(mode: Int, size: Int, maxHeightPx: Int): Pair<Int, Int> {
+            if (maxHeightPx <= 0) return mode to size
+            return when (mode) {
+                View.MeasureSpec.UNSPECIFIED -> View.MeasureSpec.AT_MOST to maxHeightPx.coerceAtLeast(1)
+                View.MeasureSpec.AT_MOST -> View.MeasureSpec.AT_MOST to minOf(size, maxHeightPx).coerceAtLeast(1)
+                View.MeasureSpec.EXACTLY -> View.MeasureSpec.EXACTLY to size
+                else -> mode to size
+            }
+        }
+
+        /** 供单测验证 `dismiss()` 在清理抛异常时仍能完成底层关闭。 */
+        internal fun createForCleanupTest(dialog: Dialog, cleanup: () -> Unit): HostDialog =
+            HostDialog(dialog, cleanup)
+
+        internal fun ownedCountForTest(activity: Activity): Int = synchronized(ownedLock) {
+            val list = ownedDialogs[activity] ?: return@synchronized 0
+            list.removeAll { it.get() == null }
+            list.size
+        }
+
+        private fun trackOwned(activity: Activity, dialog: HostDialog) = synchronized(ownedLock) {
             val list = ownedDialogs.getOrPut(activity) { ArrayList() }
             list.removeAll { it.get() == null || it.get() === dialog }
             list.add(WeakReference(dialog))
         }
 
-        private fun untrackOwned(activity: Activity, dialog: HostDialog) {
-            val list = ownedDialogs[activity] ?: return
+        private fun untrackOwned(activity: Activity, dialog: HostDialog) = synchronized(ownedLock) {
+            val list = ownedDialogs[activity] ?: return@synchronized
             list.removeAll { it.get() == null || it.get() === dialog }
             if (list.isEmpty()) ownedDialogs.remove(activity)
         }
 
-        /** 按逆序关闭并清理挂载在 [activity] 上的全部 [HostDialog]（适合在宿主页面退出前防 WindowLeaked）。 */
+        /** 按逆序关闭并清理挂载在 [activity] 上的全部 [HostDialog]（线程安全快照，防重入修改）。 */
         fun dismissOwned(activity: Activity) {
-            val snapshot = ownedDialogs.remove(activity)?.mapNotNull { it.get() } ?: return
+            val snapshot = synchronized(ownedLock) {
+                ownedDialogs.remove(activity)?.mapNotNull { it.get() }.orEmpty()
+            }
             for (i in snapshot.lastIndex downTo 0) {
                 snapshot[i].dismiss()
             }
@@ -184,26 +165,12 @@ class HostDialog private constructor(
             dlg.setCancelable(cancelable)
             dlg.setCanceledOnTouchOutside(cancelable)
 
-            var cleanedUp = false
-            var unobserveInsets: (() -> Unit)? = null
-            var unobserveImeAnim: (() -> Unit)? = null
-            var untrackOverlay: (() -> Unit)? = null
-            var unwatchDestroy: (() -> Unit)? = null
-            var dialogRef: HostDialog? = null
-
-            fun release() {
-                if (cleanedUp) return
-                cleanedUp = true
-                unobserveInsets?.invoke()
-                unobserveInsets = null
-                unobserveImeAnim?.invoke()
-                unobserveImeAnim = null
-                untrackOverlay?.invoke()
-                untrackOverlay = null
-                unwatchDestroy?.invoke()
-                unwatchDestroy = null
-                dialogRef?.let { untrackOwned(activity, it) }
-            }
+            val lifetime = HostWindowLifetime()
+            val activityRef = WeakReference(activity)
+            // 显示期间通过 onDismissListener 锚定 HostDialog 强引用，防止仅存 WeakReference 时提前被 GC 回收
+            var strongAnchor: HostDialog? = null
+            val dialogWeakRef = WeakReference<HostDialog>(null)
+            var instanceRef: WeakReference<HostDialog> = dialogWeakRef
 
             val root = FrameLayout(ui.viewContext).apply {
                 setBackgroundColor(colors.scrim)
@@ -220,7 +187,9 @@ class HostDialog private constructor(
             val card = MaxHeightCardLayout(ui.viewContext).apply {
                 orientation = LinearLayout.VERTICAL
                 background = ui.smoothRounded(colors.surface, ViewRadius.HERO, colors.line, 0.5f)
-                clipToOutline = true
+                // card 内部已有 20dp/18dp 内边距与标题/底部栏，ScrollView 严格位于圆角内切矩形内，
+                // 避免在 120Hz 滚动期间每帧触发全卡片 Outline.setPath 任意路径模板裁切。
+                clipToOutline = false
                 isClickable = true
                 elevation = ui.dpF(12f)
                 setPadding(ui.dp(20), ui.dp(18), ui.dp(20), ui.dp(18))
@@ -280,17 +249,22 @@ class HostDialog private constructor(
             var latestEdge = HostEdgeInsets()
             var imeAnimBottom = 0
             fun syncMetrics() {
-                val safeVp = HostInsets.safeViewport(activity, includeIme = false)
-                val effectiveBottom = maxOf(latestEdge.bottom, imeAnimBottom)
+                val act = activityRef.get() ?: return
+                val safeVp = HostInsets.safeViewport(act, includeIme = false)
+                val fullScreenH = safeVp.height() + latestEdge.top + latestEdge.bottom
+                val rawBottom = maxOf(latestEdge.bottom, imeAnimBottom)
+                // 若系统已通过 SOFT_INPUT_ADJUST_RESIZE 收缩了 root.height，避免重复扣减完整键盘高度
+                val alreadyResizedBy = if (root.height in 1 until fullScreenH) (fullScreenH - root.height) else 0
+                val effectiveBottom = (rawBottom - alreadyResizedBy).coerceAtLeast(0)
                 root.setPadding(latestEdge.left, latestEdge.top + basePad, latestEdge.right, effectiveBottom + basePad)
-                val fullH = root.height.takeIf { it > 0 } ?: (safeVp.height() + latestEdge.top + latestEdge.bottom)
+                val effectiveContainerH = root.height.takeIf { it > 0 } ?: fullScreenH
                 val availW = (root.width.takeIf { it > 0 } ?: safeVp.width()) - latestEdge.left - latestEdge.right
                 val desiredW = minOf((availW - sideMargin * 2).coerceAtLeast(ui.dp(240)), ui.dp(maxWidthDp))
                 if (cardLp.width != desiredW) {
                     cardLp.width = desiredW
                     card.layoutParams = cardLp
                 }
-                val availH = (fullH - latestEdge.top - effectiveBottom - basePad * 2).coerceAtLeast(ui.dp(200))
+                val availH = (effectiveContainerH - latestEdge.top - effectiveBottom - basePad * 2).coerceAtLeast(ui.dp(200))
                 val maxH = (availH * 0.88f).toInt().coerceAtLeast(ui.dp(200))
                 if (card.maxHeightPx != maxH) {
                     card.maxHeightPx = maxH
@@ -298,33 +272,54 @@ class HostDialog private constructor(
                 }
             }
 
-            unobserveInsets = HostInsets.observeInsets(root, includeIme = allowImeResize) { edge ->
+            val unobserveInsets = HostInsets.observeInsets(root, includeIme = allowImeResize) { edge ->
                 latestEdge = edge
                 syncMetrics()
             }
+            lifetime.addCleanup("insets", unobserveInsets)
+
             if (allowImeResize) {
-                unobserveImeAnim = HostInsets.installImeAnimation(root) { imePx ->
+                val unobserveImeAnim = HostInsets.installImeAnimation(root) { imePx ->
                     imeAnimBottom = imePx
                     syncMetrics()
                 }
+                lifetime.addCleanup("imeAnim", unobserveImeAnim)
             }
 
             dlg.setOnDismissListener {
-                release()
+                lifetime.dispose()
+                strongAnchor = null
                 onDismiss?.invoke()
             }
             dlg.setContentView(root)
             HostWindow.configureCleanDialogWindow(dlg.window, allowImeResize = allowImeResize)
-            dlg.show()
-
-            val instance = HostDialog(dlg, ::release)
-            dialogRef = instance
-            trackOwned(activity, instance)
-            unwatchDestroy = HostActivityDestroyWatcher.watch(activity) {
-                dialogRef.dismiss()
+            try {
+                dlg.show()
+            } catch (_: Exception) {
+                lifetime.dispose()
+                return null
             }
+
+            val instance = HostDialog(dlg) { lifetime.dispose() }
+            strongAnchor = instance
+            instanceRef = WeakReference(instance)
+            trackOwned(activity, instance)
+
             dlg.window?.let { win ->
-                untrackOverlay = HostOverlayStack.trackOwnWindow(activity, win)
+                val untrackOverlay = HostOverlayStack.trackOwnWindow(activity, win)
+                lifetime.addCleanup("overlay", untrackOverlay)
+            }
+            val unwatchDestroy = HostActivityDestroyWatcher.watch(activity) {
+                instanceRef.get()?.dismiss()
+            }
+            lifetime.addCleanup("destroyWatcher", unwatchDestroy)
+            lifetime.addCleanup("ownedDialog") {
+                val act = activityRef.get()
+                val inst = instanceRef.get()
+                if (act != null && inst != null) {
+                    untrackOwned(act, inst)
+                }
+                strongAnchor = null
             }
 
             if (HostMotionPolicy.isReduceMotion(activity)) {

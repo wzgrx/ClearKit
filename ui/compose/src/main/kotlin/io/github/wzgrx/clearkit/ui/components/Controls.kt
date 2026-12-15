@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -157,6 +159,7 @@ fun ExpandableCard(
         Row(
             Modifier
                 .fillMaxWidth()
+                .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
                 .clickable(role = Role.Button, onClickLabel = if (expanded) "收起 $title" else "展开 $title") {
                     haptics.perform(ClearHaptic.TICK)
                     onExpandedChange(!expanded)
@@ -170,15 +173,24 @@ fun ExpandableCard(
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = Clear.type.itemStrong, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (badge != null) {
-                        Spacer(Modifier.width(6.dp))
-                        Badge(badge, Tone.INFO)
-                    }
+                if (badge != null) {
+                    AdaptivePairLayout(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalGap = 6.dp,
+                        verticalGap = 4.dp,
+                        justifyEnd = false,
+                        primary = {
+                            Text(title, style = Clear.type.itemStrong, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        },
+                        secondary = {
+                            Badge(badge, Tone.INFO)
+                        },
+                    )
+                } else {
+                    Text(title, style = Clear.type.itemStrong, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (!subtitle.isNullOrEmpty()) {
-                    Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, style = Clear.type.caption, color = c.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.width(8.dp))

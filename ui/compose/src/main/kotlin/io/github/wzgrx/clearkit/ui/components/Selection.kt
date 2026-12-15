@@ -250,7 +250,7 @@ fun ClearChip(label: String, selected: Boolean, dot: Color? = null, enabled: Boo
     }
 }
 
-/** 假的搜索框（功能页顶上）：浅灰连续圆角条，点一下进搜索页。 */
+/** 假的搜索框（功能页顶上，CK28-08 大字号与无障碍自适应版）：内容驱动最小 48dp 高度，自然折行不裁剪。 */
 @Composable
 fun SearchBar(hint: String, onClick: () -> Unit) {
     val c = Clear.colors
@@ -261,16 +261,23 @@ fun SearchBar(hint: String, onClick: () -> Unit) {
             .padding(horizontal = gutter)
             .padding(bottom = 10.dp)
             .fillMaxWidth()
-            .height(46.dp)
+            .heightIn(min = 48.dp)
             .clip(shape)
             .background(c.muted)
             .then(if (!c.isDark) Modifier.border(0.5.dp, c.line, shape) else Modifier)
             .clickable(role = Role.Button, onClickLabel = "搜索", onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(ClearIcons.Search, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text(hint, style = Clear.type.body, color = c.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            hint,
+            style = Clear.type.body,
+            color = c.textTertiary,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

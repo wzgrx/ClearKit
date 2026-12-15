@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -279,16 +282,19 @@ fun sliderFractionForPosition(
 }
 
 /**
- * 滑块单次手势拖拽状态机（纯逻辑，可 JVM 单测）：
- * 追踪手势内的 [lastEmitted]，彻底修复连续滑块（`steps == 0`）拖离初值后再拖回初值被跳过的问题，并支持 RTL、大跨度与极小范围。
+ * 滑块单次手势拖拽状态机（CK28-09 稳定态重构，纯逻辑可 JVM 单测）：
+ * 全部状态字段由 Compose Snapshot State 承载且仅在实际变化时写入，保留 Double 精度计算与 Long 桶逻辑，
+ * 避免在高层组合函数逐帧读取拖拽状态导致整页重组。
  */
+@Stable
 internal class SliderDragTracker(initialValue: Float) {
-    var lastEmitted: Float = if (initialValue.isFinite()) initialValue else 0f
+    var lastEmitted by mutableFloatStateOf(if (initialValue.isFinite()) initialValue else 0f)
         private set
-    private var lastBucketLong: Long = -1L
+    private var lastBucketLong by mutableLongStateOf(-1L)
     val lastBucket: Int
         get() = lastBucketLong.coerceIn(-1L, Int.MAX_VALUE.toLong()).toInt()
 
+    @Immutable
     data class StepResult(
         val value: Float,
         val shouldEmit: Boolean,
@@ -296,8 +302,9 @@ internal class SliderDragTracker(initialValue: Float) {
     )
 
     fun reset(currentValue: Float) {
-        lastEmitted = if (currentValue.isFinite()) currentValue else 0f
-        lastBucketLong = -1L
+        val safe = if (currentValue.isFinite()) currentValue else 0f
+        if (lastEmitted != safe) lastEmitted = safe
+        if (lastBucketLong != -1L) lastBucketLong = -1L
     }
 
     fun step(
@@ -336,11 +343,15 @@ internal class SliderDragTracker(initialValue: Float) {
             else -> ((offsetD / span) * 20.0).roundToLong()
         }
         val crossed = lastBucketLong != -1L && bucket != -1L && bucket != lastBucketLong
-        lastBucketLong = bucket
+        if (lastBucketLong != bucket) {
+            lastBucketLong = bucket
+        }
         val discrete = steps > 0 || (stepSize != null && stepSize.isFinite() && stepSize > 0f)
         val relTol = maxOf(span * 1e-6, maxOf(abs(start), abs(end)).ulp.toDouble() * 2.0)
         val emit = forceEmit || discrete || abs(snapped.toDouble() - lastEmitted.toDouble()) > relTol
-        if (emit) lastEmitted = snapped
+        if (emit && lastEmitted != snapped) {
+            lastEmitted = snapped
+        }
         return StepResult(value = snapped, shouldEmit = emit, crossedBucket = crossed)
     }
 }

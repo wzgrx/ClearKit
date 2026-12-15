@@ -27,10 +27,11 @@ if [[ -z "$PYTHON" ]]; then
   exit 1
 fi
 
-echo "==> [1/3] 运行 Python 工具单测、公开 API 守护与文档死链校验"
+echo "==> [1/3] 运行 Python 工具单测、公开 API 守护、文档死链与 Pure View 三零源码校验"
 "$PYTHON" -m unittest discover -s "$REPO/tests" -v
 "$PYTHON" "$REPO/tools/check_api.py"
 "$PYTHON" "$REPO/tools/check_docs.py"
+"$PYTHON" "$REPO/tools/check_view_boundary.py"
 
 if [[ -z "${ANDROID_HOME:-}" ]]; then
   if [[ -n "${ANDROID_SDK_ROOT:-}" && -d "$ANDROID_SDK_ROOT" ]]; then
@@ -71,6 +72,9 @@ echo "==> [2/3] 构建、单测、视觉渲染回归、Release Lint、Compose �
   verifyComposeStability \
   checkBinaryAbi \
   publishToMavenLocal
+
+"$PYTHON" "$REPO/tools/check_compose_stability.py"
+"$PYTHON" "$REPO/tools/check_view_boundary.py" --require-aar
 
 lint_issues=0
 for mod in "$REPO/ui/compose" "$REPO/ui/view" "$REPO/catalog"; do

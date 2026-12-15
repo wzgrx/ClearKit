@@ -1,5 +1,23 @@
 # 更新日志
 
+## 2.8.0（2026-12-15）
+
+### 全栈 P0 并发与生命周期根治、100% Compose 稳定性、高 DPI 自适应排版与真机 120Hz 门禁（CK28-01 ~ CK28-15，0 API/ABI BREAKING）
+- **P0 宿主并发、异步与窗口生命周期闭环（`:clearkit-view`，严守零 Compose / 零 AndroidX / 零 `R.*`）**：
+  - **CK28-01 `HostToast` 进度胶囊所有权重构**：新增 `@ClearExperimentalApi ProgressTokenOwner` 与 `HostToast.openProgress(...)`，底层引入纯 JVM 状态机 `HostProgressCoordinator` 与主线程合并刷新，按 Activity 槽位隔离所有权、杜绝令牌接管与挂载时间差、挂载失败回滚原显示并防旧 `hideProgress(null)` 误关新进度；同步缓存外观/背景/点击监听，避免高频刷新重建 Drawable。
+  - **CK28-02 统一非协程异步执行器 `HostAsyncTaskRunner`**：新增 `@ClearExperimentalApi HostAsyncTaskRunner` / `HostAsyncTask` / `HostTaskScope` 与 `HostTaskStateMachine`，统一闭环 `Executor` 提交、`RejectedExecutionException`、未启动取消、中断标志恢复、排队+执行全链路超时、独立清理与投递通道、主线程直跑拦截、弱引用 `Activity` 与销毁自动回收。
+  - **CK28-03 & CK28-04 `HostTouchGate` 自动清理句柄与热路径零分配**：新增 `@ClearExperimentalApi HostTouchGate.registerHandle()` / `observeHandle()` 返回弱引用幂等 `Closeable` 句柄；引入 `HostTouchRegistry` 预排序快照消除 `ACTION_DOWN` 分配；空表自动安全解包恢复宿主 `Window.Callback`（保留第三方包装器）；支持手势中途注销吞尾（`IDLE -> OWNED -> DRAINING -> IDLE`）防底层点穿、延迟动作有效性守卫与 `replayDepth` 嵌套重入保护；`HostOverlayTouchTarget` 全量迁移至 `Closeable` 句柄与统一逆矩阵命中测试。
+  - **CK28-05 `HostFloatingLifecycle` 原子抢占与防泄漏**：新增 `HostCallbackScheduler` 统一单 `Handler`、`safeUptime` 饱和定时与 `ClearableTask`；`HostFloatingLifecycleTracker` 升级单次原子抢占（同线程可重入）、延迟清理随生命周期取消，公开数组 `COLD_SWEEP_MS` / `TOKEN_RETRY_DELAYS_MS` 返回防御副本防污染。
+  - **CK28-06 `HostOverlayStack` / `HostDialog` / `HostActivityDestroyWatcher` 线程安全与异常隔离**：抽出 `HostActivityDestroyWatcher`（弱引用解耦 Application 回调）与 `HostWindowLifetime`（有序异常隔离幂等清理）；`HostOverlayStack` 全表加锁、显式追踪 `PENDING_ATTACH/ATTACHED/DETACHED/DISPOSED` 离窗即删；`HostDialog` 保障清理异常绝不中断 `dialog.dismiss()`，修正 `MaxHeightCardLayout` 保留 `EXACTLY` 测量模式与 IME 防二次扣减。
+- **P1 高 DPI 自适应排版、100% Compose 稳定性、页面栈与预测返回（`:clearkit-ui` & `:clearkit-view`）**：
+  - **CK28-07 & CK28-08 高 DPI、窄卡与大字号无障碍排版**：新增单次测量零反馈重组的 `AdaptivePairLayout` 与 `AdaptiveTextLayoutRules`；重构 `HeroBentoTile`、`HeroStatStrip`、`EntryCard`、`ExpandableCard`（补齐 `stateDescription`）、`HeroCard` 在窄宽与大字号下自动分行不省略；解除 `SearchBar` 46dp 死高并升级 `SearchBar`/`ClearCompactField`/`ClearSearchField` 至 `heightIn(min = 48.dp)`；`HostToast` 进度胶囊支持 2 行折行、可点击 48dp 热区与无点击去 `ACTION_CLICK` 语义、进度播报节流。
+  - **CK28-09 100% Compose 稳定性与白名单收紧**：彻底治理全部 5 个剩余非稳定类（`CardFlowRowState`、`SliderDragTracker`、`PageStores`、`PageOwner`、`CardExpandShapes`），达到 **100% stable（0 unstable / 0 runtime）+ 100% skippable**；收紧 `ui/compose/compose_compiler_config.conf` 移除全部 `**` 通配符；根 `verifyComposeStability` 允许列表清零，新增 `tools/check_compose_stability.py`。
+  - **CK28-10 & CK28-11 `PageStack` 与预测返回加固**：引入结构化 `PageStoreKey` 消除冒号前缀误清、`PageStores` 先移除后清 ViewModel 防重入、`findActivity` 对象身份防环、`PageScreenCorners` 四角边缘接触判定、`PageStack` 逐手势 `backEpoch` 竞争守卫与 `HostPredictiveBackStateMachine`；同步审计 `ui/view/consumer-rules.pro`。
+- **P1/P2 API 治理、68 张严格黄金图、真机 `androidTest`、120Hz `FrameMetrics` 与外部消费证据链**：
+  - **CK28-12 公开 API 治理门禁**：新增 `tools/api_policy.json` 与 `docs/api-lifecycle.md`，升级 `tools/check_api.py` 追踪 `@ClearExperimentalApi`（区分自身/宿主继承/`@OptIn`/历史稳定追溯标实验判 `[BREAKING]`），全量零调用旧符号纳入 `STABLE_WATCH`（既有下游零新增警告）。
+  - **CK28-13 & CK28-14 `:catalog` 真机 `androidTest`、悬浮窗实测沙盒与 120Hz 性能门禁**：`:catalog` 接入 `AndroidJUnitRunner`、`perf` 构建类型（R8 + debug 签名）与内置 v2.8.0 悬浮窗/异步沙盒；新增 10 组真机功能测试（WM-01~07、HT-01~08、PB-01~07、IME-01~06、高 DPI、无障碍、分屏）、真实 `Window.OnFrameMetricsAvailableListener`（F01~F10）与独立 Compose 重组审计；新增 `tools/check_device_metrics.py`、`scripts/verify_device.sh`；严格黄金图扩充至 **68 张**（含 `TextLayoutResult` 零溢出断言）。
+  - **CK28-15 外部消费者正向 GMM 与旧二进制兼容门禁**：升级 `tools/verify_external_consumers.py` 新增随机 `io.github.wzgrx.clearkit.metadata-probe` GMM 正向溯源验证、POM-only 零探针隔离（含 R8 Release）、固定 4 生产配置全图 `allDependencies` 零未解析边校验、第四组预编译 v2.7.0 Legacy 二进制不重编运行于 v2.8.0 兼容验证，以及 `tools/check_view_boundary.py` 源码+字节码三零联合守卫；同步 `starter/gradle/dexadapt.commit` 与 `starter/gradle/libs.versions.toml` 至 `DexAdapt 0.20.0`。
+
 ## 2.7.0（2026-12-14）
 
 ### 真窗组合集成测试、44 张像素黄金图、设计契约、性能基准与外部消费验证（CK-01 ~ CK-09，100% 向后兼容）

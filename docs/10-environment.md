@@ -144,3 +144,19 @@ DexKit 与 FlatBuffers 采用固定源码构建，使用 JDK 17、Maven 及 Andr
 - 装模块 → LSPosed 里启用模块、勾选宿主 → 重开宿主。
 - 冒烟：`scripts/smoke.sh <设备序列号>`；看日志：LSPosed 管理器 › 日志，或 `adb shell su -c 'cat /data/adb/lspd/log/modules_*.log'`。
 - 共用的测试机：先看前台（`adb shell dumpsys window | grep mCurrentFocus`），别人在用就别动。
+
+## 11. ClearKit 真机功能测试与 120Hz 性能验收环境（v2.8.0）
+
+- **设备能力要求**：建议覆盖 Android 9–15+（API 28–35+）真机，120Hz 帧耗时门禁要求屏幕稳定工作在 `118–122Hz`（未开启省电降频）。
+- **多机防误跑**：多台真机同时在线时必须通过 `ANDROID_SERIAL=<序列号>` 或 `--serial <序列号>` 指定目标设备。
+- **常用真机命令**：
+  ```bash
+  # Debug 真机功能矩阵（WM-01~07 / HT-01~08 / PB-01~07 / IME-01~06 / 高 DPI / 无障碍 / 分屏）
+  bash scripts/verify_device.sh --functional --serial <设备序列号>
+
+  # Perf R8 真机 120Hz FrameMetrics（F01~F10）与 Compose 重组审计 + 阈值门禁
+  bash scripts/verify_device.sh --performance --serial <设备序列号>
+
+  # 全量真机验收（功能 + 120Hz 性能）
+  bash scripts/verify_device.sh --all --serial <设备序列号>
+  ```

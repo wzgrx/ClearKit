@@ -162,13 +162,14 @@ fun HeroCarousel(
             beyondViewportPageCount = 1,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(cardHeight),
+                .heightIn(min = cardHeight),
         ) { idx ->
             val page = pages[idx]
             val shape = Clear.shapes.hero
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .heightIn(min = cardHeight)
                     .clip(shape)
                     .background(cardBrush)
                     .drawWithCache {
@@ -191,37 +192,47 @@ fun HeroCarousel(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
+                    AdaptivePairLayout(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (liveOk) liveDot else c.onHeroSecondary.copy(alpha = 0.55f)),
-                        )
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = page.title,
-                            color = c.onHero,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        page.badge?.let {
-                            HeroBadge(it)
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        if (page.action != null && page.onAction != null) {
-                            HeroActionPill(page.action, page.onAction)
-                        }
-                    }
+                        horizontalGap = 8.dp,
+                        verticalGap = 4.dp,
+                        justifyEnd = true,
+                        primary = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(if (liveOk) liveDot else c.onHeroSecondary.copy(alpha = 0.55f)),
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    text = page.title,
+                                    color = c.onHero,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        secondary = {
+                            if (page.badge != null || (page.action != null && page.onAction != null)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    page.badge?.let { HeroBadge(it) }
+                                    if (page.action != null && page.onAction != null) {
+                                        HeroActionPill(page.action, page.onAction)
+                                    }
+                                }
+                            }
+                        },
+                    )
                     page.content(this, ::jumpTo)
                 }
             }
@@ -320,7 +331,7 @@ fun HeroCarousel(
     }
 }
 
-/** 轮播状态卡里的毛玻璃数据格（Bento Tile）。 */
+/** 轮播状态卡里的毛玻璃数据格（Bento Tile，CK28-07 自适应排版）。 */
 @Composable
 fun HeroBentoTile(
     label: String,
@@ -343,7 +354,7 @@ fun HeroBentoTile(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
@@ -351,47 +362,66 @@ fun HeroBentoTile(
                 color = c.onHeroSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (onClick != null) {
+                Spacer(Modifier.width(4.dp))
                 Text("›", color = c.onHeroSecondary.copy(alpha = 0.65f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
-        Row(verticalAlignment = Alignment.Bottom) {
+        if (unit.isNotEmpty()) {
+            AdaptivePairLayout(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalGap = 4.dp,
+                verticalGap = 1.dp,
+                justifyEnd = false,
+                alignBottom = true,
+                primary = {
+                    Text(
+                        text = value,
+                        color = c.onHero,
+                        fontSize = 18.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                secondary = {
+                    Text(
+                        text = unit,
+                        color = c.onHeroSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 1.dp),
+                    )
+                },
+            )
+        } else {
             Text(
                 text = value,
                 color = c.onHero,
                 fontSize = 18.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (unit.isNotEmpty()) {
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = unit,
-                    color = c.onHeroSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier.padding(bottom = 1.dp),
-                )
-            }
         }
         Text(
             text = detail,
             color = c.onHeroSecondary.copy(alpha = 0.90f),
             fontSize = 11.sp,
-            maxLines = 1,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** 轮播状态卡里的宽幅指标条。 */
+/** 轮播状态卡里的宽幅指标条（CK28-07 自适应排版）。 */
 @Composable
 fun HeroStatStrip(
     title: String,
@@ -412,36 +442,38 @@ fun HeroStatStrip(
             .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Row(
+        AdaptivePairLayout(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = title,
-                color = c.onHero,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stat,
-                color = heroHighlightStatColor(c.hero),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            horizontalGap = 8.dp,
+            verticalGap = 2.dp,
+            justifyEnd = true,
+            primary = {
+                Text(
+                    text = title,
+                    color = c.onHero,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            secondary = {
+                Text(
+                    text = stat,
+                    color = heroHighlightStatColor(c.hero),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             text = detail,
             color = c.onHeroSecondary,
             fontSize = 11.sp,
-            maxLines = 1,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
     }

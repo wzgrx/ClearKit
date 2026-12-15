@@ -1,12 +1,12 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![Release](https://img.shields.io/badge/release-v2.7.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.7.0)
+[![Release](https://img.shields.io/badge/release-v2.8.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.8.0)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
 [![Compose](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4)](#共用-ui-库clearkit-ui--clearkit-view)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本 **[v2.7.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.7.0)**（2026-12-14）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
+> 当前版本 **[v2.8.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.8.0)**（2026-12-15）· 完整更新记录见 [CHANGELOG.md](CHANGELOG.md) · 工具链与依赖基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
 
 **ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**：
 - **`ui/compose`（`:clearkit-ui`）**：App 端 120Hz Jetpack Compose 组件库——G² 连续曲率圆角 `ClearShapes`、M3 Expressive 双轨弹簧 `ClearMotionScheme`、线性马达分级触觉 `ClearHaptics`、WCAG AA 自动对比度配色（极端种子对比闭环 + `onInverseAccent`/`highlight`/`heroLiveDotColor`/`ClearPreviewPalette`）、全量 TalkBack 无障碍与 RTL 镜像、声明式卡片组 `ClearCardGroup` / `clearCardItems`、虚拟化抽屉 `ClearLazySheet`、线程安全拼音匹配 `ClearPinyinMatcher`、密文输入框 `ClearSecureTextField`、删除线隐藏组 `ClearHideTiles`、根级确认宿主 `ClearConfirmHost`、待重启条 `ClearRestartBar`、规则与差异预览（`ClearRuleListEditor`/`ClearConfigDiffPreview`/`ClearLogViewer`/`ClearIncidentCard`）、`ClearShell` 深链与状态保存、`AdaptiveListDetail` 铰链感知及 `LivePreviewCanvas` v2（三态对比、`PhonePreviewFrame`、`PreviewEvidenceGrid`）。
@@ -26,7 +26,7 @@
 | 你要做的事 | 看这里 |
 |---|---|
 | **接入共用 UI 库（Compose & View / Maven / `includeBuild`）** | [ui/README.md](ui/README.md) · [docs/13-consumer-integration.md](docs/13-consumer-integration.md)：组件全览、10 分钟外部接入指南与已验证兼容矩阵 |
-| **公开 API 稳定性分级与四下游调用热力图** | [docs/api-stability.md](docs/api-stability.md) · [`ui/design-contract.json`](ui/design-contract.json)：四级稳定性契约、四下游热力图与双端设计契约 |
+| **公开 API 稳定性分级与生命周期契约** | [docs/api-stability.md](docs/api-stability.md) · [docs/api-lifecycle.md](docs/api-lifecycle.md) · [`ui/design-contract.json`](ui/design-contract.json)：四级稳定性契约、实验 API 晋升条件与双端设计契约 |
 | **开发宿主内悬浮球、抽屉与 Toast（纯 View 零依赖）** | [docs/12-host-view-kit.md](docs/12-host-view-kit.md)：`:clearkit-view` 完整开发指南与宿主安全纪律 |
 | **120Hz 滚动、回弹、稳定性与页面栈性能规范** | [docs/ui-page-stack-performance.md](docs/ui-page-stack-performance.md)：`RubberBandOverscroll`、`PageStack`、稳定性白名单与基线配置 |
 | 第一次了解净界家族与分工边界 | [docs/00-overview.md](docs/00-overview.md)：哪些统一、哪些各自定、8 阶段过关条件 |
@@ -140,7 +140,7 @@ python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable -
 - **Gradle** `9.9.4` · **AGP** `9.5.3` · **Kotlin** `2.5.0` · **KSP** `2.3.15`
 - **Android SDK** `compileSdk 37.2` / `buildTools 37.0.0` / `minSdk 28`
 - **Compose BOM** `2026.12.00` · **Lifecycle** `2.11.1` · **Backdrop** `2.0.1` · **Kyant Shapes** `1.2.1`
-- **DexAdapt** `0.19.0`（`starter/gradle/dexadapt.commit`）· **DexKit** `2.3.1` · **libxposed API** `102.0.0`
+- **DexAdapt** `0.20.0`（`starter/gradle/dexadapt.commit`）· **DexKit** `2.3.1` · **libxposed API** `102.0.0`
 
 ---
 

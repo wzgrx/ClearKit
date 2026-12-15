@@ -39,8 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
@@ -65,15 +70,21 @@ import io.github.wzgrx.clearkit.ui.components.ClearIncidentKind
 import io.github.wzgrx.clearkit.ui.components.ClearLogViewer
 import io.github.wzgrx.clearkit.ui.components.ClearRestartBar
 import io.github.wzgrx.clearkit.ui.components.ClearRuleListEditor
+import io.github.wzgrx.clearkit.ui.components.ClearSearchField
 import io.github.wzgrx.clearkit.ui.components.ClearSheet
 import io.github.wzgrx.clearkit.ui.components.ClearStepper
 import io.github.wzgrx.clearkit.ui.components.ClearTextField
 import io.github.wzgrx.clearkit.ui.components.ConfigDiffEntry
 import io.github.wzgrx.clearkit.ui.components.ConfirmDialog
 import io.github.wzgrx.clearkit.ui.components.EmptyStateCard
+import io.github.wzgrx.clearkit.ui.components.EntryCard
 import io.github.wzgrx.clearkit.ui.components.ErrorStateCard
 import io.github.wzgrx.clearkit.ui.components.EvidenceBarItem
+import io.github.wzgrx.clearkit.ui.components.ExpandableCard
 import io.github.wzgrx.clearkit.ui.components.FilterPills
+import io.github.wzgrx.clearkit.ui.components.HeroBentoTile
+import io.github.wzgrx.clearkit.ui.components.HeroCard
+import io.github.wzgrx.clearkit.ui.components.HeroStatStrip
 import io.github.wzgrx.clearkit.ui.components.MetricSegment
 import io.github.wzgrx.clearkit.ui.components.MetricTile
 import io.github.wzgrx.clearkit.ui.components.NavRow
@@ -82,6 +93,7 @@ import io.github.wzgrx.clearkit.ui.components.PillButton
 import io.github.wzgrx.clearkit.ui.components.PillStyle
 import io.github.wzgrx.clearkit.ui.components.ProgressRow
 import io.github.wzgrx.clearkit.ui.components.RuleEntry
+import io.github.wzgrx.clearkit.ui.components.SearchBar
 import io.github.wzgrx.clearkit.ui.components.SectionLabel
 import io.github.wzgrx.clearkit.ui.components.SeverityBadge
 import io.github.wzgrx.clearkit.ui.components.SeverityLevel
@@ -129,6 +141,8 @@ import io.github.wzgrx.clearkit.view.HostPreviewPage
 import io.github.wzgrx.clearkit.view.HostPreviewStyle
 import io.github.wzgrx.clearkit.view.HostPreviewView
 import io.github.wzgrx.clearkit.view.HostSheet
+import io.github.wzgrx.clearkit.view.HostToast
+import io.github.wzgrx.clearkit.view.HostToastTone
 import io.github.wzgrx.clearkit.view.HostToolItem
 import io.github.wzgrx.clearkit.view.HostToolPanel
 import io.github.wzgrx.clearkit.view.HostToolPanelConfig
@@ -174,6 +188,19 @@ class CatalogGoldenScreenshotTest {
 
     private val recordMode: Boolean
         get() = System.getProperty("clearkit.recordGoldens").equals("true", ignoreCase = true)
+
+    /** 可选精准录制过滤名单（`-Pclearkit.recordOnly=24_...,45_...`），未指定则录制当前测试命中的黄金图。 */
+    private val recordOnlySet: Set<String> by lazy {
+        System.getProperty("clearkit.recordOnly")
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    private fun shouldRecordGolden(name: String): Boolean =
+        recordMode && (recordOnlySet.isEmpty() || name in recordOnlySet || recordOnlySet.any { name.startsWith(it) })
 
     private val catalogRootDir: File by lazy {
         val prop = System.getProperty("clearkit.projectDir")
@@ -627,7 +654,450 @@ class CatalogGoldenScreenshotTest {
         assertNoGoldenFailures(failures)
     }
 
-    /** 黄金图防退化与局部块比较器自测：确保空白图、局部 24×24px 图标消失、文字缺失、整体色偏均必红。 */
+    /**
+     * 组 8（14 张，CK28-07）：HeroBentoTile(4) / HeroStatStrip(3) / EntryCard(2) / ExpandableCard(2) / HeroCard(3)
+     * 覆盖窄宽、高 DPI、大字号 1.5x 与双元素自动换行重排，并同步校验 `TextLayoutResult` 零省略零溢出。
+     */
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rCN-w360dp-h740dp-xhdpi")
+    fun group08_v28AdaptiveCardsAndNarrowHighDpi() {
+        val scenes = listOf(
+            "45_v28_bento_narrow_144dp_light" to GoldenScene(
+                anchorText = "今日拦截总计",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.0f) {
+                        HeroSpecimenContainer {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HeroBentoTile(
+                                    label = "今日拦截总计",
+                                    value = "12,480",
+                                    unit = "次请求",
+                                    detail = "开屏与信息流净化稳定运行",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroBentoTile(
+                                    label = "规则命中率",
+                                    value = "99.4",
+                                    unit = "%",
+                                    detail = "零歧义自动匹配",
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                },
+            ),
+            "46_v28_bento_narrow_144dp_dark" to GoldenScene(
+                anchorText = "内存节省估算",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = true, fontScale = 1.0f) {
+                        HeroSpecimenContainer {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HeroBentoTile(
+                                    label = "内存节省估算",
+                                    value = "348",
+                                    unit = "MB",
+                                    detail = "减少商业组件常驻开销",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroBentoTile(
+                                    label = "悬浮窗帧率",
+                                    value = "120",
+                                    unit = "Hz",
+                                    detail = "零多余布局测量",
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                },
+            ),
+            "47_v28_bento_fontscale_1_5x" to GoldenScene(
+                anchorText = "大字号窄卡指标",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.5f) {
+                        HeroSpecimenContainer {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HeroBentoTile(
+                                    label = "大字号窄卡指标",
+                                    value = "491",
+                                    unit = "条规则",
+                                    detail = "自动增高绝不裁切",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroBentoTile(
+                                    label = "本机验证通过",
+                                    value = "100",
+                                    unit = "%",
+                                    detail = "完整可读零省略",
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                },
+            ),
+            "48_v28_bento_unit_stacked_long_value" to GoldenScene(
+                anchorText = "超长数值自动换行",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.25f) {
+                        HeroSpecimenContainer {
+                            Box(Modifier.width(164.dp)) {
+                                HeroBentoTile(
+                                    label = "超长数值自动换行",
+                                    value = "1,284,960",
+                                    unit = "次累计拦截",
+                                    detail = "单位在窄宽下自动折至下一行完整展示",
+                                )
+                            }
+                        }
+                    }
+                },
+            ),
+            "49_v28_stat_strip_narrow_light" to GoldenScene(
+                anchorText = "宿主适配进度概览",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.0f) {
+                        HeroSpecimenContainer {
+                            HeroStatStrip(
+                                title = "宿主适配进度概览",
+                                stat = "491 / 491",
+                                detail = "全量符号校验通过且缓存命中耗时低于 12ms",
+                            )
+                        }
+                    }
+                },
+            ),
+            "50_v28_stat_strip_dark_long_stat" to GoldenScene(
+                anchorText = "深色长指标自动重排",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = true, fontScale = 1.0f) {
+                        HeroSpecimenContainer {
+                            Box(Modifier.width(220.dp)) {
+                                HeroStatStrip(
+                                    title = "深色长指标自动重排",
+                                    stat = "已启用 248 项净化策略",
+                                    detail = "标题与统计值放不下时自动上下分行，保持完整可读",
+                                )
+                            }
+                        }
+                    }
+                },
+            ),
+            "51_v28_stat_strip_fontscale_1_5x" to GoldenScene(
+                anchorText = "大字号统计条",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.5f) {
+                        HeroSpecimenContainer {
+                            HeroStatStrip(
+                                title = "大字号统计条",
+                                stat = "98.6% 健康",
+                                detail = "支持多行自然折行不省略关键状态说明",
+                            )
+                        }
+                    }
+                },
+            ),
+            "52_v28_entry_card_multiline_light" to GoldenScene(
+                anchorText = "核心规则入口卡片",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.0f) {
+                        EntryCard(
+                            icon = ClearIcons.Shield,
+                            title = "核心规则入口卡片",
+                            subtitle = "支持多行业务说明在窄屏与高 DPI 下完整展开，不再被硬性截断为省略号",
+                            onClick = {},
+                        )
+                    }
+                },
+            ),
+            "53_v28_entry_card_multiline_fontscale_1_5x" to GoldenScene(
+                anchorText = "大字号入口说明",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = true, fontScale = 1.5f) {
+                        EntryCard(
+                            icon = ClearIcons.Tune,
+                            title = "大字号入口说明",
+                            subtitle = "放大字号 1.5x 时主标题与副标题均自然折行并保持清晰层级",
+                            onClick = {},
+                        )
+                    }
+                },
+            ),
+            "54_v28_expandable_card_badge_collapsed_expanded" to GoldenScene(
+                anchorText = "高级过滤与正则策略",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.0f) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ExpandableCard(
+                                title = "高级过滤与正则策略",
+                                subtitle = "包含开屏、信息流与直播间推广净化子项",
+                                badge = "已启用 12 项",
+                                icon = ClearIcons.Regex,
+                                hue = ClearHue.TEAL,
+                                expanded = false,
+                                onExpandedChange = {},
+                            ) {}
+                            ExpandableCard(
+                                title = "宿主防污染保护详情",
+                                subtitle = "展开后显示完整配置与无障碍状态语义",
+                                badge = "运行正常",
+                                icon = ClearIcons.Shield,
+                                hue = ClearHue.BLUE,
+                                expanded = true,
+                                onExpandedChange = {},
+                            ) {
+                                SwitchRow("隔离宿主主题与字体倍率", checked = true, onChange = {})
+                            }
+                        }
+                    }
+                },
+            ),
+            "55_v28_expandable_card_narrow_fontscale_1_5x" to GoldenScene(
+                anchorText = "窄宽大字号折叠卡",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = true, fontScale = 1.5f) {
+                        Box(Modifier.width(260.dp)) {
+                            ExpandableCard(
+                                title = "窄宽大字号折叠卡",
+                                subtitle = "徽章自动下移换行避免挤压主标题",
+                                badge = "v2.8.0 推荐",
+                                expanded = false,
+                                onExpandedChange = {},
+                            ) {}
+                        }
+                    }
+                },
+            ),
+            "56_v28_hero_card_standard_light" to GoldenScene(
+                anchorText = "ClearKit 引擎已激活",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.0f) {
+                        HeroCard(
+                            status = "ClearKit 引擎已激活",
+                            action = "查看诊断",
+                            onAction = {},
+                            line = "v2.8.0 · 宿主版本 8.0.54 · 全部 491 条符号已校验通过",
+                        )
+                    }
+                },
+            ),
+            "57_v28_hero_card_narrow_stacked_action" to GoldenScene(
+                anchorText = "宿主环境检测到新版本待适配",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.15f) {
+                        Box(Modifier.width(240.dp)) {
+                            HeroCard(
+                                status = "宿主环境检测到新版本待适配",
+                                action = "立即开始本机适配",
+                                onAction = {},
+                                line = "状态文案与操作按钮在窄宽下自动分层排布，绝不挤压截断按钮文字",
+                            )
+                        }
+                    }
+                },
+            ),
+            "58_v28_hero_card_fontscale_1_5x_dark" to GoldenScene(
+                anchorText = "深色大字号顶卡状态",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = true, fontScale = 1.5f) {
+                        HeroCard(
+                            status = "深色大字号顶卡状态",
+                            action = "重新检测",
+                            onAction = {},
+                            line = "高对比与 1.5x 字号下版本行完整展示不截断",
+                        )
+                    }
+                },
+            ),
+        )
+        runComposeGoldenBatch(scenes)
+    }
+
+    /**
+     * 组 9（4 张，CK28-08）：SearchBar 与 ClearSearchField 常规/长文案/大字号 1.5x 解除死高与 48dp 无障碍触控热区。
+     */
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rCN-w360dp-h740dp-xhdpi")
+    fun group09_v28SearchAndLargeFontAdaptive() {
+        val scenes = listOf(
+            "59_v28_search_bar_standard_light" to GoldenScene(
+                anchorText = "搜索全部 665 项净化规则或拼音首字母…",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.0f) {
+                        SearchBar(hint = "搜索全部 665 项净化规则或拼音首字母…", onClick = {})
+                        ClearSearchField(value = "", onValueChange = {}, placeholder = "输入关键词或拼音检索…")
+                    }
+                },
+            ),
+            "60_v28_search_bar_long_query_1_5x" to GoldenScene(
+                anchorText = "搜索开屏广告、信息流推广、悬浮球与实验功能配置项",
+                assertNoTextOverflow = true,
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.5f) {
+                        Text("大字号搜索与输入框排版", style = Clear.type.title, color = Clear.colors.text)
+                        SearchBar(hint = "搜索开屏广告、信息流推广、悬浮球与实验功能配置项", onClick = {})
+                        ClearCardGroup(title = "命中示例") {
+                            item { ValueRow("开屏广告过滤", value = "已开启", divider = false) }
+                        }
+                    }
+                },
+            ),
+            "61_v28_clear_search_field_dark_with_clear" to GoldenScene(
+                anchorText = "去开屏广告",
+                content = {
+                    AdaptiveSpecimenSurface(dark = true, fontScale = 1.0f) {
+                        ClearSearchField(
+                            value = "去开屏广告",
+                            onValueChange = {},
+                            placeholder = "搜索净化规则…",
+                            trailingActions = {
+                                PillButton("筛选", onClick = {}, style = PillStyle.Tonal, height = 34.dp)
+                            },
+                        )
+                    }
+                },
+            ),
+            "62_v28_clear_search_field_narrow_1_5x" to GoldenScene(
+                anchorText = "输入规则名称或拼音检索",
+                content = {
+                    AdaptiveSpecimenSurface(dark = false, fontScale = 1.5f) {
+                        Box(Modifier.width(260.dp)) {
+                            ClearSearchField(
+                                value = "",
+                                onValueChange = {},
+                                placeholder = "输入规则名称或拼音检索",
+                            )
+                        }
+                    }
+                },
+            ),
+        )
+        runComposeGoldenBatch(scenes)
+    }
+
+    /**
+     * 组 10（6 张，CK28-08 & CK28-06）：HostToast 进度胶囊长标签/可点击/1.5x 与 HostDialog 限高/IME 黄金图。
+     */
+    @Test
+    @Config(sdk = [35], qualifiers = "zh-rCN-w360dp-h740dp-xhdpi")
+    fun group10_v28HostToastCapsuleAndDialogMaxHeight() {
+        val failures = ArrayList<String>()
+        val w = 720
+        val h = 1480
+        val controller = Robolectric.buildActivity(GoldenHostActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            val decor = activity.window.decorView as ViewGroup
+            // 为宿主页面底图填入真实宿主卡片背景，既贴近真机视觉也满足富渲染前景覆盖守卫
+            val light = clearViewColors(ViewAccent.Teal, dark = false)
+            val hostUi = HostUi(activity, light)
+            val backdropContent = LinearLayout(hostUi.viewContext).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(hostUi.dp(16), hostUi.dp(96), hostUi.dp(16), hostUi.dp(16))
+                addView(hostUi.sectionLabel("宿主页面实时预览"))
+                addView(
+                    hostUi.card(
+                        listOf(
+                            hostUi.actionRow("去除开屏广告", summary = "悬浮进度胶囊叠加于顶部状态区", value = "生效") {},
+                            hostUi.actionRow("信息流净化引擎", summary = "高 DPI 与大字号完整展示不裁切", value = "v2.8.0") {},
+                        ),
+                    ),
+                )
+            }
+            activity.setContentView(backdropContent)
+            layoutExact(decor, w, h)
+
+            // 63: HostToast 长标签浅色进度胶囊 + 校验非截断多行
+            val t1 = HostToast.progress(activity, light, "正在校验宿主高版本 491 项核心符号映射关系（第 18/25 组）", 0.72f)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertRichViewHierarchy("63_v28_host_toast_progress_long_label_light", decor, "491 项核心符号")
+            verifyOrRecordGolden("63_v28_host_toast_progress_long_label_light", renderViewToBitmap(decor, w, h, light.ground), failures)
+            HostToast.hideProgress(t1)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // 64: HostToast 可点击深色进度胶囊（验证 48dp 无障碍点击热区高度）
+            val dark = clearViewColors(ViewAccent.Rose, dark = true)
+            val t2 = HostToast.progress(activity, dark, "宿主适配进行中（点按查看明细）", 0.45f, tone = HostToastTone.INFO) {}
+            shadowOf(Looper.getMainLooper()).idle()
+            assertRichViewHierarchy("64_v28_host_toast_progress_clickable_dark", decor, "点按查看明细")
+            verifyOrRecordGolden("64_v28_host_toast_progress_clickable_dark", renderViewToBitmap(decor, w, h, dark.ground), failures)
+            HostToast.hideProgress(t2)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // 65: HostToast 1.5x 大字号配置进度胶囊
+            val prevScale = activity.resources.configuration.fontScale
+            activity.resources.configuration.fontScale = 1.5f
+            try {
+                val t3 = HostToast.progress(activity, light, "大字号 1.5x 进度胶囊完整显示", 0.88f, tone = HostToastTone.OK)
+                shadowOf(Looper.getMainLooper()).idle()
+                assertRichViewHierarchy("65_v28_host_toast_progress_fontscale_1_5x", decor, "大字号 1.5x")
+                verifyOrRecordGolden("65_v28_host_toast_progress_fontscale_1_5x", renderViewToBitmap(decor, w, h, light.ground), failures)
+                HostToast.hideProgress(t3)
+                shadowOf(Looper.getMainLooper()).idle()
+            } finally {
+                activity.resources.configuration.fontScale = prevScale
+            }
+
+            // 66: HostDialog 超长内容限高可滚动（浅色）
+            val longItems = (1..24).map { "可滚动限高规则配置条目 #$it — 支持高 DPI 与超长清单" }
+            val dlgLight = requireNotNull(
+                HostDialog.singleChoice(activity, "限高滚动单选弹窗（浅色）", longItems, 2, light) {},
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            val dlgLightDecor = dlgLight.dialog.window!!.decorView
+            verifyOrRecordGolden("66_v28_host_dialog_max_height_scrollable_light", renderViewToBitmap(dlgLightDecor, w, h, light.ground), failures)
+            dlgLight.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // 67: HostDialog 超长内容限高可滚动（深色）
+            val dlgDark = requireNotNull(
+                HostDialog.multiChoice(activity, "限高滚动多选弹窗（深色）", longItems, setOf(0, 3), dark) {},
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            val dlgDarkDecor = dlgDark.dialog.window!!.decorView
+            verifyOrRecordGolden("67_v28_host_dialog_max_height_dark", renderViewToBitmap(dlgDarkDecor, w, h, dark.ground), failures)
+            dlgDark.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // 68: HostDialog IME 输入弹窗在压缩高度下输入框与确认按钮可见
+            val dlgIme = requireNotNull(
+                HostDialog.textInput(
+                    activity = activity,
+                    title = "IME 键盘态输入弹窗",
+                    colors = light,
+                    initial = "ClearKit v2.8.0",
+                    subtitle = "键盘弹出缩高后输入框与确认按钮仍保持可见",
+                    resetLabel = "恢复默认",
+                    defaultValue = "默认规则",
+                ) {},
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            val dlgImeDecor = dlgIme.dialog.window!!.decorView
+            verifyOrRecordGolden("68_v28_host_dialog_ime_text_input", renderViewToBitmap(dlgImeDecor, w, 920, light.ground), failures)
+            dlgIme.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            HostDialog.dismissOwned(controller.get())
+            controller.destroy()
+        }
+        assertNoGoldenFailures(failures)
+    }
     @Test
     @Config(sdk = [35], qualifiers = "zh-rCN-w412dp-h732dp-xhdpi")
     fun comparatorAndBaselineGuardsRejectBlankIconLossTextLossAndColorDrift() {
@@ -726,6 +1196,7 @@ class CatalogGoldenScreenshotTest {
     private data class GoldenScene(
         val anchorText: String,
         val captureDialog: Boolean = false,
+        val assertNoTextOverflow: Boolean = false,
         val beforeCapture: (() -> Unit)? = null,
         val content: @Composable () -> Unit,
     )
@@ -768,6 +1239,9 @@ class CatalogGoldenScreenshotTest {
             )
             val visibleNodeCount = countVisibleSemanticsNodes(target.fetchSemanticsNode())
             assertTrue("$name 可见语义节点过少（疑似空树）：$visibleNodeCount", visibleNodeCount >= 2)
+            if (scene.assertNoTextOverflow) {
+                assertNoVisualTextOverflow(name, target.fetchSemanticsNode())
+            }
 
             val bitmap = target.captureToImage().asAndroidBitmap()
             verifyOrRecordGolden(name, bitmap, failures, allowTranslucentBackdrop = scene.captureDialog)
@@ -783,6 +1257,65 @@ class CatalogGoldenScreenshotTest {
         }
         walk(root)
         return count
+    }
+
+    /** 遍历语义树真实 `TextLayoutResult`，断言所有业务文案零视觉溢出、零省略截断（CK28-07 / CK28-08）。 */
+    private fun assertNoVisualTextOverflow(sceneName: String, root: SemanticsNode) {
+        val overflows = ArrayList<String>()
+        fun walk(node: SemanticsNode) {
+            val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+            if (action != null) {
+                val results = ArrayList<TextLayoutResult>()
+                action.action?.invoke(results)
+                for (r in results) {
+                    val ellipsized = (0 until r.lineCount).any { line -> r.isLineEllipsized(line) }
+                    val maxLineW = (0 until r.lineCount).maxOfOrNull { line -> r.getLineRight(line) - r.getLineLeft(line) } ?: 0f
+                    val realHeightOverflow = r.didOverflowHeight && (r.multiParagraph.height - r.size.height > 2f)
+                    val realWidthOverflow = maxLineW - r.size.width > 2f
+                    if (ellipsized || realHeightOverflow || realWidthOverflow) {
+                        overflows += "「${r.layoutInput.text.text}」(lines=${r.lineCount}, maxLines=${r.layoutInput.maxLines}, ellipsis=$ellipsized, lineW=$maxLineW, boxW=${r.size.width}, dh=${r.multiParagraph.height - r.size.height})"
+                    }
+                }
+            }
+            node.children.forEach(::walk)
+        }
+        walk(root)
+        assertTrue("$sceneName 存在文字视觉溢出或省略截断：${overflows.joinToString(", ")}", overflows.isEmpty())
+    }
+
+    @Composable
+    private fun HeroSpecimenContainer(content: @Composable () -> Unit) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(Clear.shapes.hero)
+                .background(Clear.colors.hero)
+                .padding(14.dp),
+        ) {
+            content()
+        }
+    }
+
+    @Composable
+    private fun AdaptiveSpecimenSurface(
+        dark: Boolean,
+        fontScale: Float,
+        content: @Composable () -> Unit,
+    ) {
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale)) {
+            ClearTheme(colors = clearColors(ClearAccent.Teal, dark = dark), reduceMotion = true, glass = false) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Clear.colors.ground)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    content()
+                }
+            }
+        }
     }
 
     @Composable
@@ -1501,7 +2034,7 @@ class CatalogGoldenScreenshotTest {
         }
         val goldenFile = File(goldensDir, "$name.png")
 
-        if (recordMode) {
+        if (shouldRecordGolden(name)) {
             goldensDir.mkdirs()
             val tmpFile = File(goldensDir, ".$name.png.tmp")
             val compressed = FileOutputStream(tmpFile).use { fos ->

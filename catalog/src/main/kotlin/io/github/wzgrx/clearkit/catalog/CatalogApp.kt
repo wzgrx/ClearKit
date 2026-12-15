@@ -153,10 +153,13 @@ import io.github.wzgrx.clearkit.ui.theme.ClearAccent
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
 import io.github.wzgrx.clearkit.ui.theme.ClearTheme
 import io.github.wzgrx.clearkit.ui.theme.clearColors
+import io.github.wzgrx.clearkit.view.ClearExperimentalApi
 import io.github.wzgrx.clearkit.view.ClearViewColors
 import io.github.wzgrx.clearkit.view.HostAdaptCard
 import io.github.wzgrx.clearkit.view.HostAdaptCardMode
 import io.github.wzgrx.clearkit.view.HostAdaptCardState
+import io.github.wzgrx.clearkit.view.HostAsyncTask
+import io.github.wzgrx.clearkit.view.HostAsyncTaskRunner
 import io.github.wzgrx.clearkit.view.HostCapsuleConfig
 import io.github.wzgrx.clearkit.view.HostCapsuleSize
 import io.github.wzgrx.clearkit.view.HostDialog
@@ -189,6 +192,7 @@ import io.github.wzgrx.clearkit.view.clearViewColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 private const val APP_VERSION = BuildConfig.VERSION_NAME
@@ -1491,6 +1495,16 @@ private fun HostViewCatalogTab(
                         }
                     }
                 }
+                item {
+                    NavRow("悬浮窗实测沙盒（v2.8.0 异步任务 + 进度所有权）", value = "真机沙盒", icon = ClearIcons.Terminal) {
+                        val act = activity
+                        if (act != null) {
+                            launchV28FloatingSandbox(act, hostColors)
+                        } else {
+                            toast?.show("需在真机 Activity 中打开悬浮窗实测沙盒")
+                        }
+                    }
+                }
             }
         }
         item(key = "host_info") {
@@ -1624,6 +1638,63 @@ private fun openSampleHostSheet(activity: Activity, colors: ClearViewColors, blu
         )
         container.addView(hueBadge("ViewHue 场景标签", ViewHue.TEAL))
         container.addView(codeBlock("status=OK, mode=G2, dim=clean, ver=$APP_VERSION", title = "诊断快照"))
+    }
+}
+
+@OptIn(ClearExperimentalApi::class)
+private fun launchV28FloatingSandbox(activity: Activity, colors: ClearViewColors) {
+    val sandboxPool = Executors.newSingleThreadExecutor()
+    var activeTask: HostAsyncTask? = null
+    HostSheet.show(
+        activity = activity,
+        title = "ClearKit v2.8.0 悬浮窗与异步实测沙盒",
+        subtitle = "真机验证 ProgressTokenOwner · HostAsyncTaskRunner · Dialog 叠加",
+        colors = colors,
+        onDismiss = {
+            activeTask?.cancel(true)
+            sandboxPool.shutdownNow()
+        },
+    ) { container ->
+        container.addView(
+            card(
+                listOf(
+                    actionRow("运行 3 秒异步进度任务（HostAsyncTaskRunner）", value = "可中途取消") {
+                        activeTask?.cancel(true)
+                        activeTask = HostAsyncTaskRunner.submit(
+                            activity = activity,
+                            executor = sandboxPool,
+                            colors = colors,
+                            label = "正在同步宿主规则 0%",
+                            timeoutMs = 10_000L,
+                            work = { scope ->
+                                for (step in 1..10) {
+                                    scope.throwIfCancelled()
+                                    Thread.sleep(250L)
+                                    scope.reportProgress("正在同步宿主规则 ${step * 10}%", step / 10f)
+                                }
+                                "已完成 10/10 项规则校验"
+                            },
+                            onSuccess = { msg -> HostToast.show(activity, colors, msg, tone = HostToastTone.OK) },
+                            onFailure = { err -> HostToast.show(activity, colors, "任务结束：${err.message ?: err.javaClass.simpleName}", tone = HostToastTone.WARN) },
+                        )
+                    },
+                    actionRow("立即取消当前异步任务", value = "验证胶囊回收") {
+                        activeTask?.cancel(true)
+                    },
+                    actionRow("叠加输入弹窗测试 IME 与限高", value = "HostDialog") {
+                        HostDialog.textInput(
+                            activity = activity,
+                            title = "沙盒 IME 与限高实测",
+                            colors = colors,
+                            initial = "ClearKit v2.8.0 真机沙盒",
+                            subtitle = "弹出软键盘验证输入框与按钮不被遮挡",
+                        ) { value ->
+                            HostToast.show(activity, colors, "已提交：$value", tone = HostToastTone.OK)
+                        }
+                    },
+                ),
+            ),
+        )
     }
 }
 

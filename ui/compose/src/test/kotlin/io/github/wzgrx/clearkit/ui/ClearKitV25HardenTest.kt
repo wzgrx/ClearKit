@@ -29,6 +29,7 @@ import io.github.wzgrx.clearkit.ui.shell.ClearShellController
 import io.github.wzgrx.clearkit.ui.shell.DetailStateKeyLruSaver
 import io.github.wzgrx.clearkit.ui.shell.Navigator
 import io.github.wzgrx.clearkit.ui.shell.PageOwner
+import io.github.wzgrx.clearkit.ui.shell.PageStoreKey
 import io.github.wzgrx.clearkit.ui.shell.PageStores
 import io.github.wzgrx.clearkit.ui.shell.ScrollBackdropBudget
 import io.github.wzgrx.clearkit.ui.shell.ShellTab
@@ -105,50 +106,55 @@ class ClearKitV25HardenTest {
     fun p0_7_and_p2_02_pageOwnerEarlyDestroyDeterministicallyDispatchesDestroyAndGuardsPostDestroy() {
         // P2-02：在 INITIALIZED 阶段提前销毁，不抛异常且确定性经 CREATED -> DESTROYED 通知观察者并彻底终结
         val earlyOwner = PageOwner(ViewModelStore(), LifecycleRegistry::createUnsafe)
-        assertEquals(Lifecycle.State.INITIALIZED, earlyOwner.lifecycle.currentState)
+        assertEquals(Lifecycle.State.INITIALIZED, earlyOwner.state)
+        assertEquals(Lifecycle.State.INITIALIZED, earlyOwner.lifecycleOwner().lifecycle.currentState)
         val events = ArrayList<Lifecycle.Event>()
         var destroyed = false
-        earlyOwner.lifecycle.addObserver(
+        earlyOwner.lifecycleOwner().lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 events += event
                 if (event == Lifecycle.Event.ON_DESTROY) destroyed = true
             },
         )
         earlyOwner.moveTo(Lifecycle.State.DESTROYED)
-        assertEquals(Lifecycle.State.DESTROYED, earlyOwner.lifecycle.currentState)
+        assertEquals(Lifecycle.State.DESTROYED, earlyOwner.state)
+        assertEquals(Lifecycle.State.DESTROYED, earlyOwner.lifecycleOwner().lifecycle.currentState)
         assertTrue("提前销毁必须触发 ON_DESTROY 释放观察者与协程", destroyed)
         assertEquals(listOf(Lifecycle.Event.ON_CREATE, Lifecycle.Event.ON_DESTROY), events)
         // DESTROYED 后再次迁移被安全忽略
         earlyOwner.moveTo(Lifecycle.State.RESUMED)
-        assertEquals(Lifecycle.State.DESTROYED, earlyOwner.lifecycle.currentState)
+        assertEquals(Lifecycle.State.DESTROYED, earlyOwner.state)
 
         // 正常推进至 STARTED -> RESUMED -> DESTROYED，且禁止逆向回退到 INITIALIZED
         val owner = PageOwner(ViewModelStore(), LifecycleRegistry::createUnsafe)
         owner.moveTo(Lifecycle.State.STARTED)
-        assertEquals(Lifecycle.State.STARTED, owner.lifecycle.currentState)
+        assertEquals(Lifecycle.State.STARTED, owner.state)
         owner.moveTo(Lifecycle.State.INITIALIZED)
-        assertEquals(Lifecycle.State.STARTED, owner.lifecycle.currentState)
+        assertEquals(Lifecycle.State.STARTED, owner.state)
         owner.moveTo(Lifecycle.State.RESUMED)
-        assertEquals(Lifecycle.State.RESUMED, owner.lifecycle.currentState)
+        assertEquals(Lifecycle.State.RESUMED, owner.state)
         owner.moveTo(Lifecycle.State.DESTROYED)
-        assertEquals(Lifecycle.State.DESTROYED, owner.lifecycle.currentState)
+        assertEquals(Lifecycle.State.DESTROYED, owner.state)
         owner.moveTo(Lifecycle.State.RESUMED)
-        assertEquals(Lifecycle.State.DESTROYED, owner.lifecycle.currentState)
+        assertEquals(Lifecycle.State.DESTROYED, owner.state)
     }
 
     @Test
     fun p1_1_pageStoresClearNamespaceIsolatesMultipleStacks() {
         val stores = PageStores()
-        val aBase = stores.of("stack-a:base")
-        val aPage = stores.of("stack-a:page:1:detail")
-        val bBase = stores.of("stack-b:base")
+        val aBaseKey = PageStoreKey("stack-a", "base")
+        val aPageKey = PageStoreKey("stack-a", "page:1:detail")
+        val bBaseKey = PageStoreKey("stack-b", "base")
+        val aBase = stores.of(aBaseKey)
+        val aPage = stores.of(aPageKey)
+        val bBase = stores.of(bBaseKey)
         assertTrue(aBase !== bBase)
         assertTrue(aPage !== bBase)
 
         stores.clearNamespace("stack-a")
         // stack-a 的旧 store 已被移除并重建，stack-b 毫发无损
-        assertTrue(stores.of("stack-a:base") !== aBase)
-        assertTrue(stores.of("stack-b:base") === bBase)
+        assertTrue(stores.of(aBaseKey) !== aBase)
+        assertTrue(stores.of(bBaseKey) === bBase)
     }
 
     @Test

@@ -25,6 +25,7 @@ import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import io.github.wzgrx.clearkit.view.ClearExperimentalApi
 import io.github.wzgrx.clearkit.view.HostCapsuleConfig
 import io.github.wzgrx.clearkit.view.HostContextIsolation
 import io.github.wzgrx.clearkit.view.HostDialog
@@ -49,6 +50,7 @@ import io.github.wzgrx.clearkit.view.HostToolPanel
 import io.github.wzgrx.clearkit.view.HostToolPanelConfig
 import io.github.wzgrx.clearkit.view.HostTouchBox
 import io.github.wzgrx.clearkit.view.HostTouchGate
+import io.github.wzgrx.clearkit.view.HostTouchTarget
 import io.github.wzgrx.clearkit.view.HostUi
 import io.github.wzgrx.clearkit.view.HostViewSpring
 import io.github.wzgrx.clearkit.view.ViewAccent
@@ -618,10 +620,12 @@ class HostViewWindowLifecycleIntegrationTest {
             assertEquals("100 次高频开关后 DecorView 子视图数必须自然收敛回初始值", initialDecorCount, decor.childCount)
             assertFalse("100 次高频开关后 HostOverlayStack 不得残留覆盖状态", HostOverlayStack.covered(activity))
 
-            val gate = requireNotNull(HostTouchGate.of(activity.window)) { "挂过 HostToolPanel 后窗口应安装 HostTouchGate" }
             assertTrue("挂载期间 HostTouchGate 必须观测到非零目标或观察者 (targets=$peakGateTargets, observers=$peakGateObservers)", peakGateTargets > 0 || peakGateObservers > 0)
-            assertEquals("100 次高频开关后 HostTouchGate 目标数必须收敛为 0", 0, readGateInt(gate, "targetCount"))
-            assertEquals("100 次高频开关后 HostTouchGate 观察者数必须收敛为 0", 0, readGateInt(gate, "observerCount"))
+            val remainingGate = HostTouchGate.of(activity.window)
+            if (remainingGate != null) {
+                assertEquals("100 次高频开关后 HostTouchGate 目标数必须收敛为 0", 0, readGateInt(remainingGate, "targetCount"))
+                assertEquals("100 次高频开关后 HostTouchGate 观察者数必须收敛为 0", 0, readGateInt(remainingGate, "observerCount"))
+            }
         } finally {
             HostDialog.dismissOwned(activity)
             controller.destroy()
@@ -909,6 +913,142 @@ class HostViewWindowLifecycleIntegrationTest {
         assertEquals("replayTap 后宿主最新回调 V2 应再收到 DOWN+UP", 4, v2TouchCount.get())
         assertEquals("replayTap 不得回退触发旧回调 V1", 0, v1TouchCount.get())
 
+        controller.destroy()
+    }
+
+    /**
+     * 场景 9（B1-P1-01/02/03/04）：`HostToast` 进度胶囊强锚定防 GC 幽灵、hideProgress(null) 复位、addView 重入防双挂载与子监听抛异常回滚。
+     */
+    @OptIn(ClearExperimentalApi::class)
+    @Test
+    fun scenario09_hostToastProgressGcSurvivalForceCloseReentrantUpdateAndMountRollback() {
+        HostMotionPolicy.reduceMotionOverride = true
+        val controller = Robolectric.buildActivity(PlainHostActivity::class.java).setup()
+        val activity = controller.get()
+        val decor = activity.window.decorView as ViewGroup
+        val baseChildCount = decor.childCount
+
+        // 1. B1-P1-01: 展示后多轮 GC 仍不得回收 ProgressHolder，update 原地更新且 close 彻底摘除
+        val owner = HostToast.openProgress(activity, colors, "初始化", 0.1f)
+        assertNotNull(owner)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("应准确挂载 1 个进度胶囊", baseChildCount + 1, decor.childCount)
+        repeat(4) {
+            System.gc()
+            System.runFinalization()
+        }
+        assertTrue("GC 后 update 必须继续命中原 Holder 而非重复创建", owner!!.update("GC后更新", 0.7f))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("DecorView 不得出现重复幽灵胶囊（B1-P1-01）", baseChildCount + 1, decor.childCount)
+        owner.close()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("close 后 DecorView 必须彻底回收进度胶囊（B1-P1-01）", baseChildCount, decor.childCount)
+
+        // 2. B1-P1-02: A 显示 -> hideProgress(null) -> B 创建，B 必须正常显示
+        HostToast.progress(activity, colors, "旧任务A", 0.3f)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(baseChildCount + 1, decor.childCount)
+        HostToast.hideProgress(null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("hideProgress(null) 后旧胶囊应回收", baseChildCount, decor.childCount)
+
+        val tokenB = HostToast.progress(activity, colors, "新任务B", 0.6f)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("hideProgress(null) 后同 Activity 新进度 B 必须正常挂载显示（B1-P1-02）", baseChildCount + 1, decor.childCount)
+        HostToast.hideProgress(tokenB)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(baseChildCount, decor.childCount)
+
+        // 3. B1-P1-03: decor.addView 期间宿主层级监听重入调用 update，绝不双挂载
+        var reentrantOwner: io.github.wzgrx.clearkit.view.ProgressTokenOwner? = null
+        var reentrantTriggered = false
+        decor.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View?, child: View?) {
+                if (!reentrantTriggered) {
+                    reentrantTriggered = true
+                    reentrantOwner?.update("重入后文案", 0.9f)
+                }
+            }
+            override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+        })
+        reentrantOwner = HostToast.openProgress(activity, colors, "初始文案", 0.2f)
+        shadowOf(Looper.getMainLooper()).idle()
+        decor.setOnHierarchyChangeListener(null)
+        assertTrue("层级监听应已触发重入更新", reentrantTriggered)
+        assertEquals("addView 重入期间同槽位最多挂载 1 份胶囊（B1-P1-03）", baseChildCount + 1, decor.childCount)
+        reentrantOwner?.close()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(baseChildCount, decor.childCount)
+
+        // 4. B1-P1-04: decor.addView 建立父子关系后层级监听抛 RuntimeException，必须可靠 removeView 回滚
+        decor.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View?, child: View?) {
+                throw IllegalStateException("host hierarchy listener boom")
+            }
+            override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+        })
+        val failingOwner = HostToast.openProgress(activity, colors, "会回滚", 0.4f)
+        shadowOf(Looper.getMainLooper()).idle()
+        decor.setOnHierarchyChangeListener(null)
+        assertEquals("addView 子监听抛异常后必须完整 removeView 回滚零残留（B1-P1-04）", baseChildCount, decor.childCount)
+        assertFalse("挂载失败后令牌必须失效而非长期占位", failingOwner?.isActive == true)
+
+        controller.destroy()
+    }
+
+    /**
+     * 场景 10（B1-P1-08）：真实 `HostTouchGate` 在 MOVE 投递抛异常时保持 `DRAINING` 吞尾，尾事件绝不点穿宿主。
+     */
+    @OptIn(ClearExperimentalApi::class)
+    @Test
+    fun scenario10_hostTouchGateMoveExceptionDrainsTailWithoutLeakingToHost() {
+        val controller = Robolectric.buildActivity(PlainHostActivity::class.java).setup()
+        val activity = controller.get()
+        val window = activity.window
+        val hostReceivedActions = ArrayList<Int>()
+        val originalCb = requireNotNull(window.callback)
+        window.callback = object : Window.Callback by originalCb {
+            override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
+                if (event != null) hostReceivedActions.add(event.actionMasked)
+                return originalCb.dispatchTouchEvent(event)
+            }
+        }
+
+        val handle = HostTouchGate.registerHandle(
+            window,
+            object : HostTouchTarget {
+                override val layer: Int = 10
+                override fun claims(x: Float, y: Float, eventTime: Long): Boolean = true
+                override fun deliver(event: MotionEvent) {
+                    if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+                        throw IllegalStateException("target move boom")
+                    }
+                }
+            },
+        )
+        assertNotNull(handle)
+
+        val now = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        val move1 = MotionEvent.obtain(now, now + 10L, MotionEvent.ACTION_MOVE, 110f, 100f, 0)
+        val move2 = MotionEvent.obtain(now, now + 20L, MotionEvent.ACTION_MOVE, 120f, 100f, 0)
+        val up = MotionEvent.obtain(now, now + 30L, MotionEvent.ACTION_UP, 120f, 100f, 0)
+        try {
+            assertTrue(window.callback.dispatchTouchEvent(down))
+            assertTrue(window.callback.dispatchTouchEvent(move1))
+            assertTrue(window.callback.dispatchTouchEvent(move2))
+            assertTrue(window.callback.dispatchTouchEvent(up))
+        } finally {
+            down.recycle()
+            move1.recycle()
+            move2.recycle()
+            up.recycle()
+        }
+        assertTrue(
+            "MOVE 异常后的尾事件 MOVE/UP 必须被 DRAINING 吞掉，绝不得点穿给宿主（实得=$hostReceivedActions）",
+            hostReceivedActions.isEmpty(),
+        )
+        handle!!.close()
         controller.destroy()
     }
 

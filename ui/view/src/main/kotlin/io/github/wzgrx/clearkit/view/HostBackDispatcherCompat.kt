@@ -10,6 +10,7 @@ import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 返回事件去重纯逻辑（100% JVM 可单测）：
@@ -84,12 +85,12 @@ object HostBackDispatcherCompat {
     ): () -> Unit {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return {}
 
-        var unregistered = false
+        val unregistered = AtomicBoolean(false)
         var activeCleanup: (() -> Unit)? = null
         var attachListener: View.OnAttachStateChangeListener? = null
 
         fun tryBind() {
-            if (unregistered || activeCleanup != null) return
+            if (unregistered.get() || activeCleanup != null) return
             val dispatcher = try {
                 targetView.findOnBackInvokedDispatcher()
             } catch (_: Exception) {
@@ -123,12 +124,24 @@ object HostBackDispatcherCompat {
         }
 
         return {
-            if (!unregistered) {
-                unregistered = true
-                attachListener?.let(targetView::removeOnAttachStateChangeListener)
-                attachListener = null
-                activeCleanup?.invoke()
-                activeCleanup = null
+            if (unregistered.compareAndSet(false, true)) {
+                val detachAndClean = {
+                    attachListener?.let { l ->
+                        try {
+                            targetView.removeOnAttachStateChangeListener(l)
+                        } catch (_: Exception) {
+                            // 忽略解绑异常。
+                        }
+                    }
+                    attachListener = null
+                    activeCleanup?.invoke()
+                    activeCleanup = null
+                }
+                if (HostCallbackScheduler.isMainThread()) {
+                    detachAndClean()
+                } else {
+                    HostCallbackScheduler.postOnMain(action = detachAndClean)
+                }
             }
         }
     }
@@ -142,7 +155,17 @@ object HostBackDispatcherCompat {
         onCancel: (() -> Unit)?,
         onBack: () -> Unit,
     ): () -> Unit {
-        fun invokeSafely() {
+        val sm = HostPredictiveBackStateMachine()
+        fun invokePredictiveSafely() {
+            // B1-P1-12-R1：由状态机原子处理有界滞后防重窗口：
+            // 窗口内拦截 CANCELLED 后滞后提交与重复 INVOKED；超窗后自动归 IDLE 放行后续合法独立返回；dispose 后永久拒绝。
+            if (!sm.onAnimationCallbackInvoked()) return
+            if (dedup != null && dedup.isRepeated(SystemClock.uptimeMillis())) return
+            onBack()
+        }
+
+        fun invokeStandaloneSafely() {
+            if (!sm.onStandaloneInvoked()) return
             if (dedup != null && dedup.isRepeated(SystemClock.uptimeMillis())) return
             onBack()
         }
@@ -151,40 +174,55 @@ object HostBackDispatcherCompat {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (onProgress != null || onCancel != null)) {
                 object : OnBackAnimationCallback {
                     override fun onBackStarted(backEvent: BackEvent) {
-                        onProgress?.invoke(backEvent.progress.coerceIn(0f, 1f), backEvent.swipeEdge)
+                        if (!sm.onStarted()) return
+                        val p = sm.onProgress(backEvent.progress) ?: return
+                        onProgress?.invoke(p, backEvent.swipeEdge)
                     }
 
                     override fun onBackProgressed(backEvent: BackEvent) {
-                        onProgress?.invoke(backEvent.progress.coerceIn(0f, 1f), backEvent.swipeEdge)
+                        val p = sm.onProgress(backEvent.progress) ?: return
+                        onProgress?.invoke(p, backEvent.swipeEdge)
                     }
 
                     override fun onBackInvoked() {
-                        invokeSafely()
+                        invokePredictiveSafely()
                     }
 
                     override fun onBackCancelled() {
-                        onCancel?.invoke()
+                        if (sm.onCancelled()) {
+                            onCancel?.invoke()
+                        }
                     }
                 }
             } else {
-                OnBackInvokedCallback { invokeSafely() }
+                OnBackInvokedCallback { invokeStandaloneSafely() }
             }
 
         return try {
             dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
-            var unregistered = false
-            {
-                if (!unregistered) {
-                    unregistered = true
-                    try {
-                        dispatcher.unregisterOnBackInvokedCallback(callback)
-                    } catch (_: Exception) {
-                        // 宿主页面或弹窗已销毁时静默忽略。
+            val unregistered = AtomicBoolean(false)
+            val cleanup: () -> Unit = {
+                if (unregistered.compareAndSet(false, true)) {
+                    sm.dispose()
+                    val doUnregister = {
+                        try {
+                            dispatcher.unregisterOnBackInvokedCallback(callback)
+                        } catch (_: Exception) {
+                            // 宿主页面或弹窗已销毁时静默忽略。
+                        }
+                    }
+                    if (HostCallbackScheduler.isMainThread()) {
+                        doUnregister()
+                    } else {
+                        HostCallbackScheduler.postOnMain(action = doUnregister)
                     }
                 }
             }
+            cleanup
         } catch (_: Exception) {
-            {}
+            sm.dispose()
+            val noop: () -> Unit = {}
+            noop
         }
     }
 }

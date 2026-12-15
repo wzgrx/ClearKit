@@ -143,4 +143,8 @@ HostToast.hideProgress(token)
 2. **禁止使用易变豆腐块的 Unicode 符号作图标**：全部控件图标统一走 `HostIcons` / `HostIconView` 纯 `Canvas`/`Path` 绘制，绝不依赖定制 ROM 字体覆盖率。
 3. **适配多窗口与 Android 13–16 返回机制**：所有浮层默认经由 `HostOverlayStack.topOverlayFor` 挂载，在宿主评论弹层之上清晰可见；非穿透面板与抽屉自动通过 `HostBackDispatcherCompat` 注册 `PRIORITY_OVERLAY` 回调，防止预测返回直接退出宿主 Activity。
 4. **严格防泄漏与多进程写安全**：`HostOverlayStack`、`HostTouchGate`、`HostFloatingCapsule` 与 `HostToast` 全程使用 `WeakReference`；悬浮球附着请结合 `HostFloatingLifecycleTracker` 世代状态机与 `HostFloatingPositionStore` 跨进程文件锁持久化；在宿主页面退出前可调用 `HostDialog.dismissOwned(activity)` 逆序释放挂起对话框。
-5. **绝不申请 `SYSTEM_ALERT_WINDOW` 与 `R.*`**：所有界面零权限、零资源、零 AndroidX 依赖；可在 ClearKit 根目录运行 `./gradlew :catalog:installDebug`，切到「宿主」页签在真机同屏体验全部组件。
+5. **绝不申请 `SYSTEM_ALERT_WINDOW` 与 `R.*`**：所有界面零权限、零资源、零 AndroidX 依赖；可在 ClearKit 根目录运行 `./gradlew :catalog:installDebug`，切到「宿主」页签在真机同屏体验全部组件（含 v2.8.0 内置悬浮窗与异步任务实测沙盒）。
+6. **v2.8.0 并发所有权与自动释放契约（`@ClearExperimentalApi`）**：
+   - **进度所有权**：`HostToast.openProgress(activity, colors, label, fraction, tone, onTap)` 返回 `ProgressTokenOwner : Closeable`，按 Activity 槽位隔离并走主线程合并提交，外观未变化时复用背景 Drawable 与点击监听；
+   - **非协程异步执行器**：`HostAsyncTaskRunner.submit(...)` 统一收口排队/运行超时、`RejectedExecutionException`、中断标志恢复、独立清理与结果投递通道及 Activity 销毁自动取消；
+   - **触摸句柄与防点穿**：`HostTouchGate.registerHandle(...)` 与 `observeHandle(...)` 返回弱引用幂等 `Closeable`，支持空表安全解包（保留第三方包装器）、预排序快照零 DOWN 分配与手势中途注销吞尾。
