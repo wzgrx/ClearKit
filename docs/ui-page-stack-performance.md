@@ -41,5 +41,7 @@ Jetpack Compose `OverscrollEffect.applyToFling(velocity, performFling)` 中，**
 - `:clearkit-ui` 已配置 `ui/compose/compose_compiler_config.conf`（`composeCompiler.stabilityConfigurationFiles`），将主题、形状、动效、页签与预览热点模型标记为稳定，避免跨模块调用触发非必要重组。
 - `:clearkit-ui` 与 `:clearkit-view` 均随库打包精细化 `baseline-prof.txt`（覆盖主题、动效、页面栈、预览与宿主弹簧/浮层热路径），各下游模块打包 APK 时自动合并。
 - `:catalog` 附带 `CatalogVisualRegressionTest`（JVM Robolectric 原生图形模式），每次门禁自动回归浅/深色、大字号 `1.5×` 与平板大屏自适应布局。
+- Kotlin 增量编译可能只输出本次改动文件的 Compose 报告。核对整个库的稳定性时，关闭增量编译并重新执行 Release Kotlin 编译，再用 `tools/check_compose_stability.py` 核对类与函数数量。
+- 迁移 Compose 测试规则时要复查真实焦点。API 35 的 Robolectric 对照测试中，`CatalogAccessibilityAuditTest` 切换到 JUnit4 v2 规则后，弹窗触发按钮与 Tab 导航的开关未按预期获得焦点。该套件暂时保留原规则和全部焦点断言。
 
 > 其它模块复用同一套源码时，仍需保留各自的发布门禁与真机 `dumpsys gfxinfo` 帧率验收；库源码测试通过不能替代各模块的实机验收。

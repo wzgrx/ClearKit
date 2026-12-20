@@ -104,6 +104,54 @@ internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
 }
 
 /**
+ * 调用方持锁访问。短槽号仅用于表内寻址，排队和挂载使用每次分配唯一的 Long 键。
+ * 即使旧弱引用被清除、同一个槽号已分给新窗口，旧键也只能查到空值。
+ */
+internal class IdentitySlotMap<T : Any>(private val maxSlot: Int = Int.MAX_VALUE) {
+    private class Entry<T : Any>(val key: Long, ref: T) : WeakReference<T>(ref)
+
+    private val refs = HashMap<Int, Entry<T>>()
+    private var lastKey = 0L
+
+    private fun indexOf(key: Long): Int = ((key - 1L) % maxSlot).toInt() + 1
+
+    internal fun keyFor(ref: T): Long {
+        var existing: Long? = null
+        val entries = refs.entries.iterator()
+        while (entries.hasNext()) {
+            val entry = entries.next().value
+            val current = entry.get()
+            if (current == null) entries.remove()
+            else if (current === ref) existing = entry.key
+        }
+        if (existing != null) return existing
+
+        check(refs.size < maxSlot) { "进度槽位已用尽" }
+        var slot: Int
+        do {
+            check(lastKey < Long.MAX_VALUE) { "进度槽位世代已用尽" }
+            slot = indexOf(++lastKey)
+        } while (slot in refs)
+        refs[slot] = Entry(lastKey, ref)
+        return lastKey
+    }
+
+    internal fun resolve(key: Long): T? {
+        if (key <= 0L) return null
+        val entry = refs[indexOf(key)] ?: return null
+        return if (entry.key == key) entry.get() else null
+    }
+
+    fun slotFor(ref: T): Int = indexOf(keyFor(ref))
+
+    operator fun get(slot: Int): WeakReference<T>? = refs[slot]
+
+    fun clear() {
+        refs.clear()
+    }
+}
+
+/**
  * 宿主进程零依赖悬浮提示与进度胶囊（v2.8.0，CK28-01/CK28-08/CK28-14 强化版）：
  * - 全入口内置主线程合并提交，可在任意后台 Hook / IO 线程安全调用；
  * - 新增 [openProgress] 返回 Activity 维度隔离的 [ProgressTokenOwner]，支持 `Closeable` 自动释放；
@@ -113,13 +161,13 @@ internal class HostToastQueue<T>(private val maxQueueSize: Int = 6) {
  */
 object HostToast {
     private val main = Handler(Looper.getMainLooper())
-    private val coordinator = HostProgressCoordinator<Int>()
-    private val slotActivityRefs = HashMap<Int, WeakReference<Activity>>()
-    private val slotDisplayHolders = HashMap<Int, WeakReference<ProgressHolder>>()
+    private val coordinator = HostProgressCoordinator<Long>()
+    private val slotActivityRefs = IdentitySlotMap<Activity>()
+    private val slotDisplayHolders = HashMap<Long, WeakReference<ProgressHolder>>()
     private val activityMapLock = Any()
     private var activeSnack: WeakReference<SnackHolder>? = null
 
-    private const val TEST_GLOBAL_SLOT = 0
+    private const val TEST_GLOBAL_SLOT = 0L
 
     private data class QueuedToast(
         val activityRef: WeakReference<Activity>,
@@ -130,25 +178,12 @@ object HostToast {
         val onAction: (() -> Unit)?,
     )
 
-    private fun slotKeyFor(activity: Activity): Int {
-        val key = System.identityHashCode(activity)
-        synchronized(activityMapLock) {
-            pruneDeadActivityRefsLocked()
-            slotActivityRefs[key] = WeakReference(activity)
-        }
-        return key
+    private fun slotKeyFor(activity: Activity): Long = synchronized(activityMapLock) {
+        slotActivityRefs.keyFor(activity)
     }
 
-    private fun activityForSlot(slotKey: Int): Activity? = synchronized(activityMapLock) {
-        slotActivityRefs[slotKey]?.get()
-    }
-
-    private fun pruneDeadActivityRefsLocked() {
-        if (slotActivityRefs.size < 16) return
-        val it = slotActivityRefs.entries.iterator()
-        while (it.hasNext()) {
-            if (it.next().value.get() == null) it.remove()
-        }
+    private fun activityForSlot(slotKey: Long): Activity? = synchronized(activityMapLock) {
+        slotActivityRefs.resolve(slotKey)
     }
 
     private fun runOnMain(block: () -> Unit) {
@@ -159,7 +194,7 @@ object HostToast {
         }
     }
 
-    private fun scheduleProgressFlush(slotKey: Int) {
+    private fun scheduleProgressFlush(slotKey: Long) {
         runOnMain {
             flushProgressSlotOnMain(slotKey)
         }
@@ -493,13 +528,12 @@ object HostToast {
         if (reserved.shouldScheduleFlush) {
             scheduleProgressFlush(slotKey)
         }
-        return ProgressTokenOwnerImpl(reserved.token, slotKey)
+        return ProgressTokenOwnerImpl(reserved.token)
     }
 
     @ClearExperimentalApi
     private class ProgressTokenOwnerImpl(
         override val token: ProgressToken,
-        private val slotKey: Int,
     ) : ProgressTokenOwner {
         private val closed = AtomicBoolean(false)
 
@@ -562,8 +596,8 @@ object HostToast {
         tone: HostToastTone = HostToastTone.INFO,
         onTap: (() -> Unit)? = null,
     ): ProgressToken {
-        val slotKey = slotKeyFor(activity)
         if (token == null) {
+            val slotKey = slotKeyFor(activity)
             val reserved = coordinator.reserve(
                 slotKey = slotKey,
                 label = label,
@@ -616,7 +650,7 @@ object HostToast {
         }
     }
 
-    private fun flushProgressSlotOnMain(slotKey: Int) {
+    private fun flushProgressSlotOnMain(slotKey: Long) {
         var loopGuard = 0
         while (loopGuard++ < 16) {
             val plan = coordinator.beginFlushSession(slotKey) ?: return
@@ -645,7 +679,7 @@ object HostToast {
         main.post { flushProgressSlotOnMain(slotKey) }
     }
 
-    private fun closeDisplayIdentityOnMain(identity: HostProgressCoordinator.DisplayIdentity<Int>) {
+    private fun closeDisplayIdentityOnMain(identity: HostProgressCoordinator.DisplayIdentity<Long>) {
         val holder = slotDisplayHolders[identity.slotKey]?.get() ?: return
         if (holder.holderId == identity.holderId &&
             holder.tokenId == identity.tokenId &&
@@ -656,7 +690,7 @@ object HostToast {
         }
     }
 
-    private fun applyProgressPlanOnMain(plan: HostProgressCoordinator.FlushPlan.Apply<Int>) {
+    private fun applyProgressPlanOnMain(plan: HostProgressCoordinator.FlushPlan.Apply<Long>) {
         val slotKey = plan.slotKey
         val activity = activityForSlot(slotKey)
         if (activity == null || activity.isFinishing || activity.isDestroyed) {
@@ -1219,7 +1253,7 @@ object HostToast {
     }
 
     private class ProgressHolder(
-        val slotKey: Int,
+        val slotKey: Long,
         val holderId: Long,
         var tokenId: Long,
         var generation: Long,

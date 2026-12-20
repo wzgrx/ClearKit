@@ -1,5 +1,5 @@
 {
-  "version": "2.8.0",
+  "version": "2.9.0",
   "baselineVersion": "2.7.0",
   "bootstrapExceptions": [
     "io.github.wzgrx.clearkit.ui :: annotation class ClearExperimentalApi",
@@ -355,6 +355,33 @@
       "symbol": "io.github.wzgrx.clearkit.view.ProgressTokenOwner",
       "signature": "io.github.wzgrx.clearkit.view :: ProgressTokenOwner.val token: ProgressToken",
       "since": "2.8.0",
+      "status": "EXPERIMENTAL",
+      "consumers": [],
+      "promotionEvidence": []
+    },
+    {
+      "module": "clearkit-ui",
+      "symbol": "io.github.wzgrx.clearkit.ui.components.ClearLogViewer",
+      "signature": "io.github.wzgrx.clearkit.ui.components :: @ClearExperimentalApi @Composable fun ClearLogViewer(lines: List<String>, modifier: Modifier = Modifier, title: String? = \"日志输出\", showLineNumbers: Boolean = true, initialWrapLines: Boolean = true, allowWrapToggle: Boolean = true, copyable: Boolean = true, highlightQuery: String? = null, maxHeight: Dp = 360.dp, emptyText: String = \"暂无日志记录\", listState: LazyListState = rememberLazyListState(), onCopy: ((String) -> Unit)? = null, maintenance: ClearLogMaintenance)",
+      "since": "2.9.0",
+      "status": "EXPERIMENTAL",
+      "consumers": [],
+      "promotionEvidence": []
+    },
+    {
+      "module": "clearkit-ui",
+      "symbol": "io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance",
+      "signature": "io.github.wzgrx.clearkit.ui.components :: @ClearExperimentalApi @Immutable data class ClearLogMaintenance(val storageBadge: String? = null, val clearLabel: String = \"清空\", val onClear: (() -> Unit)? = null, val exportLabel: String? = null, val onExport: (() -> Unit)? = null)",
+      "since": "2.9.0",
+      "status": "EXPERIMENTAL",
+      "consumers": [],
+      "promotionEvidence": []
+    },
+    {
+      "module": "clearkit-view",
+      "symbol": "io.github.wzgrx.clearkit.view.HostUi",
+      "signature": "io.github.wzgrx.clearkit.view :: @ClearExperimentalApi HostUi.fun manageableLogBlock(lines: List<String>, title: String? = \"运行日志\", storageBadge: String? = null, maxHeightDp: Int = 260, copyable: Boolean = true, clearLabel: String = \"清空\", onCopy: ((String) -> Unit)? = null, onClear: (() -> Unit)? = null): LinearLayout",
+      "since": "2.9.0",
       "status": "EXPERIMENTAL",
       "consumers": [],
       "promotionEvidence": []

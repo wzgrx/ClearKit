@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
@@ -88,7 +88,7 @@ internal data class PageScreenCorners(
 @Composable
 internal fun rememberScreenCorner(): Float {
     val view = LocalView.current
-    var corner by remember(view) { mutableStateOf(PageScreenCorners.resolveEffectiveFromView(view)) }
+    var corner by remember(view) { mutableFloatStateOf(PageScreenCorners.resolveEffectiveFromView(view)) }
 
     DisposableEffect(view) {
         fun sync() {

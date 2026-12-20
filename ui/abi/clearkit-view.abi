@@ -1922,6 +1922,7 @@ public final class io.github.wzgrx.clearkit.view.HostUi {
   public final android.widget.LinearLayout hueActionRow(java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
   public final android.widget.LinearLayout loadingRow(java.lang.String);
   public final android.widget.LinearLayout logBlock(java.util.List<java.lang.String>, java.lang.String, int, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>);
+  public final android.widget.LinearLayout manageableLogBlock(java.util.List<java.lang.String>, java.lang.String, java.lang.String, int, boolean, java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, kotlin.jvm.functions.Function0<kotlin.Unit>);
   public final android.widget.LinearLayout metricRow(java.util.List<? extends android.view.View>);
   public final android.widget.LinearLayout metricTile(java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.Integer, kotlin.jvm.functions.Function0<kotlin.Unit>);
   public final android.widget.LinearLayout notice(java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone);
@@ -1986,6 +1987,7 @@ public final class io.github.wzgrx.clearkit.view.HostUi {
   public static android.widget.LinearLayout hueActionRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, io.github.wzgrx.clearkit.view.ViewHue, java.lang.String, java.lang.String, java.lang.String, boolean, boolean, kotlin.jvm.functions.Function0, int, java.lang.Object);
   public static android.widget.LinearLayout loadingRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, int, java.lang.Object);
   public static android.widget.LinearLayout logBlock$default(io.github.wzgrx.clearkit.view.HostUi, java.util.List, java.lang.String, int, boolean, kotlin.jvm.functions.Function1, int, java.lang.Object);
+  public static android.widget.LinearLayout manageableLogBlock$default(io.github.wzgrx.clearkit.view.HostUi, java.util.List, java.lang.String, java.lang.String, int, boolean, java.lang.String, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function0, int, java.lang.Object);
   public static android.widget.LinearLayout metricTile$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.Integer, kotlin.jvm.functions.Function0, int, java.lang.Object);
   public static android.widget.LinearLayout notice$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, java.lang.String, io.github.wzgrx.clearkit.view.HostToastTone, int, java.lang.Object);
   public static android.widget.LinearLayout optionRow$default(io.github.wzgrx.clearkit.view.HostUi, java.lang.String, boolean, boolean, java.lang.String, kotlin.jvm.functions.Function0, int, java.lang.Object);
@@ -2082,6 +2084,10 @@ public final class io.github.wzgrx.clearkit.view.HostWallpaperPalette {
   public static io.github.wzgrx.clearkit.view.HostGlassSurfaceColors deriveGlassSurface$default(io.github.wzgrx.clearkit.view.HostWallpaperPalette, int, java.lang.Boolean, int, int, java.lang.Object);
   public static io.github.wzgrx.clearkit.view.HostGlassSurfaceColors fromPixels$default(io.github.wzgrx.clearkit.view.HostWallpaperPalette, int[], java.lang.Boolean, int, int, java.lang.Object);
 }
+public final class io.github.wzgrx.clearkit.view.HostWidgetsKt {
+  public static boolean tryCopyHostText$default(android.content.Context, java.lang.String, java.lang.String, int, int, java.lang.Object);
+  public static final boolean tryCopyHostText(android.content.Context, java.lang.String, java.lang.String, int);
+}
 public final class io.github.wzgrx.clearkit.view.HostWindow {
   public final void configureCleanDialogWindow(android.view.Window);
   public final void configureCleanDialogWindow(android.view.Window, boolean);
@@ -2106,6 +2112,14 @@ public final class io.github.wzgrx.clearkit.view.HostWindowLifetime$State extend
   public static io.github.wzgrx.clearkit.view.HostWindowLifetime$State valueOf(java.lang.String);
   public static io.github.wzgrx.clearkit.view.HostWindowLifetime$State[] values();
   public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.view.HostWindowLifetime$State> getEntries();
+}
+public final class io.github.wzgrx.clearkit.view.IdentitySlotMap<T> {
+  public final int slotFor(T);
+  public final java.lang.ref.WeakReference<T> get(int);
+  public final void clear();
+  public io.github.wzgrx.clearkit.view.IdentitySlotMap();
+  public io.github.wzgrx.clearkit.view.IdentitySlotMap(int);
+  public io.github.wzgrx.clearkit.view.IdentitySlotMap(int, int, kotlin.jvm.internal.DefaultConstructorMarker);
 }
 public final class io.github.wzgrx.clearkit.view.ProgressToken {
   public boolean equals(java.lang.Object);

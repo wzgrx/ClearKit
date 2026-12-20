@@ -94,6 +94,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
 class CatalogAccessibilityAuditTest {
 
+    // 保留原有调度时序。切到 v2 后，API 35 的外接键盘和弹窗回焦测试丢失焦点。
+    @Suppress("DEPRECATION")
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
@@ -359,6 +361,8 @@ class CatalogAccessibilityAuditTest {
         val duplicateToastEvents = shadowAm.sentAccessibilityEvents
             .drop(eventsAfterFirstToast)
             .filter { ev ->
+                // API 35 仍会发出旧式播报事件，去重审计需要同时识别它。
+                @Suppress("DEPRECATION")
                 ev.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT ||
                     ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
                     ev.text.any { it?.toString()?.contains("已同步 18 条规则") == true }

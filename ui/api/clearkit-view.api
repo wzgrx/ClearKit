@@ -3,6 +3,7 @@ io.github.wzgrx.clearkit.view :: @ClearExperimentalApi HostFloatingColdStart.fun
 io.github.wzgrx.clearkit.view :: @ClearExperimentalApi HostToast.fun openProgress(activity: Activity, colors: ClearViewColors, label: String, fraction: Float = 0f, tone: HostToastTone = HostToastTone.INFO, onTap: (() -> Unit)? = null): ProgressTokenOwner?
 io.github.wzgrx.clearkit.view :: @ClearExperimentalApi HostTouchGate.Companion.fun observeHandle(window: Window, observer: HostTapObserver): Closeable?
 io.github.wzgrx.clearkit.view :: @ClearExperimentalApi HostTouchGate.Companion.fun registerHandle(window: Window, target: HostTouchTarget): Closeable?
+io.github.wzgrx.clearkit.view :: @ClearExperimentalApi HostUi.fun manageableLogBlock(lines: List<String>, title: String? = "运行日志", storageBadge: String? = null, maxHeightDp: Int = 260, copyable: Boolean = true, clearLabel: String = "清空", onCopy: ((String) -> Unit)? = null, onClear: (() -> Unit)? = null): LinearLayout
 io.github.wzgrx.clearkit.view :: @ClearExperimentalApi interface HostAsyncTask: Closeable
 io.github.wzgrx.clearkit.view :: @ClearExperimentalApi interface HostTaskScope
 io.github.wzgrx.clearkit.view :: @ClearExperimentalApi interface ProgressTokenOwner: Closeable

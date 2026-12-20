@@ -24,6 +24,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -38,6 +39,27 @@ import android.widget.TextView
 import java.lang.reflect.Method
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+
+/** 限制送入 Binder 的正文长度，保留完整的 UTF-16 字符。部分宿主在获取服务时就会抛异常。 */
+internal fun tryCopyHostText(
+    context: Context,
+    label: String,
+    text: String,
+    maxChars: Int = 256 * 1024,
+): Boolean {
+    return try {
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return false
+        val content = if (text.length <= maxChars) text else {
+            var end = maxChars.coerceAtLeast(0)
+            if (end > 0 && text[end - 1].isHighSurrogate()) end--
+            text.substring(0, end) + "\n…(已截断至剪贴板安全上限)"
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, content))
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
 
 /**
  * 可控开关设置行句柄（v2.5.0）：
@@ -1212,38 +1234,65 @@ class HostUi @JvmOverloads constructor(
         copyable: Boolean = true,
         maxHeightDp: Int = 240,
         onCopy: ((String) -> Unit)? = null,
-    ): LinearLayout = LinearLayout(viewContext).apply {
-        orientation = LinearLayout.VERTICAL
-        background = smoothRounded(colors.codeSurface, ViewRadius.FIELD, colors.codeBorder, 0.75f)
-        clipToOutline = true
-
-        if (!title.isNullOrBlank() || copyable) {
-            val header = LinearLayout(viewContext).apply {
+    ): LinearLayout {
+        val header = if (!title.isNullOrBlank() || copyable) {
+            LinearLayout(viewContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(7), dp(10), dp(7))
                 addView(
                     text(title.orEmpty(), ViewType.CAPTION, colors.textSecondary, bold = true, maxLines = 1),
                     LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
                 )
-                if (copyable) {
-                    val copyBtn = text("复制", ViewType.MICRO, colors.accentInk, bold = true, maxLines = 1).apply {
-                        gravity = Gravity.CENTER
-                        background = pill(colors.accentSoft)
-                        setPadding(dp(10), dp(4), dp(10), dp(4))
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener { tv ->
-                            HostHaptics.perform(tv, HostHaptic.CONFIRM)
-                            val cm = this@HostUi.context.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText(title ?: "ClearKit", code))
-                            (tv as TextView).text = "已复制"
-                            onCopy?.invoke(code)
-                        }
-                    }
-                    addView(copyBtn)
-                }
+                if (copyable) addView(copyButton(title, code, onCopy))
             }
+        } else null
+        return codePanel(code, maxHeightDp, header)
+    }
+
+    private object LogActionAccessibility : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            info.className = Button::class.java.name
+            info.isEnabled = host.isEnabled
+            info.isClickable = host.isEnabled && host.isClickable
+        }
+
+        override fun onInitializeAccessibilityEvent(host: View, event: AccessibilityEvent) {
+            super.onInitializeAccessibilityEvent(host, event)
+            event.className = Button::class.java.name
+            event.isEnabled = host.isEnabled
+        }
+    }
+
+    private fun logAction(label: String, danger: Boolean = false): TextView =
+        text(label, ViewType.MICRO, if (danger) colors.onDangerSoft else colors.accentInk, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            minimumWidth = dp(TOUCH_MIN_DP)
+            minWidth = minimumWidth
+            compactTarget(this, if (danger) colors.dangerSoft else colors.accentSoft, visualHeightDp = 32)
+            accessibilityDelegate = LogActionAccessibility
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            isFocusable = true
+        }
+
+    private fun copyButton(title: String?, code: String, onCopy: ((String) -> Unit)?): TextView =
+        logAction("复制").apply {
+            setOnClickListener {
+                val copied = tryCopyHostText(this@HostUi.context, title ?: "ClearKit", code)
+                HostHaptics.perform(this, if (copied) HostHaptic.CONFIRM else HostHaptic.REJECT)
+                text = if (copied) "已复制" else "复制失败"
+                if (copied) onCopy?.invoke(code)
+            }
+        }
+
+    private fun codePanel(code: String, maxHeightDp: Int, header: View?): LinearLayout = LinearLayout(viewContext).apply {
+        orientation = LinearLayout.VERTICAL
+        background = smoothRounded(colors.codeSurface, ViewRadius.FIELD, colors.codeBorder, 0.75f)
+        clipToOutline = true
+
+        if (header != null) {
+            header.setPadding(dp(12), dp(7), dp(10), dp(7))
             addView(header)
             addView(View(viewContext).apply {
                 setBackgroundColor(colors.codeBorder)
@@ -1287,6 +1336,53 @@ class HostUi @JvmOverloads constructor(
         maxHeightDp = maxHeightDp,
         onCopy = onCopy,
     )
+
+    /** 可管理日志。容量由调用方提供，清空后由调用方更新数据和视图。 */
+    @ClearExperimentalApi
+    fun manageableLogBlock(
+        lines: List<String>,
+        title: String? = "运行日志",
+        storageBadge: String? = null,
+        maxHeightDp: Int = 260,
+        copyable: Boolean = true,
+        clearLabel: String = "清空",
+        onCopy: ((String) -> Unit)? = null,
+        onClear: (() -> Unit)? = null,
+    ): LinearLayout {
+        val code = if (lines.isEmpty()) "(暂无日志)" else lines.joinToString("\n")
+        val header = FlowChipLayout(viewContext, dp(ViewSpace.CHIP), dp(6))
+        val showCopy = copyable && lines.isNotEmpty()
+        fun addItem(item: View) {
+            header.addView(item, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        fun addLabel(label: TextView) {
+            if (!showCopy && onClear == null) return addItem(label)
+            // 让标题和容量微标与操作按钮居中对齐，保留微标原本的背景尺寸。
+            addItem(FrameLayout(viewContext).apply {
+                minimumHeight = dp(TOUCH_MIN_DP)
+                addView(label, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL,
+                ))
+            })
+        }
+        if (!title.isNullOrBlank()) addLabel(text(title, ViewType.CAPTION, colors.textSecondary, bold = true))
+        if (!storageBadge.isNullOrBlank()) addLabel(badge(storageBadge))
+        if (showCopy) addItem(copyButton(title, code, onCopy))
+        if (onClear != null) {
+            addItem(logAction(clearLabel.trim().ifEmpty { "清空" }, danger = true).apply {
+                if (lines.isEmpty() && storageBadge.isNullOrBlank()) {
+                    isEnabled = false
+                    alpha = 0.5f
+                } else {
+                    setOnClickListener {
+                        HostHaptics.perform(this, HostHaptic.TICK)
+                        onClear()
+                    }
+                }
+            })
+        }
+        return codePanel(code, maxHeightDp, header.takeIf { it.childCount > 0 })
+    }
 
     /** 宿主端 KPI 指标格（`colors.recessed` 凹陷底 + G² 14dp 圆角 + 等宽数值，规范 v2.3.0）。 */
     fun metricTile(

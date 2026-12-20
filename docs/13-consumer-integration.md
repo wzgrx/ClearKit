@@ -1,4 +1,4 @@
-# ClearKit 外部开发者 10 分钟接入指南与兼容性矩阵（v2.8.0）
+# ClearKit 外部开发者 10 分钟接入指南与兼容性矩阵（v2.9.0）
 
 > 对应战略蓝图 **CK-09**：面向独立应用与外部 LSPosed 模块开发者，提供经自动化独立消费者工程（`tools/verify_external_consumers.py`）实测验证的 10 分钟接入闭环、兼容矩阵、版本迁移指引与正式发布自检清单。
 
@@ -26,7 +26,7 @@
 
 | 坐标 | 制品类型 | 定位与依赖边界 |
 |---|---|---|
-| `io.github.wzgrx.clearkit:clearkit-bom:2.8.0` | Gradle `java-platform` BOM | 统一锁定 `clearkit-ui` 与 `clearkit-view` 版本，免除双端版本漂移 |
+| `io.github.wzgrx.clearkit:clearkit-bom:2.9.0` | Gradle `java-platform` BOM | 统一锁定 `clearkit-ui` 与 `clearkit-view` 版本，免除双端版本漂移 |
 | `io.github.wzgrx.clearkit:clearkit-ui` | Android AAR + `sources.jar` | App 端 120Hz Jetpack Compose 设计系统、壳层、实物预览引擎与诊断组件 |
 | `io.github.wzgrx.clearkit:clearkit-view` | Android AAR + `sources.jar` | 宿主进程纯代码 View 套件（**零 Compose / 零 AndroidX / 零 `R.*` 传递依赖**） |
 
@@ -52,7 +52,7 @@ dependencyResolutionManagement {
 **`app/build.gradle.kts`：**
 ```kotlin
 dependencies {
-    implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.8.0"))
+    implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.9.0"))
     implementation("io.github.wzgrx.clearkit:clearkit-ui")
 }
 ```
@@ -68,7 +68,7 @@ fun DemoApp() {
             tabs = tabs,
             tabOf = { 0 },
             tab = {
-                PageFrame(title = "示例模块", subtitle = "ClearKit 2.8.0", back = false) {
+                PageFrame(title = "示例模块", subtitle = "ClearKit 2.9.0", back = false) {
                     ClearCardGroup(title = "核心设置") {
                         item {
                             SwitchRow(
@@ -92,7 +92,7 @@ fun DemoApp() {
 **`hook-ui/build.gradle.kts`：**
 ```kotlin
 dependencies {
-    implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.8.0"))
+    implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.9.0"))
     implementation("io.github.wzgrx.clearkit:clearkit-view")
 }
 ```
@@ -119,6 +119,10 @@ fun showHostSettings(activity: Activity) {
 ---
 
 ## 4. 相邻版本迁移指南
+
+### 从 `2.8.0` 升级至 `2.9.0`
+
+将 `clearkit-bom` 升至 `2.9.0` 后，沿用原有日志入口即可。需要容量和清空操作时，Compose 端向 `ClearLogViewer` 传入 `maintenance`，宿主端使用 `HostUi.manageableLogBlock`。两端各自启用对应的[实验 API](api-lifecycle.md)。两端复制超长日志时，剪贴板可能只包含带截断提示的前缀，成功回调仍收到原文。
 
 ### 从 `2.7.0` 升级至 `2.8.0`
 

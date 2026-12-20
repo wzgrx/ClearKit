@@ -34,7 +34,7 @@ implementation("io.github.wzgrx.clearkit:clearkit-view")
 在 ClearKit 根目录执行 `./gradlew publishToMavenLocal`，业务模块通过 BOM 统一对齐版本引入（含 sources jar）：
 
 ```kotlin
-implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.8.0"))
+implementation(platform("io.github.wzgrx.clearkit:clearkit-bom:2.9.0"))
 implementation("io.github.wzgrx.clearkit:clearkit-ui")
 implementation("io.github.wzgrx.clearkit:clearkit-view")
 ```
@@ -50,7 +50,7 @@ implementation("io.github.wzgrx.clearkit:clearkit-view")
 | `theme` | `ClearColors`（暖纸浅色 `#F6F6F3` / 近黑深色 `#0E0F10`、高对比度模式与 `ClearPreviewPalette`）、`ClearAccent`（极端种子自动满足 WCAG AA）、`bestOnColor` / `contrastRatio` / `parseAccent`、`ClearType`、`ClearHue`、`ClearShapes` / `ClearShapeTokens`、`ClearTheme(type, motion)`、`rememberSystemUiEffects`、`Clear.*` |
 | `motion` | `ClearMotionScheme`（`Standard` / `Expressive` 双轨弹簧）、`RubberBandOverscroll`、`Modifier.pinchZoom`、`ClearHaptics`、`PressIndication`、`liquidGlass` / `headerGlass`（`Modifier.Node` 零重组） |
 | `icons` | `ClearIcons`：90+ 枚 24×24、2px 圆头统一线条图标（方向性图标自动 `autoMirror = true` 支持 RTL） |
-| `components` | **布局与自适应排版**：`ClearCardGroup`、`LazyListScope.clearCardItems`、`AdaptivePairLayout`、`CardSurface`、`MetricTile`、`StackedMetricBar`、`ClearCompactField`、`SearchBar`（解除固定死高，支持大字号折行）<br>**高频业务与编辑**：`ClearPinyinMatcher`、`ClearConfirmHost` / `LocalClearConfirm`、`ClearRestartBar`、`ClearHideTiles`、`ClearColorPicker`、`ClearOrderChipPicker`、`ClearSecureTextField`、`ClearRuleListEditor`、`ClearConfigDiffPreview`<br>**首页、诊断与弹层**：`HeroCarousel`（`HeroBentoTile` / `HeroStatStrip`）、`ClearLogViewer`、`ClearIncidentCard`、`ClearCodeBlock`、`ClearStackTraceCard`、`ClearLazySheet`、`ClearSheet`、`ClearEditSheet`、`ClearConfirmSheet`、`ClearDialog`、`ClearToastHost`、`SwitchRow` / `NavRow` / `SliderRow` / `ClearSearchablePicker` / `ClearChipGroup` |
+| `components` | **布局与自适应排版**：`ClearCardGroup`、`LazyListScope.clearCardItems`、`AdaptivePairLayout`、`CardSurface`、`MetricTile`、`StackedMetricBar`、`ClearCompactField`、`SearchBar`（解除固定死高，支持大字号折行）<br>**高频业务与编辑**：`ClearPinyinMatcher`、`ClearConfirmHost` / `LocalClearConfirm`、`ClearRestartBar`、`ClearHideTiles`、`ClearColorPicker`、`ClearOrderChipPicker`、`ClearSecureTextField`、`ClearRuleListEditor`、`ClearConfigDiffPreview`<br>**首页、诊断与弹层**：`HeroCarousel`（`HeroBentoTile` / `HeroStatStrip`）、`ClearLogViewer`（可选实验配置 `ClearLogMaintenance`）、`ClearIncidentCard`、`ClearCodeBlock`、`ClearStackTraceCard`、`ClearLazySheet`、`ClearSheet`、`ClearEditSheet`、`ClearConfirmSheet`、`ClearDialog`、`ClearToastHost`、`SwitchRow` / `NavRow` / `SliderRow` / `ClearSearchablePicker` / `ClearChipGroup` |
 | `preview` | `LivePreviewCanvas` v2（`PreviewCompareMode` `ORIGINAL/SAVED/DRAFT` 三态对比、`PhonePreviewFrame`、`PreviewEvidenceGrid`、`Modifier.Node` 零重组脉冲与 `PreviewPagerStage`）、`ClearCapsulePreviewBox` 与 `SchematicKit` 全套 |
 | `shell` | `ClearShell`（`rememberSaveable` 路由栈 + `ClearShellController` + 内置 `ClearConfirmHost` + `AdaptiveListDetail` + `LocalFoldingPosture`）、`CollapsingPageHeader`、`Navigator`（`popUpTo` / `popWithResult` / `consumeResultTyped`）、`PageStack`（`PageStoreKey` 结构化作用域、硬件圆角裁剪与 `backEpoch` 预测返回竞争守卫） |
 
@@ -88,12 +88,12 @@ LivePreviewCanvas(
 
 完整开发与安全纪律见 [../docs/12-host-view-kit.md](../docs/12-host-view-kit.md)，外部 10 分钟接入指南见 [../docs/13-consumer-integration.md](../docs/13-consumer-integration.md)，双端共享设计契约见 [design-contract.json](design-contract.json)，公开 API 稳定性与实验期生命周期见 [../docs/api-stability.md](../docs/api-stability.md) · [../docs/api-lifecycle.md](../docs/api-lifecycle.md)。
 
-| 能力分组 | 核心入口（v2.8.0） |
+| 能力分组 | 核心入口（v2.9.0） |
 |---|---|
 | **并发、异步与所有权** | `HostAsyncTaskRunner` / `HostAsyncTask` / `HostTaskScope`（`@ClearExperimentalApi`，非协程 Executor 统一执行器）、`ProgressTokenOwner`（`HostToast.openProgress`，主线程合并提交 + 挂窗强锚点）、`HostTouchGate.registerHandle()` / `observeHandle()`（自动清理 `Closeable` 句柄 + `DRAINING` 吞尾防点穿）、`HostActivityDestroyWatcher` |
 | **视觉对齐与宿主隔离** | `clearViewColors`、`ViewAccent.from`、`ClearViewPreviewPalette`、`HostContextIsolation`（Theme 隔离 + 抗 `AndroidAutoSize`）、`HostMotionPolicy`、`HostIcons` / `HostVectorDrawable`、`HostBackDispatcherCompat`（含 250ms 预测返回防重窗口）、`HostOverlayStack`、`HostPinyinMatcher`、`HostWallpaperPalette` |
 | **浮层与多页容器** | `HostFloatingCapsule`（拖藏+撤销 / IME 避让 / 世代生命周期 `HostFloatingLifecycleTracker` / `HostFloatingPositionStore` 跨进程文件锁）、`HostToolPanel`（多列重排 + 双角缩放）、`HostNavPanel`（路由栈 + 视差转场 + 行内搜索）、`HostAdaptCard`、`HostPreviewView` |
-| **弹层与控件体系** | `HostDialog`（防键盘高度卡死，支持单/多选/数值/三按钮）、`HostToast`、`HostSheet`（防连点 + 拼音搜索）、`HostInsets.installImeAnimation` 与 `HostUi`（`card`、`ToggleRow`、`hideChip`、`HostProgressBarView`、`HostPagedSlice` + `pagerBar`、API 36 无障碍代理与 RTL 镜像） |
+| **弹层与控件体系** | `HostDialog`（防键盘高度卡死，支持单/多选/数值/三按钮）、`HostToast`、`HostSheet`（防连点 + 拼音搜索）、`HostInsets.installImeAnimation` 与 `HostUi`（`manageableLogBlock` 为实验入口、`card`、`ToggleRow`、`hideChip`、`HostProgressBarView`、`HostPagedSlice` + `pagerBar`、API 36 无障碍代理与 RTL 镜像） |
 
 ---
 
@@ -103,10 +103,10 @@ LivePreviewCanvas(
 # 安装独立陈列馆 App 到真机
 ./gradlew :catalog:installDebug
 
-# 全套本地门禁（Python 单测 + API/Docs/Pure View 边界 + 270 项单测与 68 张黄金图 + 0-Issue Lint + 100% 稳定性 + 二进制 ABI）
+# 全套本地门禁（Python 单测 + API/Docs/Pure View 边界 + JVM 单测与 68 张黄金图 + 0-Issue Lint + 100% 稳定性 + 二进制 ABI）
 bash scripts/verify.sh
 
-# 四路径外部 Maven 消费者验证（GMM 探针 / GMM+R8 / POM-only+R8 / v2.7.0→v2.8.0 旧二进制真调用）
+# 四路径外部 Maven 消费者验证（GMM 探针 / GMM+R8 / POM-only+R8 / v2.7.0→当前版本 旧二进制真调用）
 python3 tools/verify_external_consumers.py
 
 # 真机功能测试 + 120Hz R8 FrameMetrics 性能门禁

@@ -109,6 +109,13 @@ fun HeroCarousel(
     val latestReduceMotion by rememberUpdatedState(reduceMotion)
     val latestPageCount by rememberUpdatedState(pages.size)
 
+    // 缩页后，布局重测前仍可能收到旧页码。
+    LaunchedEffect(pages.size) {
+        if (pager.currentPage > pages.lastIndex) {
+            pager.scrollToPage(pages.lastIndex.coerceAtLeast(0))
+        }
+    }
+
     // 仅以配置与拖拽状态为键，避免 animateScrollToPage 自身推进 currentPage / isScrollInProgress 时自取消动画
     LaunchedEffect(windowFocused, reduceMotion, autoPaused, dragging, pages.size, autoRotateMillis) {
         if (!windowFocused || pages.size <= 1 || autoRotateMillis <= 0L || reduceMotion || autoPaused || dragging) {
@@ -164,7 +171,7 @@ fun HeroCarousel(
                 .fillMaxWidth()
                 .heightIn(min = cardHeight),
         ) { idx ->
-            val page = pages[idx]
+            val page = pages.getOrNull(idx) ?: return@HorizontalPager
             val shape = Clear.shapes.hero
             Box(
                 modifier = Modifier
@@ -240,7 +247,7 @@ fun HeroCarousel(
 
         if (pages.size > 1) {
             val active by remember(pager, pages.size) {
-                derivedStateOf { pager.currentPage.coerceIn(0, pages.lastIndex) }
+                derivedStateOf { pager.currentPage.coerceIn(0, pages.lastIndex.coerceAtLeast(0)) }
             }
             Row(
                 modifier = Modifier
@@ -250,7 +257,7 @@ fun HeroCarousel(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "${active + 1} / ${pages.size} · ${pages[active].title}",
+                    text = "${active + 1} / ${pages.size} · ${pages.getOrNull(active)?.title.orEmpty()}",
                     color = c.textTertiary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,

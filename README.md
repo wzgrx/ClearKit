@@ -1,12 +1,12 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![Release](https://img.shields.io/badge/release-v2.8.0-0B6E69)](https://github.com/wzgrx/ClearKit/releases/tag/v2.8.0)
+[![版本](https://img.shields.io/badge/version-v2.9.0-0B6E69)](CHANGELOG.md)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
-[![Compose Stability](https://img.shields.io/badge/Compose%20Stability-100%25%20(81%2F81)-2EA043)](#独立陈列馆本地门禁与真机验收)
+[![Compose Stability](https://img.shields.io/badge/Compose%20Stability-100%25%20(82%2F82)-2EA043)](#独立陈列馆本地门禁与真机验收)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本 **[v2.8.0](https://github.com/wzgrx/ClearKit/releases/tag/v2.8.0)**（2026-12-15）· 完整变更记录见 [CHANGELOG.md](CHANGELOG.md) · 外部接入指南见 [docs/13-consumer-integration.md](docs/13-consumer-integration.md)。
+> 当前版本 **v2.9.0**（2026-12-20）· 完整变更记录见 [CHANGELOG.md](CHANGELOG.md) · 外部接入指南见 [docs/13-consumer-integration.md](docs/13-consumer-integration.md)。
 
 **ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**——同一套 G² 连续圆角、WCAG AA 自动对比配色、120Hz 弹簧动效与交互语言，无缝贯穿 **App 端 Jetpack Compose** 与 **宿主端零依赖纯 View**。
 
@@ -14,12 +14,12 @@
 
 ---
 
-## v2.8.0 核心亮点
+## v2.9.0 核心亮点
 
-- **纯 View 宿主浮窗并发与生命周期全面闭环**：新增进度所有权 `ProgressTokenOwner` / `HostProgressCoordinator`（主线程合并提交、挂窗强锚点防幽灵胶囊、离窗身份核对）、非协程统一执行器 `HostAsyncTaskRunner`、`HostTouchGate` 自动清理 `Closeable` 句柄与 `DRAINING` 吞尾防点穿，以及 `HostFloatingLifecycle` / `HostBackRegistration` 预测返回防重窗口。
-- **Compose 100% 稳定性与高 DPI 自适应排版**：稳定性白名单彻底置空，实测 **`81/81 (100.0%) stable` + `177/177 (100.0%) skippable`**；新增 `AdaptiveTextLayout` 修复高 DPI / 窄卡 / 大字号截断（`SearchBar` 解除 46dp 死高），严格像素黄金图扩充至 **68 张**。
-- **真实 120Hz 真机性能门禁与四路径外部消费验证**：`:catalog` 新增 `perf` R8 构建类型、悬浮窗实机沙盒与 10 类 `androidTest`，在 Android 17 120Hz 真机实测 **21/21 功能测试 + F01–F10 10/10 场景（600 帧/场景、0 丢帧报告）零放宽通过**；`verify_external_consumers.py` 覆盖 GMM 探针、GMM+R8、POM-only+R8 与 `v2.7.0 → v2.8.0` 旧二进制真调用兼容验证。
-- **冻结基线 API 生命周期治理**：`tools/check_api.py` 引入历史稳定基线与 `@ClearExperimentalApi` 晋升/回溯拦截，`check_view_boundary.py` 从源码与 Release AAR 常量池双端锁死 `:clearkit-view` 零 AndroidX / 零 Compose / 零模块资源边界。
+- **双端日志组件都支持容量显示和清空**。Compose 的 `ClearLogViewer` 传入 `ClearLogMaintenance` 后还可导出日志，宿主端的 `HostUi.manageableLogBlock` 提供一键复制。三个[实验 API](docs/api-lifecycle.md) 均可按需启用，旧调用保持原样。
+- **宿主进度胶囊按 Activity 引用隔离**，避免哈希碰撞导致跨窗口误关。复制超长日志时自动截断并附提示，系统拒绝写入时显示“复制失败”。
+- **`HeroCarousel` 缩页后自动回到有效页**，清空列表后也能重新加载。Compose Release 编译报告为 **82/82 stable、179/179 skippable**。
+- **新模块模板升级至 DexAdapt `0.21.0`**，对应提交见 [dexadapt.commit](starter/gradle/dexadapt.commit)。
 
 ---
 
@@ -30,7 +30,7 @@
 | **`ui/compose`（`:clearkit-ui`）** | App 端 120Hz Jetpack Compose 组件库：G² 圆角、M3 Expressive 双轨弹簧、WCAG AA 自动配色、90+ 线条图标、声明式卡片流、诊断/日志/规则编辑器、`LivePreviewCanvas` v2 实物预览引擎与 `ClearShell` 大屏自适应薄壳 |
 | **`ui/view`（`:clearkit-view`）** | 宿主进程**零 Compose / 零 AndroidX / 零模块 `R` 资源**纯代码 View 套件：1:1 像素对齐色板、宿主防污染隔离层、悬浮胶囊与工具盘、多页导航面板、`HostDialog` / `HostSheet` / `HostToast`、`HostAsyncTaskRunner` 与 `HostTouchGate` |
 | **`bom/`（`:clearkit-bom`）** | Gradle `java-platform` 物料清单，统一对齐 `:clearkit-ui` 与 `:clearkit-view` 版本 |
-| **`catalog/`（`:catalog`）** | 独立可视化陈列馆 App（内置 v2.8.0 悬浮窗/异步沙盒）、68 张确定性像素黄金图、700 项规模基准与 120Hz 真机 `androidTest` |
+| **`catalog/`（`:catalog`）** | 独立可视化陈列馆 App（内置悬浮窗/异步沙盒）、68 张确定性像素黄金图、700 项规模基准与 120Hz 真机 `androidTest` |
 | **`starter/` + `tools/new_module.py`** | 一条命令（支持 `--accent` 与 `--preset single\|multi`）生成开箱即构建、带完整门禁与防越界护栏的新模块工程 |
 | **`blender/` + `tools/svg2vector.py`** | 一条命令渲染水晶玻璃家族图标与 Android 自适应矢量资源（支持 `<use>`、透明度与批量转换） |
 | **`tools/` + `scripts/` + `docs/`** | 公开 API/ABI 守护、Pure View 边界审计、Compose 稳定性校验、文档死链门禁、外部消费者矩阵与自动化 CI/发版流水线 |
@@ -74,7 +74,7 @@
 | 维度 | Compose App 端（`:clearkit-ui`） | 宿主纯 View 端（`:clearkit-view`） |
 |---|---|---|
 | **色彩与圆角** | WCAG AA 自动推导 `ClearAccent`、极端种子对比闭环、`ClearShapes`（G² 预分配缓存）与高对比度模式 | 1:1 像素对齐 `ViewAccent.from`、`SmoothRoundRectDrawable`、`HostThemeResolver` 与 `HostContextIsolation`（抗 AutoSize / 宿主主题污染） |
-| **120Hz 动效与触觉** | `ClearMotionScheme` 双轨弹簧、`RubberBandOverscroll`、`ClearHaptics`、81/81 100% 稳定与硬件圆角 `PageStack` | `ViewMotion` / `HostSpring` 120Hz 物理弹簧、`HostMotionPolicy`（减敏与模糊降级）、`HostHaptics` 与 API 30+ `HostInsets` 软键盘跟手 |
+| **120Hz 动效与触觉** | `ClearMotionScheme` 双轨弹簧、`RubberBandOverscroll`、`ClearHaptics`、82/82 100% 稳定与硬件圆角 `PageStack` | `ViewMotion` / `HostSpring` 120Hz 物理弹簧、`HostMotionPolicy`（减敏与模糊降级）、`HostHaptics` 与 API 30+ `HostInsets` 软键盘跟手 |
 | **高频与诊断组件** | `ClearCardGroup`、`AdaptiveTextLayout`、规则/差异/日志/栈追踪组件、`ClearSearchablePicker`、`ClearSecureTextField`、`ClearConfirmHost`、`ClearShell` 自适应大屏壳层 | `HostFloatingCapsule`（拖藏+撤销/IME 避让/多进程锁持久化）、`HostToolPanel`、`HostNavPanel`、`HostDialog`、`HostSheet`、`HostAdaptCard`、`HostUi` 与 24×24 纯 Canvas `HostIcons` |
 | **并发与防泄漏治理** | `PageStoreKey` 结构化作用域、防重入 `PageStack`、`backEpoch` 预测返回竞争守卫、全量 TalkBack / RTL / 键盘无障碍 | `ProgressTokenOwner`（`HostToast.openProgress`）、`HostAsyncTaskRunner`、`HostTouchGate` 自动清理 `Closeable` 句柄与 `HostActivityDestroyWatcher` |
 | **实物预览引擎** | `LivePreviewCanvas` v2（三态对比、`PhonePreviewFrame`、单卡零逐块动画脉冲热点、`SchematicKit`） | `HostPreviewView`（宿主内纯 View 交互示意图） |
@@ -84,16 +84,16 @@
 ## 独立陈列馆、本地门禁与真机验收
 
 ```bash
-# 1. 安装独立可视化陈列馆 App（内置 Compose 全组件与 v2.8.0 宿主悬浮窗/异步沙盒）
+# 1. 安装独立可视化陈列馆 App（内置 Compose 全组件与宿主悬浮窗/异步沙盒）
 ./gradlew :catalog:installDebug
 
-# 2. 快速全量门禁（Python 55 项单测 + API/Docs/Pure View 边界 + 270 项 JVM 单测与 68 张黄金图 + 三模块 0-Issue Lint + 100% Compose 稳定性 + 二进制 ABI + MavenLocal）
+# 2. 快速全量门禁（Python 55 项单测 + API/Docs/Pure View 边界 + JVM 单测与 68 张黄金图 + 三模块 0-Issue Lint + 100% Compose 稳定性 + 二进制 ABI + MavenLocal）
 bash scripts/verify.sh
 
 # 3. 完整端到端门禁（额外执行模板生成 -> git init -> 跑通生成项目 verify.sh -> guard.sh 越界拦截 -> 自动清理）
 bash scripts/verify.sh --full
 
-# 4. 独立外部 Maven 消费者四路径验证（GMM 探针 / GMM+R8 / POM-only+R8 / v2.7.0→v2.8.0 旧二进制真调用）
+# 4. 独立外部 Maven 消费者四路径验证（GMM 探针 / GMM+R8 / POM-only+R8 / v2.7.0→当前版本 旧二进制真调用）
 python3 tools/verify_external_consumers.py
 
 # 5. 连接真机执行功能测试 + 120Hz R8 FrameMetrics 性能门禁与重组审计
@@ -156,7 +156,7 @@ python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable -
 | **构建工具链** | Gradle `9.9.4` · AGP `9.5.3` · Kotlin `2.5.0` · KSP `2.3.15` |
 | **Android SDK** | `compileSdk 37.2` · `buildTools 37.0.0` · `minSdk 28` |
 | **Compose 与 UI** | Compose BOM `2026.12.00` · Lifecycle `2.11.1` · Backdrop `2.0.1` · Kyant Shapes `1.2.1` |
-| **模块与适配生态** | DexAdapt `0.20.0`（`starter/gradle/dexadapt.commit`）· DexKit `2.3.1` · libxposed API `102.0.0` |
+| **模块与适配生态** | DexAdapt `0.21.0`（`starter/gradle/dexadapt.commit`）· DexKit `2.3.1` · libxposed API `102.0.0` |
 
 ---
 
@@ -174,7 +174,7 @@ ClearKit/
 │   ├── compose/                             :clearkit-ui（100% 稳定 120Hz Jetpack Compose 组件库与单测）
 │   └── view/                                :clearkit-view（零 AndroidX / 零 Compose / 零 R 纯 View 宿主套件与单测）
 ├── catalog/                                 :catalog 陈列馆 App、68 张严格黄金图、700 项规模基准与 120Hz 真机 androidTest
-├── starter/                                 新模块工程骨架（零宿主硬编码，锁定 DexAdapt 0.20.0）
+├── starter/                                 新模块工程骨架（零宿主硬编码，锁定 DexAdapt 0.21.0）
 ├── tools/
 │   ├── new_module.py / svg2vector.py        新模块脚手架与 SVG → VectorDrawable 批量转换器
 │   ├── check_api.py / api_policy.json       公开 Kotlin API 与实验期晋升/回溯治理门禁

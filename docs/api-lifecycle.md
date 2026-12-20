@@ -1,4 +1,4 @@
-# ClearKit 公开 API 生命周期与治理规范（v2.8.0）
+# ClearKit 公开 API 生命周期与治理规范（v2.9.0）
 
 > 对应任务卡 **CK28-12**：在保持 `2.x` 零源码破坏、零二进制 ABI 破坏的前提下，对 `:clearkit-ui` 与 `:clearkit-view` 的全部公开声明实施结构化生命周期治理，并由 `tools/check_api.py` 与 `tools/api_policy.json` 联合强制门禁。
 
@@ -24,7 +24,23 @@
 
 ---
 
-## 3. v2.8.0 新增实验 API 清单
+## 3. 各版本新增实验 API 清单
+
+### v2.9.0 新增实验 API
+
+| 模块 | 符号 | 用途 | 对应任务卡 |
+|---|---|---|---|
+| `:clearkit-ui` | `ClearLogMaintenance` | 不可变配置，提供容量摘要、清空与导出的文案和回调 | CK29-02 |
+| `:clearkit-ui` | `ClearLogViewer(..., maintenance: ClearLogMaintenance)` | 在日志头部显示管理操作，空间不足时自动换行 | CK29-02 |
+| `:clearkit-view` | `HostUi.manageableLogBlock(...)` | 宿主内显示容量、复制日志和清空日志 | CK29-02 |
+
+原有 `ClearLogViewer` 仍为 `STABLE_WATCH`，参数和默认值保持原样。只有传入 `maintenance` 的重载需要启用实验 API。原有 `HostUi.codeBlock` 与 `HostUi.logBlock` 也可直接沿用。
+
+两端均由调用方提供容量摘要并负责更新数据。传入 `onClear` 才显示清空操作。`clearLabel` 去除首尾空白后若为空，按钮显示“清空”。日志为空且容量摘要为空白时，清空按钮禁用。Compose 端同时传入非空白的 `exportLabel` 和 `onExport` 才显示导出按钮。回调在界面线程执行，耗时读写应由调用方调度到后台。
+
+两端复制时最多保留 256 × 1024 个 UTF-16 码元的正文，避免拆开代理对，并在截断时附上提示。写入成功后 `onCopy` 仍收到原文。服务缺失、权限拒绝或 Binder 事务失败时，两端都跳过成功回调，宿主端按钮显示“复制失败”。宿主端复制和清空按钮的触控区域至少为 48 × 48 dp，无障碍服务可以识别按钮角色和禁用状态。
+
+### v2.8.0 新增实验 API
 
 | 模块 | 符号 | 用途 | 对应任务卡 |
 |---|---|---|---|

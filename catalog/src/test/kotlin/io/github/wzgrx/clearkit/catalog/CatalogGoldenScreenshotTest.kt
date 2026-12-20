@@ -1266,7 +1266,7 @@ class CatalogGoldenScreenshotTest {
             val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
             if (action != null) {
                 val results = ArrayList<TextLayoutResult>()
-                action.action?.invoke(results)
+                val _ = action.action?.invoke(results)
                 for (r in results) {
                     val ellipsized = (0 until r.lineCount).any { line -> r.isLineEllipsized(line) }
                     val maxLineW = (0 until r.lineCount).maxOfOrNull { line -> r.getLineRight(line) - r.getLineLeft(line) } ?: 0f

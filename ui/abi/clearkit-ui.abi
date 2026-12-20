@@ -203,6 +203,27 @@ public final class io.github.wzgrx.clearkit.ui.components.ClearIncidentKind exte
   public static io.github.wzgrx.clearkit.ui.components.ClearIncidentKind[] values();
   public static kotlin.enums.EnumEntries<io.github.wzgrx.clearkit.ui.components.ClearIncidentKind> getEntries();
 }
+public final class io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance {
+  public boolean equals(java.lang.Object);
+  public final io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance copy(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public final java.lang.String component1();
+  public final java.lang.String component2();
+  public final java.lang.String component4();
+  public final java.lang.String getClearLabel();
+  public final java.lang.String getExportLabel();
+  public final java.lang.String getStorageBadge();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component3();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> component5();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnClear();
+  public final kotlin.jvm.functions.Function0<kotlin.Unit> getOnExport();
+  public int hashCode();
+  public io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance();
+  public io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, java.lang.String, kotlin.jvm.functions.Function0, int, kotlin.jvm.internal.DefaultConstructorMarker);
+  public io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance(java.lang.String, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>, java.lang.String, kotlin.jvm.functions.Function0<kotlin.Unit>);
+  public java.lang.String toString();
+  public static final int $stable;
+  public static io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance copy$default(io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance, java.lang.String, java.lang.String, kotlin.jvm.functions.Function0, java.lang.String, kotlin.jvm.functions.Function0, int, java.lang.Object);
+}
 public final class io.github.wzgrx.clearkit.ui.components.ClearPinyinMatcher {
   public final boolean matches(java.lang.String, java.lang.String);
   public final int scoreMatch(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String);
@@ -351,6 +372,7 @@ public final class io.github.wzgrx.clearkit.ui.components.DiagnosticsKt {
   public static final void ClearIncidentCard(java.lang.String, java.lang.String, androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.components.ClearIncidentKind, java.lang.String, java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.List<java.lang.String>, java.lang.String, boolean, kotlin.jvm.functions.Function3<? super androidx.compose.foundation.layout.RowScope, ? super androidx.compose.runtime.Composer, ? super java.lang.Integer, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
   public static final void ClearLogFilterBar(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.ui.Modifier, java.util.List<java.lang.String>, int, kotlin.jvm.functions.Function1<? super java.lang.Integer, kotlin.Unit>, java.util.List<? extends io.github.wzgrx.clearkit.ui.components.SeverityLevel>, java.util.Set<? extends io.github.wzgrx.clearkit.ui.components.SeverityLevel>, kotlin.jvm.functions.Function1<? super io.github.wzgrx.clearkit.ui.components.SeverityLevel, kotlin.Unit>, java.lang.String, java.lang.Integer, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
   public static final void ClearLogRow(java.lang.String, androidx.compose.ui.Modifier, io.github.wzgrx.clearkit.ui.components.SeverityLevel, java.lang.String, java.lang.String, java.lang.String, boolean, kotlin.jvm.functions.Function0<kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
+  public static final void ClearLogViewer-TCVpFMg(java.util.List<java.lang.String>, androidx.compose.ui.Modifier, java.lang.String, boolean, boolean, boolean, boolean, java.lang.String, float, java.lang.String, androidx.compose.foundation.lazy.LazyListState, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, io.github.wzgrx.clearkit.ui.components.ClearLogMaintenance, androidx.compose.runtime.Composer, int, int, int);
   public static final void ClearLogViewer-wn8IZOc(java.util.List<java.lang.String>, androidx.compose.ui.Modifier, java.lang.String, boolean, boolean, boolean, boolean, java.lang.String, float, java.lang.String, androidx.compose.foundation.lazy.LazyListState, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.runtime.Composer, int, int, int);
   public static final void ClearStackTraceCard(java.lang.String, java.lang.String, androidx.compose.ui.Modifier, java.lang.String, io.github.wzgrx.clearkit.ui.components.SeverityLevel, boolean, boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>, androidx.compose.runtime.Composer, int, int);
   public static final void SeverityBadge(io.github.wzgrx.clearkit.ui.components.SeverityLevel, androidx.compose.ui.Modifier, java.lang.String, boolean, androidx.compose.runtime.Composer, int, int);

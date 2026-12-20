@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.wzgrx.clearkit.ui.ClearExperimentalApi
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.ClearMotion
@@ -157,11 +158,16 @@ fun buildHighlightedText(
     }
 }
 
-/** 将文本安全写入系统剪贴板；返回是否真正写入成功，捕获服务缺失、权限拒绝及 Binder 事务超限异常。 */
+/** 与宿主端使用相同的正文上限和截断提示，查找服务和写入都可能被系统拒绝。 */
 internal fun tryCopyTextToClipboard(context: Context, label: String, text: String): Boolean {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return false
     return try {
-        cm.setPrimaryClip(ClipData.newPlainText(label, text))
+        val cm = context.getSystemService(ClipboardManager::class.java) ?: return false
+        val maxChars = 256 * 1024
+        val content = if (text.length <= maxChars) text else {
+            val end = if (text[maxChars - 1].isHighSurrogate()) maxChars - 1 else maxChars
+            text.substring(0, end) + "\n…(已截断至剪贴板安全上限)"
+        }
+        cm.setPrimaryClip(ClipData.newPlainText(label, content))
         true
     } catch (_: Exception) {
         false
@@ -397,10 +403,21 @@ fun ClearCodeBlock(
     }
 }
 
+/** 日志容量与管理动作由调用方提供，导出需同时设置按钮文案和回调。 */
+@ClearExperimentalApi
+@Immutable
+data class ClearLogMaintenance(
+    val storageBadge: String? = null,
+    val clearLabel: String = "清空",
+    val onClear: (() -> Unit)? = null,
+    val exportLabel: String? = null,
+    val onExport: (() -> Unit)? = null,
+)
+
 /**
  * 120Hz 虚拟化大日志/堆栈查看器（v2.5.0）：
  * 基于 `LazyColumn` + `SelectionContainer` 流畅渲染数千行日志，支持行号、关键词高亮（[highlightQuery] 使用 `Clear.colors.highlight`）、
- * 自动换行切换与一键复制完整内容。
+ * 自动换行切换与一键复制。超长正文写入剪贴板时截断并提示，成功回调仍收到原文。
  */
 @Composable
 fun ClearLogViewer(
@@ -417,6 +434,32 @@ fun ClearLogViewer(
     listState: LazyListState = rememberLazyListState(),
     onCopy: ((String) -> Unit)? = null,
 ) {
+    @OptIn(ClearExperimentalApi::class)
+    ClearLogViewer(
+        lines, modifier, title, showLineNumbers, initialWrapLines, allowWrapToggle, copyable,
+        highlightQuery, maxHeight, emptyText, listState, onCopy,
+        maintenance = remember { ClearLogMaintenance() },
+    )
+}
+
+/** 在日志头部显示容量、导出与清空操作。清空后由调用方更新日志和容量。 */
+@ClearExperimentalApi
+@Composable
+fun ClearLogViewer(
+    lines: List<String>,
+    modifier: Modifier = Modifier,
+    title: String? = "日志输出",
+    showLineNumbers: Boolean = true,
+    initialWrapLines: Boolean = true,
+    allowWrapToggle: Boolean = true,
+    copyable: Boolean = true,
+    highlightQuery: String? = null,
+    maxHeight: Dp = 360.dp,
+    emptyText: String = "暂无日志记录",
+    listState: LazyListState = rememberLazyListState(),
+    onCopy: ((String) -> Unit)? = null,
+    maintenance: ClearLogMaintenance,
+) {
     val c = Clear.colors
     val haptics = Clear.haptics
     val context = LocalContext.current
@@ -432,6 +475,22 @@ fun ClearLogViewer(
     }
 
     val padWidth = remember(lines.size) { lines.size.coerceAtLeast(1).toString().length }
+    val storage = maintenance.storageBadge?.takeIf { it.isNotBlank() }
+    val exportLabel = maintenance.exportLabel?.trim()
+    val canExport = !exportLabel.isNullOrEmpty() && maintenance.onExport != null
+    val actions: @Composable () -> Unit = {
+        if (canExport) {
+            LogAction(exportLabel, onClick = maintenance.onExport)
+        }
+        if (maintenance.onClear != null) {
+            LogAction(
+                maintenance.clearLabel.trim().ifEmpty { "清空" },
+                danger = true,
+                enabled = lines.isNotEmpty() || storage != null,
+                onClick = maintenance.onClear,
+            )
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -442,6 +501,8 @@ fun ClearLogViewer(
         CodeBlockHeader(
             title = title,
             language = "${lines.size} 行",
+            storageBadge = storage,
+            actions = actions.takeIf { canExport || maintenance.onClear != null },
             wrapLines = wrapLines,
             allowWrapToggle = allowWrapToggle,
             copyable = copyable && lines.isNotEmpty(),
@@ -519,6 +580,7 @@ fun ClearLogViewer(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CodeBlockHeader(
     title: String?,
@@ -529,17 +591,14 @@ private fun CodeBlockHeader(
     copied: Boolean,
     onToggleWrap: () -> Unit,
     onCopyClick: () -> Unit,
+    storageBadge: String? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
     val c = Clear.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    val header = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
+    val heading: @Composable (Modifier) -> Unit = { modifier ->
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = modifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -568,6 +627,8 @@ private fun CodeBlockHeader(
                 )
             }
         }
+    }
+    val controls: @Composable () -> Unit = {
         if (allowWrapToggle) {
             Text(
                 text = if (wrapLines) "自动换行" else "横向滚动",
@@ -608,6 +669,53 @@ private fun CodeBlockHeader(
             }
         }
     }
+    if (storageBadge == null && actions == null) {
+        Row(header, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            heading(Modifier.weight(1f))
+            controls()
+        }
+        return
+    }
+
+    AdaptivePairLayout(
+        modifier = header,
+        primary = { heading(Modifier) },
+        secondary = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (storageBadge != null) Badge(storageBadge, tone = Tone.INFO)
+                controls()
+                actions?.invoke()
+            }
+        },
+    )
+}
+
+@Composable
+private fun LogAction(label: String, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    Text(
+        text = label,
+        style = Clear.type.micro,
+        fontWeight = FontWeight.SemiBold,
+        color = when {
+            !enabled -> c.textTertiary
+            danger -> c.onDangerSoft
+            else -> c.accentInk
+        },
+        modifier = Modifier
+            .clip(Clear.shapes.pill)
+            .background(if (danger) c.dangerSoft else c.accentSoft)
+            .clickable(enabled = enabled, role = Role.Button) {
+                haptics.perform(ClearHaptic.TICK)
+                onClick()
+            }
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 /**

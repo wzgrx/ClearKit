@@ -39,14 +39,14 @@ glance = "1.2.0"
 
 [libraries]
 # DexAdapt（../dexadapt，复合构建）
-dexadapt-core = { module = "io.github.wzgrx.dexadapt:dexadapt-core", version = "0.20.0" }
-dexadapt-dexlib = { module = "io.github.wzgrx.dexadapt:dexadapt-dexlib", version = "0.20.0" }
-dexadapt-dexkit = { module = "io.github.wzgrx.dexadapt:dexadapt-dexkit", version = "0.20.0" }
-dexadapt-dexkit-desktop = { module = "io.github.wzgrx.dexadapt:dexadapt-dexkit-desktop", version = "0.20.0" }
-dexadapt-runtime = { module = "io.github.wzgrx.dexadapt:dexadapt-runtime", version = "0.20.0" }
-dexadapt-android-runtime = { module = "io.github.wzgrx.dexadapt:dexadapt-android-runtime", version = "0.20.0" }
-dexadapt-hooks = { module = "io.github.wzgrx.dexadapt:dexadapt-hooks", version = "0.20.0" }
-dexadapt-apk-lite = { module = "io.github.wzgrx.dexadapt:dexadapt-apk-lite", version = "0.20.0" }
+dexadapt-core = { module = "io.github.wzgrx.dexadapt:dexadapt-core", version = "0.21.0" }
+dexadapt-dexlib = { module = "io.github.wzgrx.dexadapt:dexadapt-dexlib", version = "0.21.0" }
+dexadapt-dexkit = { module = "io.github.wzgrx.dexadapt:dexadapt-dexkit", version = "0.21.0" }
+dexadapt-dexkit-desktop = { module = "io.github.wzgrx.dexadapt:dexadapt-dexkit-desktop", version = "0.21.0" }
+dexadapt-runtime = { module = "io.github.wzgrx.dexadapt:dexadapt-runtime", version = "0.21.0" }
+dexadapt-android-runtime = { module = "io.github.wzgrx.dexadapt:dexadapt-android-runtime", version = "0.21.0" }
+dexadapt-hooks = { module = "io.github.wzgrx.dexadapt:dexadapt-hooks", version = "0.21.0" }
+dexadapt-apk-lite = { module = "io.github.wzgrx.dexadapt:dexadapt-apk-lite", version = "0.21.0" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 # 写 EXIF 用 androidx 版（修了各版本系统 ExifInterface 的问题，lint ExifInterface）；已经是传递依赖，版本取同一个。
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version = "1.4.2" }
