@@ -164,32 +164,7 @@ internal class HostBackRegistration(
 
         val callback: OnBackInvokedCallback =
             if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (onProgress != null || onCancel != null)) {
-                object : OnBackAnimationCallback {
-                    override fun onBackStarted(backEvent: BackEvent) {
-                        if (invalidated.get() || !sm.onStarted()) return
-                        onBackProgressed(backEvent)
-                    }
-
-                    override fun onBackProgressed(backEvent: BackEvent) {
-                        if (invalidated.get()) return
-                        val first = onStarted != null && sm.currentPhase != HostPredictiveBackStateMachine.Phase.PROGRESS
-                        val p = sm.onProgress(backEvent.progress) ?: return
-                        if (first) {
-                            if (invalidated.get()) return
-                            onStarted()
-                            // onStarted 可能同步触发离窗，旧窗口的进度到此为止。
-                            if (sm.currentPhase != HostPredictiveBackStateMachine.Phase.PROGRESS) return
-                        }
-                        if (!invalidated.get()) onProgress?.invoke(p, backEvent.swipeEdge)
-                    }
-
-                    override fun onBackInvoked() = invokeBack(predictive = true)
-
-                    override fun onBackCancelled() {
-                        if (invalidated.get() || !sm.onCancelled()) return
-                        if (!invalidated.get()) onCancel?.invoke()
-                    }
-                }
+                createAnimationCallback(sm, ::invokeBack)
             } else {
                 OnBackInvokedCallback { invokeBack(predictive = false) }
             }
@@ -207,6 +182,38 @@ internal class HostBackRegistration(
             } catch (_: Exception) {
                 // 宿主页面或弹窗可能已销毁。
             }
+        }
+    }
+
+    @SuppressLint("UseRequiresApi")
+    @TargetApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun createAnimationCallback(
+        sm: HostPredictiveBackStateMachine,
+        invokeBack: (Boolean) -> Unit,
+    ): OnBackInvokedCallback = object : OnBackAnimationCallback {
+        override fun onBackStarted(backEvent: BackEvent) {
+            if (invalidated.get() || !sm.onStarted()) return
+            onBackProgressed(backEvent)
+        }
+
+        override fun onBackProgressed(backEvent: BackEvent) {
+            if (invalidated.get()) return
+            val first = onStarted != null && sm.currentPhase != HostPredictiveBackStateMachine.Phase.PROGRESS
+            val p = sm.onProgress(backEvent.progress) ?: return
+            if (first) {
+                if (invalidated.get()) return
+                onStarted()
+                // onStarted 可能同步触发离窗，旧窗口的进度到此为止。
+                if (sm.currentPhase != HostPredictiveBackStateMachine.Phase.PROGRESS) return
+            }
+            if (!invalidated.get()) onProgress?.invoke(p, backEvent.swipeEdge)
+        }
+
+        override fun onBackInvoked() = invokeBack(true)
+
+        override fun onBackCancelled() {
+            if (invalidated.get() || !sm.onCancelled()) return
+            if (!invalidated.get()) onCancel?.invoke()
         }
     }
 }

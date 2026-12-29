@@ -2,6 +2,7 @@ package io.github.wzgrx.clearkit.view
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -72,6 +73,8 @@ object HostMotionPolicy {
         null
     }
 
+    @SuppressLint("UseRequiresApi")
+    @TargetApi(Build.VERSION_CODES.S)
     private fun canUseBlur(context: Context, wm: WindowManager): Boolean = try {
         resolveCanUseBlur(Build.VERSION.SDK_INT, isPowerSaveMode(context), wm.isCrossWindowBlurEnabled)
     } catch (_: Exception) {

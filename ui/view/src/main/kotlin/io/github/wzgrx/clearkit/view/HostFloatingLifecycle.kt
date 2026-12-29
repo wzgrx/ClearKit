@@ -431,8 +431,8 @@ class HostFloatingColdStart<K : Any> @JvmOverloads constructor(
         onReady: () -> T?,
         rollback: (T) -> Unit,
     ) {
-        fun attach(target: K) {
-            if (!tracker.claimAttach(target, generation)) return
+        fun attach(target: K): Boolean {
+            if (!tracker.claimAttach(target, generation)) return true
             var instance: T? = null
             try {
                 instance = onReady()
@@ -443,13 +443,11 @@ class HostFloatingColdStart<K : Any> @JvmOverloads constructor(
                     rollback(instance)
                 }
             }
+            return instance != null
         }
 
         if (!tracker.isGenerationCurrent(key, generation)) return
-        if (isReady()) {
-            attach(key)
-            return
-        }
+        if (isReady() && attach(key)) return
         scheduleWithLifecycle(key, generation, delaysMs.copyOf()) { target ->
             if (tracker.stateOf(target) != HostFloatingLifecycleTracker.State.PENDING_ATTACH) return@scheduleWithLifecycle
             if (tracker.isGenerationCurrent(target, generation) && isReady()) attach(target)
