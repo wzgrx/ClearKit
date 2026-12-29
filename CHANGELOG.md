@@ -6,7 +6,7 @@
 - **CK210-01 构建、配置缓存、CI 与依赖现代化**：
   - 根构建零侵入启用 `-Werror`（支持 `-Pclearkit.werror=false` 开关，不改动 `ui/*/build.gradle.kts`），将 `verifyComposeStability`、`updateBinaryAbi`、`checkBinaryAbi`、`verifyExternalConsumers` 迁移为 Configuration-Cache 安全类型化 `DefaultTask` 并启用 `org.gradle.configuration-cache=true`；修复 `cleanTmpConsumerMaven` 与实际 `PublishToMavenRepository` 任务的并行竞态；`verifyComposeStability` 移除 `*Node`/`*Element` 豁免并校验 CSV 表头与非零计数；`checkBinaryAbi` 升级为按公开类逐类比对；为 `:catalog` 与 `starter/` Robolectric 测试补齐 JDK 27 `--enable-native-access=ALL-UNNAMED`。
   - 根依赖升级至 `activityCompose 1.13.1`、`backdrop 2.0.2`、`androidx.test.ext:junit 1.3.0`、`uiautomator 2.4.1`，移除根目录未用条目；`.github/workflows/ci.yml` 升级至 Actions `v6/v7` 并补齐 Linux/Windows 的 `check_compose_stability.py` 与 `check_view_boundary.py --require-aar` 步骤；`tools/new_module.py` 对齐 WCAG 2.1 阈值 `0.04045`；清理过时的 `docs/TOOLCHAIN-2026-11-26.md` 与空目录 `templates/android/`。
-  - 精简 `starter/`：移除旧 Xposed 82 Maven 仓库（`api.xposed.info`）、未使用 `ksp` 插件及 17 项冗余业务依赖，DexAdapt 升级至 `0.23.0`（`ca464ea`）并同步 `activityCompose 1.13.1`、`backdrop 2.0.2`、`coreKtx 1.20.0`，修正 `Setting.kt` 失效 KDoc。
+  - 精简 `starter/`：移除旧 Xposed 82 Maven 仓库（`api.xposed.info`）、未使用 `ksp` 插件及 17 项冗余业务依赖，DexAdapt 升级至 `0.24.0`（`8f1a837`）并同步 `activityCompose 1.13.1`、`backdrop 2.0.2`、`coreKtx 1.20.0`，修正 `Setting.kt` 失效 KDoc。
 - **CK210-02 双端色板、拼音与并发状态机加固**：
   - 修复 `Rose` 浅色 `onHeroSecondary` 对比度不足（`#FFDCE7` `3.66:1` → `#FFFCFD` `4.53:1`）及 `highContrast = true` 下中灰 `#777777`/预设状态卡无法达到 WCAG AAA `7:1` 的问题，统一双端 256 项 sRGB 线性化查表与背景亮度缓存；冻结 `ClearColors`/`ClearViewColors` 主构造函数保证 100% 二进制与源码向后兼容。
   - 双端拼音匹配器升级连续汉字整段转写保留多音字上下文、无汉字快速路径、512 字符缓存上限、锁内缓存发布、预编译分隔正则与无冗余分配，移除旧 BMP-only 内部垫片，为 `ClearPinyinMatcher.scoreMatch` 补齐 `@JvmOverloads`。

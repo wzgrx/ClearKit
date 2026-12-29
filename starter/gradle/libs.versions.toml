@@ -14,7 +14,7 @@ coreKtx = "1.20.0"
 coroutines = "1.11.0"
 serializationJson = "1.13.0"
 okhttp = "5.5.1"
-dexadapt = "0.23.0"
+dexadapt = "0.24.0"
 # 新版本【宿主】本机适配：在 App 里用 DexKit 解析手机上的【宿主】APK，按 core/symbols 的查询生成符号表。
 dexkit = "2.3.1"
 # 液态玻璃（Compose 背景取样、模糊、透镜折射）和它用的连续曲率圆角

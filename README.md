@@ -16,7 +16,7 @@
 
 ## v2.10.0 核心亮点
 
-- **构建与门禁全面现代化**：根构建启用 `-Werror`、类型化 Configuration Cache 任务（`org.gradle.configuration-cache=true`）、按公开类比对的 `checkBinaryAbi`、JDK 27 `--enable-native-access=ALL-UNNAMED`；依赖升级至 Activity Compose `1.13.1`、Backdrop `2.0.2`、`androidx.test.ext:junit` `1.3.0`、UIAutomator `2.4.1`，CI Actions 升级至 `v6/v7` 并补齐 Compose 稳定性与 Pure View AAR 边界步骤；精简 `starter/` 冗余依赖并移除旧 Xposed 82 仓库，DexAdapt 升级至 `0.23.0`。
+- **构建与门禁全面现代化**：根构建启用 `-Werror`、类型化 Configuration Cache 任务（`org.gradle.configuration-cache=true`）、按公开类比对的 `checkBinaryAbi`、JDK 27 `--enable-native-access=ALL-UNNAMED`；依赖升级至 Activity Compose `1.13.1`、Backdrop `2.0.2`、`androidx.test.ext:junit` `1.3.0`、UIAutomator `2.4.1`，CI Actions 升级至 `v6/v7` 并补齐 Compose 稳定性与 Pure View AAR 边界步骤；精简 `starter/` 冗余依赖并移除旧 Xposed 82 仓库，DexAdapt 升级至 `0.24.0`。
 - **双端配色、拼音与并发引擎加固**：修复 `Rose` 浅色 `onHeroSecondary` 对比度（`#FFFCFD`，`4.53:1`）及高对比度模式 `7:1` WCAG AAA 状态卡自适应深化，引入 256 项 sRGB 亮度查表；双端拼音匹配支持连续汉字整段转写多音字上下文、无汉字快速路径、512 字符缓存上限与 `@JvmOverloads`；加固 `HostAsyncTaskRunner`、`HostProgressCoordinator`、`HostFloatingLifecycle`、`HostFloatingPositionStore`、`HostActivityDestroyWatcher`、`HostWindowLifetime`、`HostBackDispatcherCompat`、`HostTouchRegistry`、`HostMotionPolicy`（新增省电模式广播观测）、`HostContextIsolation`（API 30+ 优先非废弃显示接口）、`Navigator` 与 `ClearMotion`。
 - **Compose 视觉、边到边 Insets 与低功耗对齐**：`ClearTheme` 根部共享 `LocalGlassAvailable` 消除 N 份重复系统监听；修复 `ClearSheet` / `ClearLazySheet` / `BottomActions` 的 IME+导航条双倍底距；补齐 `ClearShell` / `GlassNavRail` / `GlassTabBar` / `PageFrame` / `LazyPageFrame` 横屏 `displayCutout` 避让；`ClearLinearProgress` 与 `HeroCarousel` 尊重 `Clear.lowPower` 并修正高亮数值对比度；`PageStack` 切换 G² 连续圆角裁剪并按 `entryId` 隔离存储键；新增 4 项 `@ClearExperimentalApi`（`ClearCompactField(TextFieldState)`、`ClearSearchField(TextFieldState)`、`rememberSystemHighContrast()`、`HostFloatingColdStart.retryForWindowTokenManaged()`），Compose 稳定性 **83/83 (100%)、skippable 182/182 (100%)**，零 API/ABI 破坏。
 - **陈列馆重构与测试现代化**：`CatalogActivity` 动态同步浅/深色系统栏，`CatalogApp.kt`（1,746 行）拆分为 5 个职责文件，测试全面迁移至 Compose UI Test `v2`（仅保留 1 处 Robolectric API 35 焦点回归豁免注释），68 张像素黄金图全绿并通过视觉核验。
@@ -156,7 +156,7 @@ python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable -
 | **构建工具链** | Gradle `9.9.4` · AGP `9.5.3` · Kotlin `2.5.0` |
 | **Android SDK** | `compileSdk 37.2` · `buildTools 37.0.0` · `minSdk 28` |
 | **Compose 与 UI** | Compose BOM `2026.12.00` · Activity Compose `1.13.1` · Lifecycle `2.11.1` · Backdrop `2.0.2` · Kyant Shapes `1.2.1` |
-| **模块与适配生态** | DexAdapt `0.23.0`（`starter/gradle/dexadapt.commit`）· DexKit `2.3.1` · libxposed API `102.0.0` |
+| **模块与适配生态** | DexAdapt `0.24.0`（`starter/gradle/dexadapt.commit`）· DexKit `2.3.1` · libxposed API `102.0.0` |
 
 ---
 
@@ -174,7 +174,7 @@ ClearKit/
 │   ├── compose/                             :clearkit-ui（100% 稳定 120Hz Jetpack Compose 组件库与单测）
 │   └── view/                                :clearkit-view（零 AndroidX / 零 Compose / 零 R 纯 View 宿主套件与单测）
 ├── catalog/                                 :catalog 陈列馆 App、68 张严格黄金图、700 项规模基准与 120Hz 真机 androidTest
-├── starter/                                 新模块工程骨架（零宿主硬编码，锁定 DexAdapt 0.23.0）
+├── starter/                                 新模块工程骨架（零宿主硬编码，锁定 DexAdapt 0.24.0）
 ├── tools/
 │   ├── new_module.py / svg2vector.py        新模块脚手架与 SVG → VectorDrawable 批量转换器
 │   ├── check_api.py / api_policy.json       公开 Kotlin API 与实验期晋升/回溯治理门禁
