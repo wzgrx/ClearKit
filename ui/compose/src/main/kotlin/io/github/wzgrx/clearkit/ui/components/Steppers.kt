@@ -662,7 +662,7 @@ fun ClearLinearProgress(
         )
         return
     }
-    if (reduce) {
+    if (reduce || Clear.lowPower) {
         Box(
             modifier
                 .fillMaxWidth()

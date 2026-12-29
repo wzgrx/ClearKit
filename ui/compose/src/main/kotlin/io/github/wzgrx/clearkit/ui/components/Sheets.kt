@@ -13,14 +13,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -35,7 +41,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +73,9 @@ import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.PageGutter
 
+@OptIn(ExperimentalMaterial3Api::class)
+private val ModalSheetEnabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+
 /**
  * 底部弹层外壳（规范 v2.2 / v2.5）：
  * - 最高限高 86% 屏高，显式声明 `contentWindowInsets = { WindowInsets(0, 0, 0, 0) }` 杜绝 Android 15/16 双倍底距；
@@ -75,7 +84,6 @@ import io.github.wzgrx.clearkit.ui.theme.PageGutter
  * - 注入无障碍 `paneTitle = title`，TalkBack 弹出时自动播报弹层标题。
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("DEPRECATION")
 @Composable
 fun ClearSheet(
     title: String,
@@ -94,8 +102,9 @@ fun ClearSheet(
     val haptics = Clear.haptics
     val latestConfirmDismiss by rememberUpdatedState(confirmDismiss)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = ModalSheetEnabledValues,
         confirmValueChange = { target ->
             if (target == SheetValue.Hidden) {
                 latestConfirmDismiss?.invoke() ?: true
@@ -146,8 +155,11 @@ fun ClearSheet(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = maxSheetHeight)
-                .imePadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars
+                        .union(WindowInsets.ime)
+                        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                )
                 .onFocusChanged { sheetHasFocus = it.hasFocus }
                 .focusRequester(sheetFocusRequester)
                 .focusable()
@@ -221,7 +233,6 @@ fun ClearSheet(
  * 完美承载百条/千条候选项、应用列表、规则集与日志详情，直接支持 `LazyListScope.clearCardItems`。
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("DEPRECATION")
 @Composable
 fun ClearLazySheet(
     title: String,
@@ -242,8 +253,9 @@ fun ClearLazySheet(
     val haptics = Clear.haptics
     val latestConfirmDismiss by rememberUpdatedState(confirmDismiss)
     val latestOnDismiss by rememberUpdatedState(onDismiss)
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = ModalSheetEnabledValues,
         confirmValueChange = { target ->
             if (target == SheetValue.Hidden) {
                 latestConfirmDismiss?.invoke() ?: true
@@ -283,8 +295,11 @@ fun ClearLazySheet(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(max = maxSheetHeight)
-                .imePadding()
-                .navigationBarsPadding()
+                .windowInsetsPadding(
+                    WindowInsets.navigationBars
+                        .union(WindowInsets.ime)
+                        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                )
                 .semantics { paneTitle = title },
         ) {
             SheetHeaderRow(
@@ -575,7 +590,6 @@ fun ClearEditSheet(
  * 防 Android 15/16 双倍底距，并补齐无障碍 `paneTitle`。
  */
 @OptIn(ExperimentalMaterial3Api::class)
-@Suppress("DEPRECATION")
 @Composable
 fun ClearConfirmSheet(
     title: String,
@@ -606,7 +620,10 @@ fun ClearConfirmSheet(
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = ModalSheetEnabledValues,
+        ),
         shape = s.sheet,
         containerColor = c.surface,
         contentColor = c.text,

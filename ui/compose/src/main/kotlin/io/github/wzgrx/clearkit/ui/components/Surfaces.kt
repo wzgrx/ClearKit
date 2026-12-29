@@ -24,6 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.wzgrx.clearkit.ui.ClearExperimentalApi
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.theme.CardPadding
@@ -394,6 +401,190 @@ fun ClearCompactField(
                                 .clickable(role = Role.Button, onClickLabel = "清空输入") {
                                     haptics.perform(ClearHaptic.TICK)
                                     onValueChange("")
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(c.muted),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = ClearIcons.Close,
+                                    contentDescription = null,
+                                    tint = c.textSecondary,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                        }
+                    } else if (clearable) {
+                        Spacer(Modifier.size(width = 10.dp, height = 1.dp))
+                    }
+                }
+            },
+        )
+        if (!supportingText.isNullOrBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = supportingText,
+                style = Clear.type.caption,
+                color = if (isError) c.danger else c.textSecondary,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 面向 Compose Foundation [TextFieldState] 的紧凑单/多行输入框（v2.10.0）：
+ * 与字符串版 [ClearCompactField] 保持一致的 G² `field` 圆角、卡内凹陷底、44dp 清空按钮及聚焦/报错边框，
+ * 原生隔离 CJK 组字状态且零多余重组。
+ */
+@ClearExperimentalApi
+@Composable
+fun ClearCompactField(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String = "",
+    leadingIcon: ImageVector? = null,
+    clearable: Boolean = true,
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.SingleLine,
+    monospace: Boolean = false,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    isError: Boolean = false,
+    supportingText: String? = null,
+    inputTransformation: InputTransformation? = null,
+    outputTransformation: OutputTransformation? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    trailingActions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val c = Clear.colors
+    val haptics = Clear.haptics
+    val inCard = LocalInCard.current
+    val singleLine = lineLimits == TextFieldLineLimits.SingleLine
+    var focused by remember { mutableStateOf(false) }
+    val shape = Clear.shapes.field
+    val bg = when {
+        !enabled -> c.muted
+        focused -> c.surface
+        inCard -> c.recessed
+        else -> c.surface
+    }
+    val borderWidth = if (focused || isError) 1.5.dp else 0.85.dp
+    val borderColor = when {
+        isError -> c.danger
+        focused -> c.accent
+        !enabled -> c.line
+        else -> c.fieldBorder
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (!label.isNullOrBlank() || trailingActions != null) {
+            AdaptivePairLayout(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                horizontalGap = 8.dp,
+                verticalGap = 6.dp,
+                justifyEnd = true,
+                primary = {
+                    if (!label.isNullOrBlank()) {
+                        Text(
+                            text = label,
+                            style = Clear.type.label,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isError) c.danger else if (focused) c.accentInk else c.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                secondary = {
+                    if (trailingActions != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            content = trailingActions,
+                        )
+                    }
+                },
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+        BasicTextField(
+            state = state,
+            enabled = enabled,
+            readOnly = readOnly,
+            inputTransformation = inputTransformation,
+            outputTransformation = outputTransformation,
+            lineLimits = lineLimits,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            cursorBrush = SolidColor(if (isError) c.danger else c.accent),
+            textStyle = (if (monospace) Clear.type.mono else Clear.type.body).copy(
+                color = if (enabled) c.text else c.textDisabled,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focused = it.isFocused }
+                .semantics {
+                    if (!label.isNullOrBlank()) contentDescription = label
+                    if (isError) error(supportingText?.takeIf { it.isNotBlank() } ?: "输入有误")
+                }
+                .heightIn(min = if (singleLine) 48.dp else 76.dp)
+                .clip(shape)
+                .background(bg)
+                .border(borderWidth, borderColor, shape)
+                .padding(start = 12.dp, end = if (clearable) 2.dp else 12.dp),
+            decorator = { innerTextField ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (leadingIcon != null) {
+                        Icon(
+                            imageVector = leadingIcon,
+                            contentDescription = null,
+                            tint = if (focused) c.accentInk else c.textSecondary,
+                            modifier = Modifier
+                                .padding(top = if (singleLine) 0.dp else 14.dp)
+                                .size(18.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = if (singleLine) 10.dp else 12.dp),
+                        contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
+                    ) {
+                        if (state.text.isEmpty() && placeholder.isNotEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = Clear.type.body,
+                                color = c.textTertiary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                    if (clearable && enabled && !readOnly && state.text.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(CompactTouchTarget)
+                                .clip(CircleShape)
+                                .semantics { contentDescription = "清空输入" }
+                                .clickable(role = Role.Button, onClickLabel = "清空输入") {
+                                    haptics.perform(ClearHaptic.TICK)
+                                    state.clearText()
                                 },
                             contentAlignment = Alignment.Center,
                         ) {

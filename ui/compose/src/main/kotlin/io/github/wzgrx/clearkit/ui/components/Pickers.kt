@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
@@ -18,6 +21,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import io.github.wzgrx.clearkit.ui.ClearExperimentalApi
 import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 
 /** 可搜选择器的单个候选项模型（规范 v2.3.0）。 */
@@ -92,6 +96,45 @@ fun ClearSearchField(
                 }
             },
         ),
+        trailingActions = trailingActions,
+    )
+}
+
+/**
+ * 面向 Foundation [TextFieldState] 的真实输入搜索框（v2.10.0）：
+ * 复用 [ClearCompactField] 的 G² `field` 圆角与原生 IME 组字隔离，内置搜索镜图标、一键清空按钮与 `ImeAction.Search` 提交。
+ */
+@ClearExperimentalApi
+@Composable
+fun ClearSearchField(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    placeholder: String = "搜索…",
+    enabled: Boolean = true,
+    applyGutter: Boolean = false,
+    onSearch: ((String) -> Unit)? = null,
+    trailingActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+) {
+    val gutter = if (applyGutter) LocalHorizontalGutter.current else 0.dp
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    ClearCompactField(
+        state = state,
+        modifier = modifier.padding(horizontal = gutter),
+        placeholder = placeholder,
+        leadingIcon = ClearIcons.Search,
+        clearable = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        enabled = enabled,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        onKeyboardAction = KeyboardActionHandler {
+            if (onSearch != null) {
+                onSearch(state.text.toString())
+            } else {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
+        },
         trailingActions = trailingActions,
     )
 }

@@ -14,15 +14,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
@@ -87,6 +90,7 @@ import io.github.wzgrx.clearkit.ui.icons.ClearIcons
 import io.github.wzgrx.clearkit.ui.motion.Glass
 import io.github.wzgrx.clearkit.ui.motion.LocalGlassBackdrop
 import io.github.wzgrx.clearkit.ui.motion.headerGlass
+import io.github.wzgrx.clearkit.ui.motion.rememberGlassAvailable
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -630,9 +634,16 @@ private fun TabBase(
     if (useRail) {
         Box(Modifier.fillMaxSize().background(Clear.colors.ground)) {
             Row(Modifier.fillMaxSize().then(if (capture) Modifier.layerBackdrop(backdrop) else Modifier)) {
-                Spacer(Modifier.width(92.dp))
+                Spacer(
+                    Modifier
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Start))
+                        .width(92.dp),
+                )
                 Box(
-                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     val contentMod = if (sizeClass == ClearWindowSizeClass.MEDIUM) {
@@ -701,7 +712,8 @@ fun CollapsingPageHeader(
         modifier = modifier
             .fillMaxWidth()
             .headerGlass(isScrolled)
-            .then(if (statusBar) Modifier.statusBarsPadding() else Modifier),
+            .then(if (statusBar) Modifier.statusBarsPadding() else Modifier)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
     ) {
         // 紧凑顶栏行：始终保留操作按钮与返回键，收折后渐显 20sp 紧凑标题
         Row(
@@ -789,7 +801,11 @@ fun PageHeader(
     val big = onBack == null
     val isScrolled = scrolled || elevated > 0.01f
     Row(
-        Modifier.fillMaxWidth().headerGlass(isScrolled).then(if (statusBar) Modifier.statusBarsPadding() else Modifier)
+        Modifier
+            .fillMaxWidth()
+            .headerGlass(isScrolled)
+            .then(if (statusBar) Modifier.statusBarsPadding() else Modifier)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             .padding(start = if (big) 20.dp else 4.dp, end = if (big) 16.dp else 10.dp, top = if (big) 10.dp else 4.dp, bottom = if (big) 10.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -853,12 +869,17 @@ fun PageFrame(
             BindScrollBackdropBudget(key = "local-page:$routeKey", isScrolling = { scrollState.isScrollInProgress }, onlyWhenTabVisible = false)
         }
     }
-    val captureLocal = localBackdrop != null && localBudget != null && Clear.glass && Glass.supported && localBudget.backdropAllowed
+    val glassAvailable = rememberGlassAvailable()
+    val captureLocal = localBackdrop != null && localBudget != null && glassAvailable && localBudget.backdropAllowed
 
     Box(Modifier.fillMaxSize().then(if (LocalPageGroundDrawn.current) Modifier else Modifier.background(Clear.colors.ground))) {
         Column(Modifier.fillMaxSize()) {
             PageHeader(title, subtitle, onBack = backAction, statusBar = statusBar, scrolled = scrolled, actions = actions)
-            top?.invoke()
+            if (top != null) {
+                Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+                    top()
+                }
+            }
             CompositionLocalProvider(
                 LocalCardFlow provides remember(flowKey) { CardFlow() },
                 LocalHideSectionLabels provides hideSectionLabels,
@@ -868,6 +889,7 @@ fun PageFrame(
                         .weight(1f)
                         .fillMaxWidth()
                         .then(if (captureLocal) Modifier.layerBackdrop(localBackdrop) else Modifier)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                         .then(if (bottom == null) Modifier.imePadding() else Modifier)
                         .verticalScroll(scrollState)
                         .padding(top = 4.dp),
@@ -878,17 +900,18 @@ fun PageFrame(
                 }
             }
             if (bottom != null) {
+                val horizontalCutout = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
                 val bottomMod = when {
                     back && bottomInset == null -> Modifier
                         .windowInsetsPadding(
-                            WindowInsets.navigationBars.add(WindowInsets(bottom = dockInset)).union(WindowInsets.ime),
+                            WindowInsets.navigationBars.add(WindowInsets(bottom = dockInset)).union(WindowInsets.ime).union(horizontalCutout),
                         )
                         .consumeWindowInsets(WindowInsets.navigationBars)
                     !back && tabInset > 0.dp -> Modifier
-                        .windowInsetsPadding(WindowInsets(bottom = tabInset + dockInset).union(WindowInsets.ime))
+                        .windowInsetsPadding(WindowInsets(bottom = tabInset + dockInset).union(WindowInsets.ime).union(horizontalCutout))
                         .consumeWindowInsets(WindowInsets.navigationBars)
                     else -> Modifier
-                        .windowInsetsPadding(WindowInsets(bottom = dockInset).union(WindowInsets.ime))
+                        .windowInsetsPadding(WindowInsets(bottom = dockInset).union(WindowInsets.ime).union(horizontalCutout))
                         .consumeWindowInsets(WindowInsets.navigationBars)
                 }
                 CompositionLocalProvider(

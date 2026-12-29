@@ -7,14 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -113,7 +116,11 @@ fun LazyPageFrame(
             } else {
                 PageHeader(title, subtitle, onBack = backAction, statusBar = statusBar, scrolled = scrolled, actions = actions)
             }
-            top?.invoke()
+            if (top != null) {
+                Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+                    top()
+                }
+            }
             CompositionLocalProvider(LocalHideSectionLabels provides hideSectionLabels) {
                 LazyColumn(
                     state = listState,
@@ -121,23 +128,25 @@ fun LazyPageFrame(
                         .weight(1f)
                         .fillMaxWidth()
                         .then(if (captureLocal) Modifier.layerBackdrop(localBackdrop) else Modifier)
+                        .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                         .then(if (bottom == null) Modifier.imePadding() else Modifier),
                     contentPadding = PaddingValues(top = 4.dp, bottom = bottomExtraPadding + listBottomInset),
                     content = content,
                 )
             }
             if (bottom != null) {
+                val horizontalCutout = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
                 val bottomMod = when {
                     back && bottomInset == null -> Modifier
                         .windowInsetsPadding(
-                            WindowInsets.navigationBars.add(WindowInsets(bottom = dockInset)).union(WindowInsets.ime),
+                            WindowInsets.navigationBars.add(WindowInsets(bottom = dockInset)).union(WindowInsets.ime).union(horizontalCutout),
                         )
                         .consumeWindowInsets(WindowInsets.navigationBars)
                     !back && tabInset > 0.dp -> Modifier
-                        .windowInsetsPadding(WindowInsets(bottom = tabInset + dockInset).union(WindowInsets.ime))
+                        .windowInsetsPadding(WindowInsets(bottom = tabInset + dockInset).union(WindowInsets.ime).union(horizontalCutout))
                         .consumeWindowInsets(WindowInsets.navigationBars)
                     else -> Modifier
-                        .windowInsetsPadding(WindowInsets(bottom = dockInset).union(WindowInsets.ime))
+                        .windowInsetsPadding(WindowInsets(bottom = dockInset).union(WindowInsets.ime).union(horizontalCutout))
                         .consumeWindowInsets(WindowInsets.navigationBars)
                 }
                 CompositionLocalProvider(

@@ -47,7 +47,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
@@ -63,6 +62,8 @@ import io.github.wzgrx.clearkit.ui.motion.ClearHaptic
 import io.github.wzgrx.clearkit.ui.motion.ClearMotion
 import io.github.wzgrx.clearkit.ui.theme.Clear
 import io.github.wzgrx.clearkit.ui.theme.Space
+import io.github.wzgrx.clearkit.ui.theme.bestOnColor
+import io.github.wzgrx.clearkit.ui.theme.contrastRatio
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -79,13 +80,20 @@ data class HeroCarouselPage(
 
 private val HERO_TILE_RADIUS = 13.dp
 
-private fun heroHighlightStatColor(hero: Color): Color =
-    if (hero.luminance() > 0.45f) Color(0xFF0B5D36) else Color(0xFFFDE68A)
+private val HERO_HIGHLIGHT_LIGHT = Color(0xFFFDE68A)
+private val HERO_HIGHLIGHT_DARK = Color(0xFF0B5D36)
+
+internal fun heroHighlightStatColor(hero: Color): Color {
+    val lightRatio = contrastRatio(HERO_HIGHLIGHT_LIGHT, hero)
+    val darkRatio = contrastRatio(HERO_HIGHLIGHT_DARK, hero)
+    val preferred = if (lightRatio >= darkRatio) HERO_HIGHLIGHT_LIGHT else HERO_HIGHLIGHT_DARK
+    return if (maxOf(lightRatio, darkRatio) >= 4.5) preferred else bestOnColor(hero)
+}
 
 /**
  * 首页多卡横向轮播状态卡（规范 v1 扩展）：
  * - 统一采用强调色渐变底 + 顶部微光 + 细描边，内置状态光点、胶囊指示条与自动轮播暂停控制；
- * - 严格尊重 [Clear.reduceMotion] 与字体缩放；搭配 [HeroBentoTile] / [HeroStatStrip] / [HeroBadge] / [HeroActionPill] 使用。
+ * - 严格尊重 [Clear.reduceMotion]、[Clear.lowPower] 与字体缩放；搭配 [HeroBentoTile] / [HeroStatStrip] / [HeroBadge] / [HeroActionPill] 使用。
  */
 @Composable
 fun HeroCarousel(
@@ -99,6 +107,7 @@ fun HeroCarousel(
     CloseCard()
     val c = Clear.colors
     val reduceMotion = Clear.reduceMotion
+    val lowPower = Clear.lowPower
     val pager = rememberPagerState(pageCount = { pages.size })
     val dragging by pager.interactionSource.collectIsDraggedAsState()
     var autoPaused by rememberSaveable { mutableStateOf(false) }
@@ -117,8 +126,8 @@ fun HeroCarousel(
     }
 
     // 仅以配置与拖拽状态为键，避免 animateScrollToPage 自身推进 currentPage / isScrollInProgress 时自取消动画
-    LaunchedEffect(windowFocused, reduceMotion, autoPaused, dragging, pages.size, autoRotateMillis) {
-        if (!windowFocused || pages.size <= 1 || autoRotateMillis <= 0L || reduceMotion || autoPaused || dragging) {
+    LaunchedEffect(windowFocused, reduceMotion, lowPower, autoPaused, dragging, pages.size, autoRotateMillis) {
+        if (!windowFocused || pages.size <= 1 || autoRotateMillis <= 0L || reduceMotion || lowPower || autoPaused || dragging) {
             return@LaunchedEffect
         }
         while (true) {
