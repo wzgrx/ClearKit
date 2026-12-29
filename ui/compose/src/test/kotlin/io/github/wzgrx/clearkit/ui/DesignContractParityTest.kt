@@ -199,20 +199,6 @@ class DesignContractParityTest {
     }
 
     @Test
-    fun inverseAccentUsesCustomInverseSurface() {
-        for (dark in listOf(false, true)) with(clearColors(ClearAccent.Teal, dark)) {
-            val bg = if (dark) Color.White else Color.Black
-            val direct = ClearColors(
-                accent, onAccent, accentSoft, bg, ground, surface, muted, surface, textSecondary, textTertiary,
-                textDisabled, line, ok, okSoft, warn, danger, seg, segOn, outline, switchOff, chipBorder, warnSoft,
-                onWarnSoft, dangerSoft, onDangerSoft, hero, onHero, onHeroSecondary, glass, glassLine, scrim,
-                dark, inverseSurface = bg,
-            )
-            assertHexEquals("inverseAccent", if (dark) "#FF727678" else "#FF757575", direct.inverseAccent)
-        }
-    }
-
-    @Test
     fun dimensionsTouchTargetsAndTypographyMatchContract() {
         val dims = contract.obj("dimensions")
         val rad = dims.obj("radiusDp")

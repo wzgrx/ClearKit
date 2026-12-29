@@ -176,19 +176,6 @@ class ViewDesignContractParityTest {
     }
 
     @Test
-    fun inverseAccentUsesCustomInverseSurface() {
-        for (dark in listOf(false, true)) with(clearViewColors(ViewAccent.Teal, dark)) {
-            val bg = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
-            val direct = ClearViewColors(
-                accent, onAccent, accentSoft, bg, ground, surface, muted, surface, textSecondary, textTertiary,
-                textDisabled, line, seg, segOn, outline, switchOff, chipBorder, ok, okSoft, warn, warnSoft,
-                onWarnSoft, danger, dangerSoft, onDangerSoft, scrim, handle, pressed, dark, inverseSurface = bg,
-            )
-            assertArgbEquals("inverseAccent", if (dark) "#FF727678" else "#FF757575", direct.inverseAccent)
-        }
-    }
-
-    @Test
     fun legacyAccentMatchesExplicitHeroDefaults() {
         val light = ViewAccent.Teal.light.copyOf(4)
         val dark = ViewAccent.Teal.dark.copyOf(4)

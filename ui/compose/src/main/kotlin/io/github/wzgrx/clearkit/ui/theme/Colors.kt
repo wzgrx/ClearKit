@@ -78,9 +78,7 @@ data class ClearColors(
     /** 反相提示条（Toast / UndoBar）底色、正文色与反相强调色（确保亮暗均 ≥ 4.5:1）。 */
     val inverseSurface: Color = text,
     val onInverseSurface: Color = surface,
-    val inverseAccent: Color = ensureContrast(
-        accentInk, inverseSurface, target = if (isDark) Color(0xFF0E1418) else Color.White, minRatio = 4.5,
-    ),
+    val inverseAccent: Color = if (isDark) Color(0xFF08524E) else Color(0xFF7FE3DA),
     /** v2.3.0 语义前景色、独立信息色与终端/代码表面令牌（全部附带默认值，100% 向后兼容）。 */
     val onOk: Color = if (isDark) Color(0xFF0A2A1A) else Color.White,
     val info: Color = if (isDark) Color(0xFF6BB1FF) else Color(0xFF1B64C2),

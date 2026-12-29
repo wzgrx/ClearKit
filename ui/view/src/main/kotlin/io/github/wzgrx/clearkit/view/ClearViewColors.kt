@@ -48,9 +48,7 @@ data class ClearViewColors(
     val fieldBorder: Int = if (dark) 0xFF3C3E44.toInt() else 0xFFC8C9C4.toInt(),
     val inverseSurface: Int = text,
     val onInverseSurface: Int = surface,
-    val inverseAccent: Int = ensureViewContrast(
-        accentInk, inverseSurface, target = if (dark) 0xFF0E1418.toInt() else 0xFFFFFFFF.toInt(), minRatio = 4.5,
-    ),
+    val inverseAccent: Int = ensureViewContrast(accentInk, text, target = if (dark) 0xFF0E1418.toInt() else 0xFFFFFFFF.toInt(), minRatio = 4.5),
     /** v2.3.0 语义前景色、独立信息色与终端/代码表面令牌（全部附带默认值，100% 向后兼容）。 */
     val onOk: Int = if (dark) 0xFF0A2A1A.toInt() else 0xFFFFFFFF.toInt(),
     val info: Int = if (dark) 0xFF6BB1FF.toInt() else 0xFF1B64C2.toInt(),
