@@ -1,12 +1,12 @@
 # ClearKit · 净界家族统一 UI 库与模块工具包
 
-[![版本](https://img.shields.io/badge/version-v2.9.0-0B6E69)](CHANGELOG.md)
+[![版本](https://img.shields.io/badge/version-v2.10.0-0B6E69)](CHANGELOG.md)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF)](.github/workflows/ci.yml)
 [![Android](https://img.shields.io/badge/Android-9%2B%20(API%2028–37.2)-3DDC84)](#工具链与环境)
-[![Compose Stability](https://img.shields.io/badge/Compose%20Stability-100%25%20(82%2F82)-2EA043)](#独立陈列馆本地门禁与真机验收)
+[![Compose Stability](https://img.shields.io/badge/Compose%20Stability-100%25%20(83%2F83)-2EA043)](#独立陈列馆本地门禁与真机验收)
 [![libxposed](https://img.shields.io/badge/libxposed-API%20102-A95728)](docs/references.md)
 
-> 当前版本 **v2.9.0**（2026-12-20）· 完整变更记录见 [CHANGELOG.md](CHANGELOG.md) · 外部接入指南见 [docs/13-consumer-integration.md](docs/13-consumer-integration.md)。
+> 当前版本 **v2.10.0**（2026-12-29）· 完整变更记录见 [CHANGELOG.md](CHANGELOG.md) · 外部接入指南见 [docs/13-consumer-integration.md](docs/13-consumer-integration.md)。
 
 **ClearKit** 是「净界」系列 Android / LSPosed 模块家族的**双端共用界面库、可视化陈列馆、设计规范、脚手架模板与自动化工程工具集**——同一套 G² 连续圆角、WCAG AA 自动对比配色、120Hz 弹簧动效与交互语言，无缝贯穿 **App 端 Jetpack Compose** 与 **宿主端零依赖纯 View**。
 
@@ -14,12 +14,12 @@
 
 ---
 
-## v2.9.0 核心亮点
+## v2.10.0 核心亮点
 
-- **双端日志组件都支持容量显示和清空**。Compose 的 `ClearLogViewer` 传入 `ClearLogMaintenance` 后还可导出日志，宿主端的 `HostUi.manageableLogBlock` 提供一键复制。三个[实验 API](docs/api-lifecycle.md) 均可按需启用，旧调用保持原样。
-- **宿主进度胶囊按 Activity 引用隔离**，避免哈希碰撞导致跨窗口误关。复制超长日志时自动截断并附提示，系统拒绝写入时显示“复制失败”。
-- **`HeroCarousel` 缩页后自动回到有效页**，清空列表后也能重新加载。Compose Release 编译报告为 **82/82 stable、179/179 skippable**。
-- **新模块模板升级至 DexAdapt `0.21.0`**，对应提交见 [dexadapt.commit](starter/gradle/dexadapt.commit)。
+- **构建与门禁全面现代化**：根构建启用 `-Werror`、类型化 Configuration Cache 任务（`org.gradle.configuration-cache=true`）、按公开类比对的 `checkBinaryAbi`、JDK 27 `--enable-native-access=ALL-UNNAMED`；依赖升级至 Activity Compose `1.13.1`、Backdrop `2.0.2`、`androidx.test.ext:junit` `1.3.0`、UIAutomator `2.4.1`，CI Actions 升级至 `v6/v7` 并补齐 Compose 稳定性与 Pure View AAR 边界步骤；精简 `starter/` 冗余依赖并移除旧 Xposed 82 仓库，DexAdapt 升级至 `0.23.0`。
+- **双端配色、拼音与并发引擎加固**：修复 `Rose` 浅色 `onHeroSecondary` 对比度（`#FFFCFD`，`4.53:1`）及高对比度模式 `7:1` WCAG AAA 状态卡自适应深化，引入 256 项 sRGB 亮度查表；双端拼音匹配支持连续汉字整段转写多音字上下文、无汉字快速路径、512 字符缓存上限与 `@JvmOverloads`；加固 `HostAsyncTaskRunner`、`HostProgressCoordinator`、`HostFloatingLifecycle`、`HostFloatingPositionStore`、`HostActivityDestroyWatcher`、`HostWindowLifetime`、`HostBackDispatcherCompat`、`HostTouchRegistry`、`HostMotionPolicy`（新增省电模式广播观测）、`HostContextIsolation`（API 30+ 优先非废弃显示接口）、`Navigator` 与 `ClearMotion`。
+- **Compose 视觉、边到边 Insets 与低功耗对齐**：`ClearTheme` 根部共享 `LocalGlassAvailable` 消除 N 份重复系统监听；修复 `ClearSheet` / `ClearLazySheet` / `BottomActions` 的 IME+导航条双倍底距；补齐 `ClearShell` / `GlassNavRail` / `GlassTabBar` / `PageFrame` / `LazyPageFrame` 横屏 `displayCutout` 避让；`ClearLinearProgress` 与 `HeroCarousel` 尊重 `Clear.lowPower` 并修正高亮数值对比度；`PageStack` 切换 G² 连续圆角裁剪并按 `entryId` 隔离存储键；新增 4 项 `@ClearExperimentalApi`（`ClearCompactField(TextFieldState)`、`ClearSearchField(TextFieldState)`、`rememberSystemHighContrast()`、`HostFloatingColdStart.retryForWindowTokenManaged()`），Compose 稳定性 **83/83 (100%)、skippable 182/182 (100%)**，零 API/ABI 破坏。
+- **陈列馆重构与测试现代化**：`CatalogActivity` 动态同步浅/深色系统栏，`CatalogApp.kt`（1,746 行）拆分为 5 个职责文件，测试全面迁移至 Compose UI Test `v2`（仅保留 1 处 Robolectric API 35 焦点回归豁免注释），68 张像素黄金图全绿并通过视觉核验。
 
 ---
 
@@ -174,7 +174,7 @@ ClearKit/
 │   ├── compose/                             :clearkit-ui（100% 稳定 120Hz Jetpack Compose 组件库与单测）
 │   └── view/                                :clearkit-view（零 AndroidX / 零 Compose / 零 R 纯 View 宿主套件与单测）
 ├── catalog/                                 :catalog 陈列馆 App、68 张严格黄金图、700 项规模基准与 120Hz 真机 androidTest
-├── starter/                                 新模块工程骨架（零宿主硬编码，锁定 DexAdapt 0.21.0）
+├── starter/                                 新模块工程骨架（零宿主硬编码，锁定 DexAdapt 0.23.0）
 ├── tools/
 │   ├── new_module.py / svg2vector.py        新模块脚手架与 SVG → VectorDrawable 批量转换器
 │   ├── check_api.py / api_policy.json       公开 Kotlin API 与实验期晋升/回溯治理门禁

@@ -1,5 +1,5 @@
 {
-  "version": "2.9.0",
+  "version": "2.10.0",
   "baselineVersion": "2.7.0",
   "bootstrapExceptions": [
     "io.github.wzgrx.clearkit.ui :: annotation class ClearExperimentalApi",
@@ -382,6 +382,42 @@
       "symbol": "io.github.wzgrx.clearkit.view.HostUi",
       "signature": "io.github.wzgrx.clearkit.view :: @ClearExperimentalApi HostUi.fun manageableLogBlock(lines: List<String>, title: String? = \"运行日志\", storageBadge: String? = null, maxHeightDp: Int = 260, copyable: Boolean = true, clearLabel: String = \"清空\", onCopy: ((String) -> Unit)? = null, onClear: (() -> Unit)? = null): LinearLayout",
       "since": "2.9.0",
+      "status": "EXPERIMENTAL",
+      "consumers": [],
+      "promotionEvidence": []
+    },
+    {
+      "module": "clearkit-ui",
+      "symbol": "io.github.wzgrx.clearkit.ui.components.ClearCompactField",
+      "signature": "io.github.wzgrx.clearkit.ui.components :: @ClearExperimentalApi @Composable fun ClearCompactField(state: TextFieldState, modifier: Modifier = Modifier, label: String? = null, placeholder: String = \"\", leadingIcon: ImageVector? = null, clearable: Boolean = true, lineLimits: TextFieldLineLimits = TextFieldLineLimits.SingleLine, monospace: Boolean = false, enabled: Boolean = true, readOnly: Boolean = false, isError: Boolean = false, supportingText: String? = null, inputTransformation: InputTransformation? = null, outputTransformation: OutputTransformation? = null, keyboardOptions: KeyboardOptions = KeyboardOptions.Default, onKeyboardAction: KeyboardActionHandler? = null, trailingActions: (@Composable RowScope.() -> Unit)? = null)",
+      "since": "2.10.0",
+      "status": "EXPERIMENTAL",
+      "consumers": [],
+      "promotionEvidence": []
+    },
+    {
+      "module": "clearkit-ui",
+      "symbol": "io.github.wzgrx.clearkit.ui.components.ClearSearchField",
+      "signature": "io.github.wzgrx.clearkit.ui.components :: @ClearExperimentalApi @Composable fun ClearSearchField(state: TextFieldState, modifier: Modifier = Modifier, placeholder: String = \"搜索…\", enabled: Boolean = true, applyGutter: Boolean = false, onSearch: ((String) -> Unit)? = null, trailingActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null)",
+      "since": "2.10.0",
+      "status": "EXPERIMENTAL",
+      "consumers": [],
+      "promotionEvidence": []
+    },
+    {
+      "module": "clearkit-ui",
+      "symbol": "io.github.wzgrx.clearkit.ui.motion.rememberSystemHighContrast",
+      "signature": "io.github.wzgrx.clearkit.ui.motion :: @ClearExperimentalApi @Composable fun rememberSystemHighContrast(): Boolean",
+      "since": "2.10.0",
+      "status": "EXPERIMENTAL",
+      "consumers": [],
+      "promotionEvidence": []
+    },
+    {
+      "module": "clearkit-view",
+      "symbol": "io.github.wzgrx.clearkit.view.HostFloatingColdStart",
+      "signature": "io.github.wzgrx.clearkit.view :: @ClearExperimentalApi HostFloatingColdStart.fun retryForWindowTokenManaged(key: K, generation: Long, delaysMs: LongArray = TOKEN_RETRY_DELAYS_MS, isReady: () -> Boolean, onReady: () -> Closeable?)",
+      "since": "2.10.0",
       "status": "EXPERIMENTAL",
       "consumers": [],
       "promotionEvidence": []

@@ -1,5 +1,22 @@
 # 更新日志
 
+## 2.10.0（2026-12-29）
+
+### 构建治理、双端引擎加固、边到边视觉与零破坏 API 升级（0 BREAKING）
+- **CK210-01 构建、配置缓存、CI 与依赖现代化**：
+  - 根构建零侵入启用 `-Werror`（支持 `-Pclearkit.werror=false` 开关，不改动 `ui/*/build.gradle.kts`），将 `verifyComposeStability`、`updateBinaryAbi`、`checkBinaryAbi`、`verifyExternalConsumers` 迁移为 Configuration-Cache 安全类型化 `DefaultTask` 并启用 `org.gradle.configuration-cache=true`；修复 `cleanTmpConsumerMaven` 与实际 `PublishToMavenRepository` 任务的并行竞态；`verifyComposeStability` 移除 `*Node`/`*Element` 豁免并校验 CSV 表头与非零计数；`checkBinaryAbi` 升级为按公开类逐类比对；为 `:catalog` 与 `starter/` Robolectric 测试补齐 JDK 27 `--enable-native-access=ALL-UNNAMED`。
+  - 根依赖升级至 `activityCompose 1.13.1`、`backdrop 2.0.2`、`androidx.test.ext:junit 1.3.0`、`uiautomator 2.4.1`，移除根目录未用条目；`.github/workflows/ci.yml` 升级至 Actions `v6/v7` 并补齐 Linux/Windows 的 `check_compose_stability.py` 与 `check_view_boundary.py --require-aar` 步骤；`tools/new_module.py` 对齐 WCAG 2.1 阈值 `0.04045`；清理过时的 `docs/TOOLCHAIN-2026-11-26.md` 与空目录 `templates/android/`。
+  - 精简 `starter/`：移除旧 Xposed 82 Maven 仓库（`api.xposed.info`）、未使用 `ksp` 插件及 17 项冗余业务依赖，DexAdapt 升级至 `0.23.0`（`ca464ea`）并同步 `activityCompose 1.13.1`、`backdrop 2.0.2`、`coreKtx 1.20.0`，修正 `Setting.kt` 失效 KDoc。
+- **CK210-02 双端色板、拼音与并发状态机加固**：
+  - 修复 `Rose` 浅色 `onHeroSecondary` 对比度不足（`#FFDCE7` `3.66:1` → `#FFFCFD` `4.53:1`）及 `highContrast = true` 下中灰 `#777777`/预设状态卡无法达到 WCAG AAA `7:1` 的问题，统一双端 256 项 sRGB 线性化查表与背景亮度缓存；冻结 `ClearColors`/`ClearViewColors` 主构造函数保证 100% 二进制与源码向后兼容。
+  - 双端拼音匹配器升级连续汉字整段转写保留多音字上下文、无汉字快速路径、512 字符缓存上限、锁内缓存发布、预编译分隔正则与无冗余分配，移除旧 BMP-only 内部垫片，为 `ClearPinyinMatcher.scoreMatch` 补齐 `@JvmOverloads`。
+  - 加固 `HostAsyncTaskRunner`（启动期重入销毁与异常统一回滚、拒绝投递即时结算、取消后清空队列载荷引用）、`HostProgressCoordinator`（跨 `reset()` 单调计数与 `HostToast` 刷新失败回滚）、`HostFloatingLifecycle`（临时认领失败回滚、取消钩子释放、新增 `@ClearExperimentalApi retryForWindowTokenManaged`）、`HostFloatingPositionStore`（严格校验与 `NOFOLLOW_LINKS` 原子写）、`HostActivityDestroyWatcher`（消除 `WeakHashMap` 引用环与注册后销毁复检）、`HostWindowLifetime`（单锁 `DISPOSED` 吸收态）、`HostBackDispatcherCompat`/`HostBackRegistration`（离窗重绑、后台注销原子立即失效与跨源去重）、`HostTouchRegistry`（手势世代序列校验与同步计数）、`HostMotionPolicy`（新增省电模式广播观测与原子解绑）、`HostContextIsolation`（API 30+ 优先非废弃显示接口）、`Navigator`/`UnsavedGuard`（弹窗触发时刻锁定 `entryId`、栈修订号恢复守卫）与 `ClearMotion`（双 `ContentObserver` 独立注册注销并释清引用）。
+- **CK210-03 Compose 视觉、Insets、低功耗、新实验 API 与陈列馆重构**：
+  - `ClearTheme` 根部共享 `LocalGlassAvailable` 并静态化 `motionProviders`，消除组件级重复系统监听与重组分配；`HueTile`/`IconTile` 命中预分配单例零重组分配；`PageStack` 切换 G² 连续曲率裁剪并按 `entryId` 隔离 `PageStoreKey`；刷新双端 `baseline-prof.txt` 移除失效 `PinyinMatcherKt`。
+  - 修复 `ClearSheet` / `ClearLazySheet` / `BottomActions` 的 IME+导航条双倍底距，移除 `Dialogs.kt` 冗余 `.imePadding()`，为 `ClearShell` / `GlassNavRail` / `GlassTabBar` / `PageFrame` / `LazyPageFrame` 补齐横屏 `displayCutout` 避让；`Sheets.kt` 迁移至 M3 1.5 非废弃 `rememberBottomSheetState`；`ClearLinearProgress` 与 `HeroCarousel` 尊重 `Clear.lowPower` 并修正 `heroHighlightStatColor` WCAG AA 对比度。
+  - 新增 3 项 Compose `@ClearExperimentalApi`：`rememberSystemHighContrast()`、`ClearCompactField(state: TextFieldState, ...)`、`ClearSearchField(state: TextFieldState, ...)`，全量登记于 `tools/api_policy.json`；Compose 稳定性 **83/83 (100%)、skippable 182/182 (100%)**。
+  - `CatalogActivity` 动态同步浅/深色系统栏，`CatalogApp.kt`（1,746 行）拆分为 5 个文件；测试迁移至 Compose UI Test `v2`（消除全部 `androidTest` `-Werror` 警告），刷新并视觉核验 `03_foundation_palette_light_high_contrast.png` 黄金图（68/68 全绿）。
+
 ## 2.9.0（2026-12-20）
 
 - **CK29-01** 宿主进度胶囊按 Activity 引用分配独立槽位，并用递增的 64 位标识隔离复用槽位前后的请求。两端复制超长内容时保留完整字符并提示截断，获取剪贴板服务或写入失败时跳过成功回调。
