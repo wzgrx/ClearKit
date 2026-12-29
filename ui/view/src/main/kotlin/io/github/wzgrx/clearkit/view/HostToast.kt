@@ -195,8 +195,12 @@ object HostToast {
     }
 
     private fun scheduleProgressFlush(slotKey: Long) {
-        runOnMain {
+        if (Looper.getMainLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {
             flushProgressSlotOnMain(slotKey)
+        } else {
+            coordinator.postFlush(slotKey) {
+                main.post { flushProgressSlotOnMain(slotKey) }
+            }
         }
     }
 
@@ -676,7 +680,9 @@ object HostToast {
             }
             if (!needReflush) return
         }
-        main.post { flushProgressSlotOnMain(slotKey) }
+        coordinator.postFlush(slotKey) {
+            main.post { flushProgressSlotOnMain(slotKey) }
+        }
     }
 
     private fun closeDisplayIdentityOnMain(identity: HostProgressCoordinator.DisplayIdentity<Long>) {

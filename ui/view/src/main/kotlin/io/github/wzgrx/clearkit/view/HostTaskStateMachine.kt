@@ -33,6 +33,7 @@ internal class HostTaskStateMachine {
 
     private val lock = Any()
     private var current: State = State.CREATED
+    private var pendingDelivery: HostCallbackScheduler.ClearableTask? = null
 
     val state: State get() = synchronized(lock) { current }
 
@@ -60,8 +61,9 @@ internal class HostTaskStateMachine {
         true
     }
 
-    fun markResultPending(): Boolean = synchronized(lock) {
+    fun markResultPending(delivery: HostCallbackScheduler.ClearableTask): Boolean = synchronized(lock) {
         if (current != State.RUNNING && current != State.QUEUED) return@synchronized false
+        pendingDelivery = delivery
         current = State.RESULT_PENDING
         true
     }
@@ -77,6 +79,9 @@ internal class HostTaskStateMachine {
             return@synchronized false
         }
         current = terminal
+        // 即使消息已经出队或调度器不支持撤销，也不再持有结果或异常。
+        pendingDelivery?.clear()
+        pendingDelivery = null
         true
     }
 }

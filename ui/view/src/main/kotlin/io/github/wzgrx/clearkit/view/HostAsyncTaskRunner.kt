@@ -6,8 +6,8 @@ import java.util.concurrent.Callable
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executor
 import java.util.concurrent.FutureTask
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeoutException
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -32,10 +32,10 @@ object HostAsyncTaskRunner {
         ): ProgressTokenOwner?
 
         fun watchDestroy(activity: Activity, onDestroy: () -> Unit): () -> Unit
-        fun postDelivery(token: Any, action: () -> Unit)
+        fun postDelivery(token: Any, task: HostCallbackScheduler.ClearableTask): Boolean
         fun cancelDelivery(token: Any)
-        fun postCleanup(action: () -> Unit)
-        fun scheduleTimeout(token: Any, timeoutMs: Long, action: () -> Unit)
+        fun postCleanup(action: () -> Unit): Boolean
+        fun scheduleTimeout(token: Any, timeoutMs: Long, action: () -> Unit): Boolean
         fun cancelTimeout(token: Any)
         fun onCallbackError(error: Throwable)
     }
@@ -62,25 +62,18 @@ object HostAsyncTaskRunner {
         override fun watchDestroy(activity: Activity, onDestroy: () -> Unit): () -> Unit =
             HostActivityDestroyWatcher.watch(activity, onDestroy)
 
-        override fun postDelivery(token: Any, action: () -> Unit) {
-            HostCallbackScheduler.postOnMain(token = token, delayMs = 0L, action = action)
-        }
+        override fun postDelivery(token: Any, task: HostCallbackScheduler.ClearableTask): Boolean =
+            HostCallbackScheduler.postClearable(token, 0L, task)
 
         override fun cancelDelivery(token: Any) {
             HostCallbackScheduler.cancelToken(token)
         }
 
-        override fun postCleanup(action: () -> Unit) {
-            if (HostCallbackScheduler.isMainThread()) {
-                action()
-            } else {
-                HostCallbackScheduler.postOnMain(token = null, delayMs = 0L, action = action)
-            }
-        }
+        override fun postCleanup(action: () -> Unit): Boolean =
+            HostCallbackScheduler.postOnMain(action = action)
 
-        override fun scheduleTimeout(token: Any, timeoutMs: Long, action: () -> Unit) {
+        override fun scheduleTimeout(token: Any, timeoutMs: Long, action: () -> Unit): Boolean =
             HostCallbackScheduler.postOnMain(token = token, delayMs = timeoutMs, action = action)
-        }
 
         override fun cancelTimeout(token: Any) {
             HostCallbackScheduler.cancelToken(token)
@@ -175,14 +168,13 @@ object HostAsyncTaskRunner {
         private val activityRef = WeakReference(activity)
         private val deliveryToken = Any()
         private val timeoutToken = Any()
-        private val resourcesReleased = AtomicBoolean(false)
 
         private val workRef = AtomicReference<((HostTaskScope) -> T)?>(work)
         private val successRef = AtomicReference<((T) -> Unit)?>(onSuccess)
         private val failureRef = AtomicReference<((Throwable) -> Unit)?>(onFailure)
         private val progressRef = AtomicReference<ProgressTokenOwner?>(null)
         private val unwatchRef = AtomicReference<(() -> Unit)?>(null)
-        private val futureRef = AtomicReference<FutureTask<T>?>(null)
+        private val futureRef = AtomicReference<FutureTask<Unit>?>(null)
 
         private val scope = object : HostTaskScope {
             override val isCancelled: Boolean
@@ -220,220 +212,148 @@ object HostAsyncTaskRunner {
         ) {
             stateMachine.markQueued()
 
-            val selfRef = WeakReference(this)
-            val unwatch = env.watchDestroy(activity) {
-                selfRef.get()?.terminateDestroyed()
-            }
-            unwatchRef.set(unwatch)
+            try {
+                val selfRef = WeakReference(this)
+                unwatchRef.set(env.watchDestroy(activity) { selfRef.get()?.terminateDestroyed() })
+                // 注册或挂载期间可能同步触发销毁，终态清理此时还拿不到刚返回的资源。
+                if (isDone) {
+                    unwatchRef.getAndSet(null)?.invoke()
+                    return
+                }
+                progressRef.set(env.openProgress(activity, colors, label, tone))
+                if (isDone) {
+                    progressRef.getAndSet(null)?.close()
+                    return
+                }
 
-            val owner = env.openProgress(activity, colors, label, tone)
-            progressRef.set(owner)
-
-            val task = object : FutureTask<T>(Callable { executeWork() }) {
-                override fun setException(t: Throwable) {
-                    super.setException(t)
-                    if (t is VirtualMachineError || t is ThreadDeath) {
-                        terminateFatalError()
-                        throw t
+                val task = object : FutureTask<Unit>(Callable { executeWork() }) {
+                    override fun setException(t: Throwable) {
+                        super.setException(t)
+                        if (t is VirtualMachineError || t is ThreadDeath) {
+                            terminateFatalError()
+                            throw t
+                        }
+                        terminateWithoutCallback(HostTaskStateMachine.State.FAILURE, mayInterrupt = false)
                     }
-                    // 兜底保障任何意外未入终态的异常均不会把状态机永久卡死在 QUEUED/RUNNING（B1-P1-06）
-                    if (!stateMachine.isDone && stateMachine.state != HostTaskStateMachine.State.RESULT_PENDING) {
-                        if (stateMachine.markResultPending()) {
-                            dispatchFailureResult(t)
-                        } else {
-                            releaseResourcesOnCleanupChannel()
+
+                    override fun done() {
+                        if (isCancelled) {
+                            terminateWithoutCallback(HostTaskStateMachine.State.CANCELLED, mayInterrupt = false)
                         }
                     }
                 }
+                futureRef.set(task)
+                if (isDone) {
+                    futureRef.getAndSet(null)?.cancel(false)
+                    return
+                }
 
-                override fun done() {
-                    if (isCancelled) {
+                // 有界超时强持有控制器，即使执行器静默丢弃任务也能回收进度。
+                val scheduled = env.scheduleTimeout(timeoutToken, timeoutMs) { terminateTimeout(timeoutMs) }
+                if (isDone) {
+                    env.cancelTimeout(timeoutToken)
+                    return
+                }
+                if (!scheduled) throw RejectedExecutionException("主线程拒绝调度任务超时")
+                executor.execute(task)
+            } catch (e: Throwable) {
+                when (e) {
+                    is VirtualMachineError, is ThreadDeath -> {
+                        terminateFatalError()
+                        throw e
+                    }
+                    is InterruptedException -> {
+                        Thread.currentThread().interrupt()
                         terminateWithoutCallback(HostTaskStateMachine.State.CANCELLED, mayInterrupt = false)
                     }
+                    else -> terminateRejected(e)
                 }
-            }
-            futureRef.set(task)
-
-            // B1-P1-05：由有界超时调度强锚定控制器（控制器本身仍弱持有 Activity），
-            // 确保即使外部 Executor 静默丢弃任务且调用方未保存句柄，超时回调与进度清理仍 100% 必达；
-            // 任意终态释放路径均取消 timeoutToken 立即解除锚定。
-            env.scheduleTimeout(timeoutToken, timeoutMs) {
-                terminateTimeout(timeoutMs)
-            }
-
-            try {
-                executor.execute(task)
-            } catch (e: VirtualMachineError) {
-                terminateFatalError()
-                throw e
-            } catch (e: ThreadDeath) {
-                terminateFatalError()
-                throw e
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                terminateWithoutCallback(HostTaskStateMachine.State.CANCELLED, mayInterrupt = false)
-            } catch (e: Exception) {
-                terminateRejected(e)
-            } catch (e: Error) {
-                terminateRejected(e)
             }
         }
 
-        private fun executeWork(): T {
-            // 禁止在主线程执行后台任务（拦截直接执行器或 CallerRunsPolicy）
-            if (env.isMainThread()) {
-                val err = IllegalStateException("HostAsyncTaskRunner 禁止在主线程执行后台任务（请勿使用直接执行器或 CallerRunsPolicy）")
-                dispatchFailureResult(err)
-                throw err
-            }
-            if (!stateMachine.markRunning()) {
-                releaseResourcesOnCleanupChannel()
-                throw CancellationException("任务在启动前已终止")
-            }
-            val fn = workRef.getAndSet(null)
-            if (fn == null || stateMachine.isDone) {
-                releaseResourcesOnCleanupChannel()
-                throw CancellationException("任务已终止")
-            }
-            return try {
-                val result = fn(scope)
-                if (Thread.currentThread().isInterrupted) {
-                    terminateWithoutCallback(HostTaskStateMachine.State.CANCELLED, mayInterrupt = false)
-                    throw CancellationException("任务执行期间线程被中断")
+        private fun executeWork() {
+            if (!stateMachine.markRunning()) return
+            val fn = workRef.getAndSet(null) ?: return
+            if (isDone) return
+            val result = try {
+                check(!env.isMainThread()) {
+                    "HostAsyncTaskRunner 禁止在主线程执行后台任务（请勿使用直接执行器或 CallerRunsPolicy）"
                 }
-                if (stateMachine.markResultPending()) {
-                    dispatchSuccessResult(result)
-                } else {
-                    releaseResourcesOnCleanupChannel()
-                }
-                result
-            } catch (e: VirtualMachineError) {
-                terminateFatalError()
-                throw e
-            } catch (e: ThreadDeath) {
-                terminateFatalError()
-                throw e
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                terminateWithoutCallback(HostTaskStateMachine.State.CANCELLED, mayInterrupt = false)
-                throw CancellationException("任务被中断").apply { initCause(e) }
-            } catch (e: CancellationException) {
-                terminateWithoutCallback(HostTaskStateMachine.State.CANCELLED, mayInterrupt = false)
-                throw e
-            } catch (e: Exception) {
-                if (stateMachine.markResultPending()) {
-                    dispatchFailureResult(e)
-                } else {
-                    releaseResourcesOnCleanupChannel()
-                }
-                throw e
-            } catch (e: Error) {
-                // 非致命 Error（如 AssertionError / LinkageError）明确推进状态机进入失败投递，绝不悬挂或误归类为超时（B1-P1-06）
-                if (stateMachine.markResultPending()) {
-                    dispatchFailureResult(e)
-                } else {
-                    releaseResourcesOnCleanupChannel()
-                }
-                throw e
-            }
-        }
-
-        private fun dispatchSuccessResult(value: T) {
-            env.postDelivery(deliveryToken) {
-                val act = activityRef.get()
-                if (!env.isActivityAlive(act)) {
-                    terminateDestroyed()
-                    return@postDelivery
-                }
-                if (!stateMachine.tryComplete(HostTaskStateMachine.State.SUCCESS)) {
-                    releaseResourcesOnCleanupChannel()
-                    return@postDelivery
-                }
-                val callback = clearCallbacksAndTakeSuccess()
-                releaseResourcesDirect()
-                if (callback != null) {
-                    try {
-                        callback(value)
-                    } catch (e: VirtualMachineError) {
-                        throw e
-                    } catch (e: ThreadDeath) {
-                        throw e
-                    } catch (e: Exception) {
-                        env.onCallbackError(e)
+                Result.success(fn(scope))
+            } catch (e: Throwable) {
+                when (e) {
+                    is VirtualMachineError, is ThreadDeath -> throw e
+                    is InterruptedException, is CancellationException -> {
+                        if (e is InterruptedException) Thread.currentThread().interrupt()
+                        terminateWithoutCallback(HostTaskStateMachine.State.CANCELLED, mayInterrupt = false)
+                        return
                     }
+                    else -> Result.failure(e)
                 }
             }
-        }
-
-        private fun dispatchFailureResult(error: Throwable) {
-            env.postDelivery(deliveryToken) {
-                val act = activityRef.get()
-                if (!env.isActivityAlive(act)) {
-                    terminateDestroyed()
-                    return@postDelivery
-                }
-                if (!stateMachine.tryComplete(HostTaskStateMachine.State.FAILURE)) {
-                    releaseResourcesOnCleanupChannel()
-                    return@postDelivery
-                }
-                val callback = clearCallbacksAndTakeFailure()
-                releaseResourcesDirect()
-                if (callback != null) {
-                    try {
-                        callback(error)
-                    } catch (e: VirtualMachineError) {
-                        throw e
-                    } catch (e: ThreadDeath) {
-                        throw e
-                    } catch (e: Exception) {
-                        env.onCallbackError(e)
-                    }
-                }
-            }
-        }
-
-        private fun terminateRejected(error: Throwable) {
-            if (!stateMachine.tryComplete(HostTaskStateMachine.State.REJECTED)) {
-                releaseResourcesDirect()
+            if (Thread.currentThread().isInterrupted) {
+                terminateWithoutCallback(HostTaskStateMachine.State.CANCELLED, mayInterrupt = false)
                 return
             }
-            futureRef.getAndSet(null)?.cancel(false)
-            val callback = clearCallbacksAndTakeFailure()
-            releaseResourcesDirect()
-            if (callback != null && env.isActivityAlive(activityRef.get())) {
+
+            val delivery = HostCallbackScheduler.ClearableTask { deliverResult(result) }
+            if (!stateMachine.markResultPending(delivery)) return
+            var accepted = false
+            try {
+                accepted = env.postDelivery(deliveryToken, delivery)
+            } finally {
+                if (!accepted) {
+                    terminateWithoutCallback(HostTaskStateMachine.State.REJECTED, mayInterrupt = false)
+                } else if (isDone) {
+                    // 取消可能早于实际入队，此时消息的闭包已由状态机清空。
+                    env.cancelDelivery(deliveryToken)
+                }
+            }
+        }
+
+        private fun deliverResult(result: Result<T>) {
+            if (!env.isActivityAlive(activityRef.get())) {
+                terminateDestroyed()
+                return
+            }
+            val terminal = if (result.isSuccess) HostTaskStateMachine.State.SUCCESS else HostTaskStateMachine.State.FAILURE
+            if (stateMachine.tryComplete(terminal)) finishWithResult(result)
+        }
+
+        private fun finishWithResult(result: Result<T>) {
+            workRef.set(null)
+            val success = successRef.getAndSet(null)
+            val failure = failureRef.getAndSet(null)
+            releaseResources()
+            fun notifyResult() {
+                if (!env.isActivityAlive(activityRef.get())) return
                 try {
-                    callback(error)
-                } catch (e: VirtualMachineError) {
-                    throw e
-                } catch (e: ThreadDeath) {
-                    throw e
+                    val error = result.exceptionOrNull()
+                    if (error == null) success?.invoke(result.getOrThrow()) else failure?.invoke(error)
                 } catch (e: Exception) {
                     env.onCallbackError(e)
                 }
             }
+            if (env.isMainThread()) {
+                notifyResult()
+            } else {
+                val delivery = HostCallbackScheduler.ClearableTask(::notifyResult)
+                if (!env.postDelivery(deliveryToken, delivery)) delivery.clear()
+            }
+        }
+
+        private fun terminateRejected(error: Throwable) {
+            if (!stateMachine.tryComplete(HostTaskStateMachine.State.REJECTED)) return
+            futureRef.getAndSet(null)?.cancel(false)
+            env.cancelDelivery(deliveryToken)
+            finishWithResult(Result.failure(error))
         }
 
         private fun terminateTimeout(timeoutMs: Long) {
             if (!stateMachine.tryComplete(HostTaskStateMachine.State.TIMEOUT)) return
             futureRef.getAndSet(null)?.cancel(true)
             env.cancelDelivery(deliveryToken)
-            val callback = clearCallbacksAndTakeFailure()
-            releaseResourcesOnCleanupChannel()
-            if (callback != null && env.isActivityAlive(activityRef.get())) {
-                val err = TimeoutException("宿主异步任务超时（${timeoutMs}ms）")
-                env.postCleanup {
-                    if (!env.isActivityAlive(activityRef.get())) return@postCleanup
-                    try {
-                        callback(err)
-                    } catch (e: VirtualMachineError) {
-                        throw e
-                    } catch (e: ThreadDeath) {
-                        throw e
-                    } catch (e: Exception) {
-                        env.onCallbackError(e)
-                    }
-                }
-            }
+            finishWithResult(Result.failure(TimeoutException("宿主异步任务超时（${timeoutMs}ms）")))
         }
 
         private fun terminateDestroyed() {
@@ -451,7 +371,7 @@ object HostAsyncTaskRunner {
                 failureRef.set(null)
                 env.cancelDelivery(deliveryToken)
                 futureRef.getAndSet(null)?.cancel(mayInterrupt)
-                releaseResourcesOnCleanupChannel()
+                releaseResources()
             }
             return won
         }
@@ -463,34 +383,20 @@ object HostAsyncTaskRunner {
             cancel(mayInterruptIfRunning = true)
         }
 
-        private fun clearCallbacksAndTakeSuccess(): ((T) -> Unit)? {
-            workRef.set(null)
-            failureRef.set(null)
-            return successRef.getAndSet(null)
-        }
-
-        private fun clearCallbacksAndTakeFailure(): ((Throwable) -> Unit)? {
-            workRef.set(null)
-            successRef.set(null)
-            return failureRef.getAndSet(null)
-        }
-
         private fun terminateFatalError() {
-            stateMachine.tryComplete(HostTaskStateMachine.State.FAILURE)
-            releaseResourcesMinimal()
+            if (stateMachine.tryComplete(HostTaskStateMachine.State.FAILURE)) releaseResourcesMinimal()
         }
 
-        private fun releaseResourcesOnCleanupChannel() {
+        private fun releaseResources() {
             futureRef.set(null)
-            if (!resourcesReleased.compareAndSet(false, true)) return
+            env.cancelTimeout(timeoutToken)
             val owner = progressRef.getAndSet(null)
             val unwatch = unwatchRef.getAndSet(null)
-            env.cancelTimeout(timeoutToken)
-            env.postCleanup {
+            fun cleanup() {
                 try {
                     owner?.close()
                 } catch (_: Exception) {
-                    // 清理隔离普通异常。
+                    // 进度关闭失败也要注销监听。
                 }
                 try {
                     unwatch?.invoke()
@@ -498,23 +404,15 @@ object HostAsyncTaskRunner {
                     // 清理隔离普通异常。
                 }
             }
-        }
-
-        private fun releaseResourcesDirect() {
-            futureRef.set(null)
-            if (!resourcesReleased.compareAndSet(false, true)) return
-            val owner = progressRef.getAndSet(null)
-            val unwatch = unwatchRef.getAndSet(null)
-            env.cancelTimeout(timeoutToken)
-            try {
-                owner?.close()
-            } catch (_: Exception) {
-                // 清理隔离普通异常。
-            }
-            try {
-                unwatch?.invoke()
-            } catch (_: Exception) {
-                // 清理隔离普通异常。
+            if (env.isMainThread()) {
+                cleanup()
+            } else {
+                var accepted = false
+                try {
+                    accepted = env.postCleanup(::cleanup)
+                } finally {
+                    if (!accepted) cleanup()
+                }
             }
         }
 
@@ -522,8 +420,7 @@ object HostAsyncTaskRunner {
             workRef.set(null)
             successRef.set(null)
             failureRef.set(null)
-            futureRef.set(null)
-            if (!resourcesReleased.compareAndSet(false, true)) return
+            futureRef.getAndSet(null)?.cancel(false)
             try {
                 env.cancelDelivery(deliveryToken)
             } catch (_: Exception) {

@@ -4,8 +4,10 @@ import android.app.Activity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -17,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * CK28-02 `HostAsyncTaskRunner` 与 `HostTaskStateMachine` 全 18 项场景纯 JVM 单测套件。
+ * CK28-02 `HostAsyncTaskRunner` 与 `HostTaskStateMachine` 纯 JVM 单测套件。
  */
 @OptIn(ClearExperimentalApi::class)
 class HostAsyncTaskRunnerTest {
@@ -50,6 +52,11 @@ class HostAsyncTaskRunnerTest {
         val unwatchCount = AtomicInteger(0)
         val callbackErrors = ArrayList<Throwable>()
         var destroyTrigger: (() -> Unit)? = null
+        var onWatch: () -> Unit = {}
+        var onOpen: () -> Unit = {}
+        var onSchedule: () -> Boolean = { true }
+        var rejectPosts = false
+        var lastDelivery: HostCallbackScheduler.ClearableTask? = null
 
         private val deliveryQueue = ArrayDeque<Pair<Any, () -> Unit>>()
         private val cleanupQueue = ArrayDeque<() -> Unit>()
@@ -68,11 +75,13 @@ class HostAsyncTaskRunnerTest {
         ): ProgressTokenOwner {
             val owner = FakeOwner(ProgressToken((openedOwners.size + 1).toLong()))
             openedOwners.add(owner)
+            onOpen()
             return owner
         }
 
         override fun watchDestroy(activity: Activity, onDestroy: () -> Unit): () -> Unit {
             destroyTrigger = onDestroy
+            onWatch()
             val once = AtomicBoolean(false)
             return {
                 if (once.compareAndSet(false, true)) {
@@ -82,20 +91,27 @@ class HostAsyncTaskRunnerTest {
             }
         }
 
-        override fun postDelivery(token: Any, action: () -> Unit) {
-            synchronized(qLock) { deliveryQueue.addLast(token to action) }
+        override fun postDelivery(token: Any, task: HostCallbackScheduler.ClearableTask): Boolean {
+            lastDelivery = task
+            if (rejectPosts) return false
+            synchronized(qLock) { deliveryQueue.addLast(token to task::run) }
+            return true
         }
 
         override fun cancelDelivery(token: Any) {
             synchronized(qLock) { deliveryQueue.removeAll { it.first === token } }
         }
 
-        override fun postCleanup(action: () -> Unit) {
+        override fun postCleanup(action: () -> Unit): Boolean {
+            if (rejectPosts) return false
             synchronized(qLock) { cleanupQueue.addLast(action) }
+            return true
         }
 
-        override fun scheduleTimeout(token: Any, timeoutMs: Long, action: () -> Unit) {
+        override fun scheduleTimeout(token: Any, timeoutMs: Long, action: () -> Unit): Boolean {
+            if (!onSchedule()) return false
             synchronized(qLock) { timeoutQueue.addLast(token to action) }
+            return true
         }
 
         override fun cancelTimeout(token: Any) {
@@ -139,12 +155,117 @@ class HostAsyncTaskRunnerTest {
         val sm = HostTaskStateMachine()
         assertTrue(sm.markQueued())
         assertTrue(sm.markRunning())
-        assertTrue(sm.markResultPending())
+        assertTrue(sm.markResultPending(HostCallbackScheduler.ClearableTask {}))
         assertTrue(sm.tryComplete(HostTaskStateMachine.State.SUCCESS))
         assertFalse(sm.tryComplete(HostTaskStateMachine.State.FAILURE))
         assertFalse(sm.tryComplete(HostTaskStateMachine.State.CANCELLED))
         assertFalse(sm.tryComplete(HostTaskStateMachine.State.DESTROYED))
         assertTrue(sm.isDone)
+    }
+
+    @Test
+    fun destroyDuringStartupReleasesEvenResourcesReturnedAfterDestroy() {
+        repeat(3) { stage ->
+            val env = TestEnv()
+            val destroy = { env.destroyTrigger!!.invoke() }
+            when (stage) {
+                0 -> env.onWatch = destroy
+                1 -> env.onOpen = destroy
+                else -> env.onSchedule = { destroy(); true }
+            }
+            var submitted = false
+            val task = HostAsyncTaskRunner.submitInternal(
+                Activity(), Executor { submitted = true }, colors, "启动", 500L,
+                work = {}, onSuccess = { error("不应成功") }, onFailure = { error("不应失败") }, env = env,
+            )
+            assertTrue(task.isDone)
+            assertFalse(submitted)
+            assertNull(env.destroyTrigger)
+            assertEquals(1, env.unwatchCount.get())
+            assertEquals(if (stage == 0) 0 else 1, env.openedOwners.size)
+            env.openedOwners.forEach { assertEquals(1, it.closeCount.get()) }
+            assertEquals(0, env.pendingMessageCount())
+            assertTrue(env.callbackErrors.isEmpty())
+        }
+    }
+
+    @Test
+    fun startupFailureRollsBackWatcherAndProgressOnce() {
+        for (throws in listOf(false, true)) {
+            val env = TestEnv()
+            env.onSchedule = { if (throws) error("调度异常") else false }
+            val failures = mutableListOf<Throwable>()
+            val task = HostAsyncTaskRunner.submitInternal(
+                Activity(), Executor { throw AssertionError("不应提交") }, colors, "启动", 500L,
+                work = {}, onSuccess = {}, onFailure = { failures.add(it) }, env = env,
+            )
+            assertTrue(task.isDone)
+            assertTrue(if (throws) failures.single() is IllegalStateException else failures.single() is RejectedExecutionException)
+            assertEquals(1, env.unwatchCount.get())
+            assertEquals(1, env.openedOwners.single().closeCount.get())
+            assertEquals(0, env.pendingMessageCount())
+        }
+    }
+
+    @Test
+    fun rejectedDeliverySettlesSuccessAndFailureEvenIfCleanupPostFails() {
+        for (fail in listOf(false, true)) {
+            val env = TestEnv().apply { rejectPosts = true }
+            var callbacks = 0
+            val task = HostAsyncTaskRunner.submitInternal(
+                Activity(), Executor { Thread(it).apply { start(); join() } }, colors, "拒绝", 500L,
+                work = { if (fail) error("失败") else 42 },
+                onSuccess = { callbacks++ }, onFailure = { callbacks++ }, env = env,
+            )
+            assertTrue(task.isDone)
+            assertTrue(env.lastDelivery!!.isCancelled)
+            assertEquals(0, callbacks)
+            assertEquals(1, env.unwatchCount.get())
+            assertEquals(1, env.openedOwners.single().closeCount.get())
+            assertEquals(0, env.pendingMessageCount())
+        }
+    }
+
+    @Test
+    fun cancelledDeliveryReleasesPayloadEvenIfQueueRetainsMessage() {
+        val env = TestEnv()
+        lateinit var payload: WeakReference<ByteArray>
+        val task = HostAsyncTaskRunner.submitInternal(
+            Activity(), Executor { Thread(it).apply { start(); join() } }, colors, "取消", 500L,
+            work = { ByteArray(1024 * 1024).also { payload = WeakReference(it) } },
+            onSuccess = {}, onFailure = {}, env = env,
+        )
+        val retained = env.lastDelivery!!
+        assertNotNull(payload.get())
+        assertTrue(task.cancel(false))
+        repeat(4) { if (payload.get() != null) System.gc() }
+        assertNull(payload.get())
+        assertTrue(retained.isCancelled)
+    }
+
+    @Test
+    fun resetPreservesIdentitiesAndFailedFlushOnlyRollsBackItsOwnPost() {
+        val coordinator = HostProgressCoordinator<String>()
+        fun reserve() = coordinator.reserve("窗口", "任务", 0f, colors, HostToastTone.INFO, null, false)
+        val old = reserve()
+        val holder = coordinator.nextHolderIdentity()
+        coordinator.reset()
+        val fresh = reserve()
+        assertTrue(fresh.token.id > old.token.id && fresh.generation > old.generation)
+        assertTrue(coordinator.nextHolderIdentity() > holder)
+        assertFalse(coordinator.closeByToken(old.token).first)
+        fun update() = coordinator.update(fresh.token, "更新", 0.5f).third
+        assertFalse(coordinator.postFlush("窗口") { false })
+        assertTrue(update())
+        val failed = runCatching { coordinator.postFlush("窗口") { error("拒绝") } }
+        assertTrue(failed.exceptionOrNull() is IllegalStateException)
+        assertTrue(update())
+        assertFalse(coordinator.postFlush("窗口") {
+            assertTrue(coordinator.beginFlush("窗口") is HostProgressCoordinator.FlushPlan.Apply)
+            assertTrue(update())
+            false
+        })
+        assertFalse(update())
     }
 
     @Test

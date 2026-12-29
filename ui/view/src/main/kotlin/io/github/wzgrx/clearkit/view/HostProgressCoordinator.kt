@@ -82,7 +82,7 @@ internal class HostProgressCoordinator<SlotKey : Any> {
         val slotKey: SlotKey,
         var activeRequest: RequestRecord<SlotKey>? = null,
         var displayed: DisplayIdentity<SlotKey>? = null,
-        var flushScheduled: Boolean = false,
+        var pendingFlush: Any? = null,
         var flushing: Boolean = false,
         var dirtyWhileFlushing: Boolean = false,
     )
@@ -95,7 +95,10 @@ internal class HostProgressCoordinator<SlotKey : Any> {
     private val requestsByToken = HashMap<Long, RequestRecord<SlotKey>>()
     private var activeLegacyTokenId = 0L
 
-    fun nextHolderIdentity(): Long = synchronized(lock) { ++nextHolderId }
+    fun nextHolderIdentity(): Long = synchronized(lock) {
+        check(nextHolderId < Long.MAX_VALUE) { "进度显示对象编号已耗尽" }
+        ++nextHolderId
+    }
 
     fun reserve(
         slotKey: SlotKey,
@@ -106,6 +109,7 @@ internal class HostProgressCoordinator<SlotKey : Any> {
         onTap: (() -> Unit)?,
         isLegacyGlobal: Boolean,
     ): ReserveResult<SlotKey> = synchronized(lock) {
+        check(nextTokenId < Long.MAX_VALUE && nextGeneration < Long.MAX_VALUE) { "进度令牌或世代编号已耗尽" }
         val tokenId = ++nextTokenId
         val generation = ++nextGeneration
         val slot = slots.getOrPut(slotKey) { SlotRecord(slotKey) }
@@ -191,6 +195,7 @@ internal class HostProgressCoordinator<SlotKey : Any> {
         if (slot.activeRequest !== record) return@synchronized Triple(false, null, false)
 
         val prev = record.latestSnapshot
+        check(record.updateSequence < Long.MAX_VALUE) { "进度更新序号已耗尽" }
         val nextSeq = ++record.updateSequence
         record.latestSnapshot = Snapshot(
             label = label,
@@ -215,10 +220,28 @@ internal class HostProgressCoordinator<SlotKey : Any> {
         requestsByToken[token.id]?.state
     }
 
+    /** 在锁外投递。失败时只撤销本次调度，同一请求后续的刷新也有独立身份。 */
+    fun postFlush(slotKey: SlotKey, post: () -> Boolean): Boolean {
+        val pending = synchronized(lock) { slots[slotKey]?.pendingFlush } ?: return false
+        var accepted = false
+        try {
+            accepted = post()
+            return accepted
+        } finally {
+            if (!accepted) synchronized(lock) {
+                val slot = slots[slotKey]
+                if (slot != null && slot.pendingFlush === pending) {
+                    slot.pendingFlush = null
+                    pruneSlotLocked(slotKey)
+                }
+            }
+        }
+    }
+
     /** 主线程开始执行某槽位的合并提交（兼容单测单步调用）：取出当前待应用的最新快照或待关闭的旧显示对象。 */
     fun beginFlush(slotKey: SlotKey): FlushPlan<SlotKey> = synchronized(lock) {
         val slot = slots[slotKey] ?: return@synchronized FlushPlan.Noop()
-        slot.flushScheduled = false
+        slot.pendingFlush = null
         createFlushPlanLocked(slotKey, slot, pruneImmediately = true)
     }
 
@@ -233,7 +256,7 @@ internal class HostProgressCoordinator<SlotKey : Any> {
             slot.dirtyWhileFlushing = true
             return@synchronized null
         }
-        slot.flushScheduled = false
+        slot.pendingFlush = null
         slot.flushing = true
         slot.dirtyWhileFlushing = false
         createFlushPlanLocked(slotKey, slot, pruneImmediately = false)
@@ -245,11 +268,7 @@ internal class HostProgressCoordinator<SlotKey : Any> {
         slot.flushing = false
         if (slot.dirtyWhileFlushing) {
             slot.dirtyWhileFlushing = false
-            if (!slot.flushScheduled) {
-                slot.flushScheduled = true
-                return@synchronized true
-            }
-            return@synchronized false
+            return@synchronized markNeedsFlushLocked(slot)
         }
         pruneSlotLocked(slotKey)
         false
@@ -365,7 +384,7 @@ internal class HostProgressCoordinator<SlotKey : Any> {
     /**
      * 捕获旧入口 `hideProgress(null)` 调用瞬间的全局旧所有权：
      * 仅关闭被捕获的旧请求/世代，绝不误关在排队期间新创建的进度任务；
-     * 统一通过合并提交路径消费调度标记（B1-P1-02），杜绝 `flushScheduled = true` 残留卡死后续进度。
+     * 统一通过合并提交路径消费调度标记（B1-P1-02），避免残留标记卡死后续进度。
      */
     fun captureForceCloseLegacy(): ForceCloseCapture<SlotKey>? = synchronized(lock) {
         val legacyId = activeLegacyTokenId
@@ -441,9 +460,7 @@ internal class HostProgressCoordinator<SlotKey : Any> {
     fun activeSlotCount(): Int = synchronized(lock) { slots.size }
 
     fun reset() = synchronized(lock) {
-        nextTokenId = 0L
-        nextGeneration = 0L
-        nextHolderId = 0L
+        // 旧令牌和离窗回调可能仍在队列中，身份编号不可复用。
         slots.clear()
         requestsByToken.clear()
         activeLegacyTokenId = 0L
@@ -454,8 +471,8 @@ internal class HostProgressCoordinator<SlotKey : Any> {
             slot.dirtyWhileFlushing = true
             return false
         }
-        if (slot.flushScheduled) return false
-        slot.flushScheduled = true
+        if (slot.pendingFlush != null) return false
+        slot.pendingFlush = Any()
         return true
     }
 
@@ -463,7 +480,7 @@ internal class HostProgressCoordinator<SlotKey : Any> {
         val slot = slots[slotKey] ?: return
         if (slot.activeRequest == null &&
             slot.displayed == null &&
-            !slot.flushScheduled &&
+            slot.pendingFlush == null &&
             !slot.flushing &&
             !slot.dirtyWhileFlushing
         ) {

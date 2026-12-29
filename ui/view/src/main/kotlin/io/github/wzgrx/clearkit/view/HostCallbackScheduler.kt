@@ -41,13 +41,7 @@ internal object HostCallbackScheduler {
 
     /** 始终排队至主线程消息队列（用于独立清理通道，避免与结果投递 token 互相误删）。 */
     fun postOnMain(token: Any? = null, delayMs: Long = 0L, action: () -> Unit): Boolean {
-        val now = SystemClock.uptimeMillis()
-        val uptime = safeUptime(now, delayMs)
-        return if (token == null) {
-            if (delayMs <= 0L) mainHandler.post(action) else mainHandler.postAtTime(action, uptime)
-        } else {
-            mainHandler.postAtTime(action, token, uptime)
-        }
+        return postClearable(token, delayMs, ClearableTask(action))
     }
 
     /** 撤销主线程队列中关联指定 [token] 的全部待执行消息。 */
@@ -114,8 +108,19 @@ internal object HostCallbackScheduler {
         }
     }
 
-    fun postClearable(token: Any, delayMs: Long, task: Runnable): Boolean {
+    fun postClearable(token: Any?, delayMs: Long, task: Runnable): Boolean {
         val uptime = safeUptime(SystemClock.uptimeMillis(), delayMs)
-        return mainHandler.postAtTime(task, token, uptime)
+        val accepted = when {
+            token != null -> mainHandler.postAtTime(task, token, uptime)
+            delayMs > 0L -> mainHandler.postAtTime(task, uptime)
+            else -> mainHandler.post(task)
+        }
+        if (!accepted) {
+            when (task) {
+                is ClearableTask -> task.clear()
+                is WeakKeyTask<*> -> task.clear()
+            }
+        }
+        return accepted
     }
 }
