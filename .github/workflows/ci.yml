@@ -16,9 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ClearKit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Run Python tool & starter hygiene tests
@@ -27,20 +27,22 @@ jobs:
         run: python3 tools/check_api.py
       - name: Verify Markdown links & version consistency
         run: python3 tools/check_docs.py
+      - name: 检查纯 View 源码边界
+        run: python3 tools/check_view_boundary.py
 
   android-libraries-and-catalog:
     name: UI / View / Catalog Unit, Goldens, Benchmarks & Release Lint (Linux)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ClearKit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
       - name: Run Unit Tests, Pixel Goldens, Scale Benchmarks, Release Lint & Publish Maven Local
         run: |
           chmod +x gradlew
@@ -56,6 +58,10 @@ jobs:
             checkBinaryAbi \
             publishToMavenLocal \
             --console=plain
+      - name: 检查 Compose 稳定性和纯 View AAR 边界
+        run: |
+          python3 tools/check_compose_stability.py
+          python3 tools/check_view_boundary.py --require-aar
       - name: Assert Zero Release Lint Issues
         run: |
           python3 - <<'PY'
@@ -116,7 +122,7 @@ jobs:
         run: python3 tools/verify_external_consumers.py
       - name: Upload Release Lint Reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clearkit-release-lint-reports
           path: |
@@ -126,20 +132,20 @@ jobs:
           if-no-files-found: ignore
       - name: Upload Golden Diff Reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clearkit-goldens-diff
           path: catalog/build/reports/goldens-diff/**
           if-no-files-found: ignore
       - name: Upload Scale Benchmark Baseline
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clearkit-scale-benchmarks
           path: catalog/build/reports/benchmarks/**
           if-no-files-found: ignore
       - name: Upload Catalog Release APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clearkit-catalog-release-apk
           path: catalog/build/outputs/apk/release/catalog-release.apk
@@ -150,18 +156,18 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout ClearKit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
       - name: Run Python tool & starter hygiene tests on Windows
         shell: pwsh
         run: |
@@ -177,14 +183,26 @@ jobs:
         run: |
           python tools/check_docs.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 在 Windows 上检查纯 View 源码边界
+        shell: pwsh
+        run: |
+          python tools/check_view_boundary.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run Gradle Unit Tests, Stability & Binary ABI on Windows
         shell: pwsh
         run: |
           .\gradlew.bat :clearkit-ui:testDebugUnitTest :clearkit-view:testDebugUnitTest :catalog:testDebugUnitTest verifyComposeStability checkBinaryAbi --console=plain
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: 在 Windows 上检查 Compose 稳定性和纯 View AAR 边界
+        shell: pwsh
+        run: |
+          python tools/check_compose_stability.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tools/check_view_boundary.py --require-aar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload Windows Golden Diff Reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: clearkit-windows-goldens-diff
           path: catalog/build/reports/goldens-diff/**
@@ -195,7 +213,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout ClearKit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: ClearKit
       - name: Read Pinned DexAdapt Commit
@@ -206,22 +224,22 @@ jobs:
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
           echo "Pinned DexAdapt commit: $COMMIT"
       - name: Checkout Pinned DexAdapt
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: wzgrx/dexadapt
           ref: ${{ steps.dexadapt_pin.outputs.commit }}
           path: dexadapt
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
       - name: Run ClearKit verify.sh --full
         working-directory: ClearKit
         run: bash scripts/verify.sh --full

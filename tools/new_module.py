@@ -62,7 +62,7 @@ def _mix_rgb(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tupl
 def _rel_luminance(rgb: tuple[int, int, int]) -> float:
     def ch(v: int) -> float:
         x = v / 255.0
-        return x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4
+        return x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
     return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2])
 
 

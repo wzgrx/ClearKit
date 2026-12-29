@@ -845,6 +845,20 @@ class CheckApiGuardTest(unittest.TestCase):
 
 
 class RepoGovernanceToolsTest(unittest.TestCase):
+    def test_luminance_threshold_starter_dependencies_and_ci_checks(self):
+        source = (KIT / "tools/new_module.py").read_text(encoding="utf-8")
+        self.assertIn("<= 0.04045", source)
+        self.assertNotIn("0.03928", source)
+        settings = (KIT / "starter/settings.gradle.kts").read_text(encoding="utf-8")
+        self.assertNotIn("api.xposed.info", settings)
+        libs = (KIT / "starter/gradle/libs.versions.toml").read_text(encoding="utf-8")
+        for dep in ("vosk-android", "androidx-glance-appwidget", "ksp"):
+            self.assertNotIn(dep, libs)
+        ci = (KIT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        for python in ("python3", "python"):
+            self.assertIn(f"{python} tools/check_compose_stability.py", ci)
+            self.assertIn(f"{python} tools/check_view_boundary.py --require-aar", ci)
+
     def test_shell_scripts_use_lf_line_endings(self):
         scripts = sorted((KIT / "scripts").glob("*.sh")) + sorted((KIT / "starter" / "scripts").glob("*.sh"))
         self.assertTrue(scripts, "仓库应包含受管 Shell 脚本")
