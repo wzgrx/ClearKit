@@ -404,18 +404,14 @@ class ClearKitV25Test {
 
     @Test
     fun pinyinMatcherSupportsFullPinyinInitialsMultiKeywordTieredScoreAndConcurrency() {
-        val dict = mapOf(
-            '开' to "kai",
-            '屏' to "ping",
-            '广' to "guang",
-            '告' to "gao",
-            '弹' to "dan",
-            '幕' to "mu",
-            '净' to "jing",
-            '化' to "hua",
-        )
         val fakePinyinOf: (String) -> Pair<String, String> = { text ->
-            ClearPinyinMatcher.ofWithTransliterator(text) { ch -> dict[ch] ?: "" }
+            ClearPinyinMatcher.ofWithSpanTransliterator(text) { span ->
+                when (span) {
+                    "开屏广告" -> "kai ping guang gao"
+                    "弹幕净化" -> "dan mu jing hua"
+                    else -> ""
+                }
+            }
         }
 
         val (full, initials) = fakePinyinOf("开屏广告")
@@ -455,6 +451,32 @@ class ClearKitV25Test {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    @Test
+    fun pinyinPreservesHanContextAndSkipsUntranslatedCodePoints() {
+        val result = ClearPinyinMatcher.ofWithSpanTransliterator("重庆A2银行-𠮷野") { span ->
+            when (span) {
+                "重庆" -> "Chong  Qing"
+                "银行" -> "yin-hang"
+                "𠮷野" -> "𠮷野 Ye"
+                else -> error("意外的汉字段 $span")
+            }
+        }
+        assertEquals("chongqinga2yinhangye" to "cqayhy", result)
+    }
+
+    @Test
+    fun pinyinSkipsIcuForAsciiAndLimitsCacheKeyLength() {
+        ClearPinyinMatcher.clearCache()
+        val key = "A-".repeat(256)
+        assertFalse(ClearPinyinMatcher.hasHanCodePoint(key))
+        assertTrue(ClearPinyinMatcher.hasHanCodePoint("A𠮷"))
+        val letters = "a".repeat(256)
+        assertEquals(letters to letters, ClearPinyinMatcher.of(key))
+        assertEquals(1, ClearPinyinMatcher.cacheSize())
+        assertEquals(letters + "9" to letters + "9", ClearPinyinMatcher.of(key + "9"))
+        assertEquals(1, ClearPinyinMatcher.cacheSize())
     }
 
     @Test

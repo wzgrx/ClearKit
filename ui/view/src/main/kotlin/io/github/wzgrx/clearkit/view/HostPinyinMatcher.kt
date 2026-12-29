@@ -11,6 +11,8 @@ import android.os.Build
  */
 object HostPinyinMatcher {
     internal const val MAX_CACHE_SIZE = 4096
+    private const val MAX_CACHE_KEY_LENGTH = 512
+    private val TOKEN_SEPARATOR = Regex("\\s+")
     private val cacheLock = Any()
     private val cache = object : LinkedHashMap<String, Pair<String, String>>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, String>>?): Boolean =
@@ -28,84 +30,85 @@ object HostPinyinMatcher {
     fun of(text: String): Pair<String, String> {
         if (text.isEmpty()) return "" to ""
         getCache(text)?.let { return it }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || transliteratorFailed) {
-            val asciiOnly = buildAsciiPinyin(text)
-            putCache(text, asciiOnly)
-            return asciiOnly
+        if (!hasHanCodePoint(text) || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || transliteratorFailed) {
+            return ofWithSpanTransliterator(text).also { putCache(text, it) }
         }
-        val computed = synchronized(icuLock) {
-            getCache(text)?.let { return@synchronized it }
-            val tr = (transliterator as? android.icu.text.Transliterator) ?: run {
-                val created = try {
+        // 仅按 icuLock → cacheLock 嵌套加锁，等待者拿到锁时即可复用结果。
+        return synchronized(icuLock) {
+            getCache(text)?.let { return it }
+            if (!transliteratorFailed && transliterator == null) {
+                transliterator = try {
                     android.icu.text.Transliterator.getInstance("Han-Latin; Latin-ASCII; Lower")
                 } catch (_: Exception) {
                     null
                 }
-                if (created == null) {
-                    transliteratorFailed = true
-                    return@synchronized buildAsciiPinyin(text)
-                }
-                transliterator = created
-                created
             }
-            ofWithCodePointTransliterator(text) { token -> tr.transliterate(token) }
+            val tr = transliterator as? android.icu.text.Transliterator
+            val result = if (tr == null) {
+                ofWithSpanTransliterator(text)
+            } else {
+                ofWithSpanTransliterator(text) { span -> tr.transliterate(span) }
+            }
+            putCache(text, result)
+            if (tr == null) transliteratorFailed = true
+            result
         }
-        putCache(text, computed)
-        return computed
     }
 
-    /** 可注入单字转写函数的纯逻辑实现（100% JVM 可单测）。 */
-    internal fun ofWithTransliterator(
-        text: String,
-        transliterateHan: (Char) -> String,
-    ): Pair<String, String> = ofWithCodePointTransliterator(text) { token ->
-        if (token.length == 1) transliterateHan(token[0]) else ""
-    }
-
-    /** 按完整 Unicode 码点转写汉字（兼容 BMP 与扩展区代理对，100% JVM 可单测）。 */
+    /** 保留逐码点回调，供扩展区汉字单测使用。 */
     internal fun ofWithCodePointTransliterator(
         text: String,
         transliterateHan: (String) -> String,
+    ): Pair<String, String> = ofWithSpanTransliterator(text, groupHan = false, transliterateHan = transliterateHan)
+
+    /** 连续汉字整段转写以保留多音字上下文，缺少转写器时跳过汉字。 */
+    internal fun ofWithSpanTransliterator(
+        text: String,
+        groupHan: Boolean = true,
+        transliterateHan: ((String) -> String)? = null,
     ): Pair<String, String> {
-        if (text.isEmpty()) return "" to ""
-        val full = StringBuilder(text.length * 3)
+        val full = StringBuilder(text.length)
         val initials = StringBuilder(text.length)
-        var inAsciiWord = false
+        var inWord = false
         var i = 0
         while (i < text.length) {
+            val start = i
             val cp = text.codePointAt(i)
-            val step = Character.charCount(cp)
+            i += Character.charCount(cp)
             if (isHanCodePoint(cp)) {
-                inAsciiWord = false
-                val token = text.substring(i, i + step)
-                val syllable = transliterateHan(token).trim().lowercase().filter(Char::isLetterOrDigit)
-                if (syllable.isNotEmpty()) {
-                    full.append(syllable)
-                    initials.append(syllable[0])
+                inWord = false
+                if (transliterateHan == null) continue
+                while (groupHan && i < text.length) {
+                    val next = text.codePointAt(i)
+                    if (!isHanCodePoint(next)) break
+                    i += Character.charCount(next)
                 }
+                appendSyllables(transliterateHan(text.substring(start, i)), full, initials)
             } else if (Character.isLetterOrDigit(cp)) {
                 val lowerCp = Character.toLowerCase(cp)
-                if (Character.isBmpCodePoint(lowerCp)) {
-                    val lower = lowerCp.toChar()
-                    full.append(lower)
-                    if (!inAsciiWord) {
-                        initials.append(lower)
-                        inAsciiWord = true
-                    }
-                } else {
-                    val chars = Character.toChars(lowerCp)
-                    full.append(chars)
-                    if (!inAsciiWord) {
-                        initials.append(chars)
-                        inAsciiWord = true
-                    }
-                }
+                full.appendCodePoint(lowerCp)
+                if (!inWord) initials.appendCodePoint(lowerCp)
+                inWord = true
             } else {
-                inAsciiWord = false
+                inWord = false
             }
-            i += step
         }
         return full.toString() to initials.toString()
+    }
+
+    // Latin-ASCII 后仅收录 ASCII 字母和数字，标点、空白及未转写的汉字均断开音节。
+    private fun appendSyllables(output: String, full: StringBuilder, initials: StringBuilder) {
+        var inSyllable = false
+        for (ch in output) {
+            if (ch.code <= 0x7F && ch.isLetterOrDigit()) {
+                val lower = ch.lowercaseChar()
+                full.append(lower)
+                if (!inSyllable) initials.append(lower)
+                inSyllable = true
+            } else {
+                inSyllable = false
+            }
+        }
     }
 
     /** 判断 [text] 是否命中 [query]（支持多词空格 AND、直接子串、全拼与首字母缩写）。 */
@@ -219,28 +222,37 @@ object HostPinyinMatcher {
         return initials.contains(asciiQuery) || full.contains(asciiQuery)
     }
 
-    private fun splitTokens(query: String): List<String> =
-        query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    private fun splitTokens(query: String): List<String> {
+        val trimmed = query.trim()
+        return if (trimmed.isEmpty()) emptyList() else trimmed.split(TOKEN_SEPARATOR)
+    }
 
     private fun normalizeAsciiQuery(token: String): String? {
         if (token.any { it.code > 0x7F }) return null
-        val cleaned = token.lowercase().filter(Char::isLetterOrDigit)
-        return cleaned.ifEmpty { null }
+        if (token.all(Char::isLetterOrDigit)) return token.lowercase()
+        return token.filter(Char::isLetterOrDigit).lowercase().ifEmpty { null }
     }
 
-    private fun buildAsciiPinyin(text: String): Pair<String, String> =
-        ofWithCodePointTransliterator(text) { "" }
+    internal fun hasHanCodePoint(text: String): Boolean {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            if (isHanCodePoint(cp)) return true
+            i += Character.charCount(cp)
+        }
+        return false
+    }
 
     internal fun isHanCodePoint(codePoint: Int): Boolean =
-        Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN
+        codePoint > 0x7F && Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN
 
-    private fun getCache(key: String): Pair<String, String>? = synchronized(cacheLock) {
-        cache[key]
+    private fun getCache(key: String): Pair<String, String>? {
+        if (key.length > MAX_CACHE_KEY_LENGTH) return null
+        return synchronized(cacheLock) { cache[key] }
     }
 
     private fun putCache(key: String, value: Pair<String, String>) {
-        synchronized(cacheLock) {
-            cache[key] = value
-        }
+        if (key.length > MAX_CACHE_KEY_LENGTH) return
+        synchronized(cacheLock) { cache[key] = value }
     }
 }

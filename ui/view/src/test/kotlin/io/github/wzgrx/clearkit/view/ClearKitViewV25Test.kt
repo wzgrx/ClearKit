@@ -321,17 +321,14 @@ class ClearKitViewV25Test {
 
     @Test
     fun hostPinyinMatcherRanksAccuratelyAndIsThreadSafe() {
-        val fakeHan = mapOf(
-            '悬' to "xuan",
-            '浮' to "fu",
-            '球' to "qiu",
-            '屏' to "ping",
-            '蔽' to "bi",
-            '广' to "guang",
-            '告' to "gao",
-        )
         val pinyinOf: (String) -> Pair<String, String> = { text ->
-            HostPinyinMatcher.ofWithTransliterator(text) { ch -> fakeHan[ch] ?: "" }
+            HostPinyinMatcher.ofWithSpanTransliterator(text) { span ->
+                when (span) {
+                    "悬浮球" -> "xuan fu qiu"
+                    "屏蔽广告" -> "ping bi guang gao"
+                    else -> ""
+                }
+            }
         }
 
         val (full, initials) = pinyinOf("悬浮球")
@@ -371,6 +368,32 @@ class ClearKitViewV25Test {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    @Test
+    fun pinyinPreservesHanContextAndSkipsUntranslatedCodePoints() {
+        val result = HostPinyinMatcher.ofWithSpanTransliterator("重庆A2银行-𠮷野") { span ->
+            when (span) {
+                "重庆" -> "Chong  Qing"
+                "银行" -> "yin-hang"
+                "𠮷野" -> "𠮷野 Ye"
+                else -> error("意外的汉字段 $span")
+            }
+        }
+        assertEquals("chongqinga2yinhangye" to "cqayhy", result)
+    }
+
+    @Test
+    fun pinyinSkipsIcuForAsciiAndLimitsCacheKeyLength() {
+        HostPinyinMatcher.clearCache()
+        val key = "A-".repeat(256)
+        assertFalse(HostPinyinMatcher.hasHanCodePoint(key))
+        assertTrue(HostPinyinMatcher.hasHanCodePoint("A𠮷"))
+        val letters = "a".repeat(256)
+        assertEquals(letters to letters, HostPinyinMatcher.of(key))
+        assertEquals(1, HostPinyinMatcher.cacheSizeForTest())
+        assertEquals(letters + "9" to letters + "9", HostPinyinMatcher.of(key + "9"))
+        assertEquals(1, HostPinyinMatcher.cacheSizeForTest())
     }
 
     @Test
