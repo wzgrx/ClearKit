@@ -6,6 +6,9 @@ import kotlin.math.pow
  * 宿主端界面的颜色（规范 v2.2，和 App 端 clearkit-ui 的 ClearColors 同一套值），ARGB 整数。
  * 中性色所有模块共用，强调色按模块预设（[ViewAccent.Teal] / [ViewAccent.Rose] / [ViewAccent.Copper]）
  * 或用 [ViewAccent.from] / [ViewAccent.fromHex] 从任意种子色推导。
+ *
+ * 此 data class 的主构造函数已冻结二进制 ABI，禁止追加、删除、改名或重排参数。
+ * 新令牌请通过伴生对象或扩展函数提供。
  */
 data class ClearViewColors(
     val accent: Int,
@@ -45,7 +48,9 @@ data class ClearViewColors(
     val fieldBorder: Int = if (dark) 0xFF3C3E44.toInt() else 0xFFC8C9C4.toInt(),
     val inverseSurface: Int = text,
     val onInverseSurface: Int = surface,
-    val inverseAccent: Int = ensureViewContrast(accentInk, text, target = if (dark) 0xFF0E1418.toInt() else 0xFFFFFFFF.toInt(), minRatio = 4.5),
+    val inverseAccent: Int = ensureViewContrast(
+        accentInk, inverseSurface, target = if (dark) 0xFF0E1418.toInt() else 0xFFFFFFFF.toInt(), minRatio = 4.5,
+    ),
     /** v2.3.0 语义前景色、独立信息色与终端/代码表面令牌（全部附带默认值，100% 向后兼容）。 */
     val onOk: Int = if (dark) 0xFF0A2A1A.toInt() else 0xFFFFFFFF.toInt(),
     val info: Int = if (dark) 0xFF6BB1FF.toInt() else 0xFF1B64C2.toInt(),
@@ -168,7 +173,7 @@ class ViewAccent(light: IntArray, dark: IntArray) {
         val Rose = ViewAccent(
             intArrayOf(
                 0xFFD6336C.toInt(), 0xFFFFFFFF.toInt(), 0xFFFDECF2.toInt(), 0xFFB8245A.toInt(),
-                0xFFD6336C.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFDCE7.toInt(),
+                0xFFD6336C.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFFCFD.toInt(),
             ),
             intArrayOf(
                 0xFFFF6F98.toInt(), 0xFF3A0A1C.toInt(), 0xFF3A1E2A.toInt(), 0xFFFF8DAE.toInt(),
@@ -260,13 +265,7 @@ private data class FloatRgb(val r: Float, val g: Float, val b: Float) {
         return (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
     }
 
-    fun luminance(): Double {
-        fun lin(c: Float): Double {
-            val d = c.toDouble()
-            return if (d <= 0.04045) d / 12.92 else ((d + 0.055) / 1.055).pow(2.4)
-        }
-        return (0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)).toFloat().toDouble()
-    }
+    fun luminance(): Double = relativeLuminance(toArgb())
 
     companion object {
         fun fromArgb(argb: Int): FloatRgb = FloatRgb(
@@ -277,11 +276,20 @@ private data class FloatRgb(val r: Float, val g: Float, val b: Float) {
     }
 }
 
-private fun rgbContrastRatio(a: FloatRgb, b: FloatRgb): Double {
-    val la = a.luminance() + 0.05
-    val lb = b.luminance() + 0.05
-    return if (la >= lb) la / lb else lb / la
+// 双端统一按 8 位 sRGB 通道查表，避免在对比度搜索中重复计算幂函数。
+private val SRGB_TO_LINEAR_LUT = DoubleArray(256) {
+    val x = it / 255.0
+    if (x <= 0.04045) x / 12.92 else ((x + 0.055) / 1.055).pow(2.4)
 }
+
+private fun relativeLuminance(argb: Int): Double {
+    return 0.2126 * SRGB_TO_LINEAR_LUT[(argb ushr 16) and 0xFF] +
+        0.7152 * SRGB_TO_LINEAR_LUT[(argb ushr 8) and 0xFF] +
+        0.0722 * SRGB_TO_LINEAR_LUT[argb and 0xFF]
+}
+
+private fun luminanceContrast(a: Double, b: Double): Double =
+    (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
 
 // 与 Compose `Color(r, g, b, 1f)` 的 sRGB 8-bit 打包完全一致，确保 24 步对比度迭代逐位对齐
 private fun mixRgb(a: FloatRgb, b: FloatRgb, t: Float): FloatRgb =
@@ -291,36 +299,17 @@ private val PURE_WHITE_RGB = FloatRgb(1f, 1f, 1f)
 private val PURE_BLACK_RGB = FloatRgb(0f, 0f, 0f)
 private val ACCENT_HEX_PATTERN = Regex("^(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
-private fun bestOnRgb(bg: FloatRgb, dark: FloatRgb, light: FloatRgb): FloatRgb {
-    val preferred = if (rgbContrastRatio(light, bg) >= rgbContrastRatio(dark, bg)) light else dark
-    var best = preferred
-    var bestRatio = rgbContrastRatio(preferred, bg)
-    if (bestRatio >= 4.5) return preferred
-    val whiteRatio = rgbContrastRatio(PURE_WHITE_RGB, bg)
-    if (whiteRatio > bestRatio) {
-        best = PURE_WHITE_RGB
-        bestRatio = whiteRatio
-    }
-    val blackRatio = rgbContrastRatio(PURE_BLACK_RGB, bg)
-    if (blackRatio > bestRatio) {
-        best = PURE_BLACK_RGB
-    }
-    return best
-}
+private fun bestOnRgb(bg: FloatRgb, dark: FloatRgb, light: FloatRgb): FloatRgb =
+    FloatRgb.fromArgb(bestOnColor(bg.toArgb(), dark.toArgb(), light.toArgb()))
 
 private fun ensureRgbContrast(initial: FloatRgb, background: FloatRgb, target: FloatRgb, minRatio: Double): FloatRgb {
-    var cur = initial
-    if (rgbContrastRatio(cur, background) >= minRatio) return cur
+    val bg = background.luminance()
+    if (luminanceContrast(initial.luminance(), bg) >= minRatio) return initial
     for (step in 1..24) {
-        cur = mixRgb(initial, target, step / 24f)
-        if (rgbContrastRatio(cur, background) >= minRatio) return cur
+        val cur = mixRgb(initial, target, step / 24f)
+        if (luminanceContrast(cur.luminance(), bg) >= minRatio) return cur
     }
-    val curRatio = rgbContrastRatio(cur, background)
-    val whiteRatio = rgbContrastRatio(PURE_WHITE_RGB, background)
-    val blackRatio = rgbContrastRatio(PURE_BLACK_RGB, background)
-    val fallback = if (whiteRatio >= blackRatio) PURE_WHITE_RGB else PURE_BLACK_RGB
-    val fallbackRatio = if (whiteRatio >= blackRatio) whiteRatio else blackRatio
-    return if (fallbackRatio > curRatio) fallback else cur
+    return if (luminanceContrast(1.0, bg) >= luminanceContrast(0.0, bg)) PURE_WHITE_RGB else PURE_BLACK_RGB
 }
 
 private fun ensureRgbContrastBoth(
@@ -330,18 +319,20 @@ private fun ensureRgbContrastBoth(
     target: FloatRgb,
     minRatio: Double,
 ): FloatRgb {
+    val a = bgA.luminance()
+    val b = bgB.luminance()
+    fun minContrast(luminance: Double) = minOf(luminanceContrast(luminance, a), luminanceContrast(luminance, b))
+
     var cur = initial
-    if (rgbContrastRatio(cur, bgA) >= minRatio && rgbContrastRatio(cur, bgB) >= minRatio) return cur
+    if (minContrast(cur.luminance()) >= minRatio) return cur
     for (step in 1..24) {
         cur = mixRgb(initial, target, step / 24f)
-        if (rgbContrastRatio(cur, bgA) >= minRatio && rgbContrastRatio(cur, bgB) >= minRatio) return cur
+        if (minContrast(cur.luminance()) >= minRatio) return cur
     }
-    val curMin = minOf(rgbContrastRatio(cur, bgA), rgbContrastRatio(cur, bgB))
-    val whiteMin = minOf(rgbContrastRatio(PURE_WHITE_RGB, bgA), rgbContrastRatio(PURE_WHITE_RGB, bgB))
-    val blackMin = minOf(rgbContrastRatio(PURE_BLACK_RGB, bgA), rgbContrastRatio(PURE_BLACK_RGB, bgB))
-    val fallback = if (whiteMin >= blackMin) PURE_WHITE_RGB else PURE_BLACK_RGB
-    val fallbackMin = if (whiteMin >= blackMin) whiteMin else blackMin
-    return if (fallbackMin > curMin) fallback else cur
+    val whiteMin = minContrast(1.0)
+    val blackMin = minContrast(0.0)
+    if (minContrast(cur.luminance()) >= maxOf(whiteMin, blackMin)) return cur
+    return if (whiteMin >= blackMin) PURE_WHITE_RGB else PURE_BLACK_RGB
 }
 
 /** 强调色 `RRGGBB` / `AARRGGBB`（可带 `#`）→ 不透明 ARGB 整数；空或格式非法（含正负号）返回 null。 */
@@ -353,11 +344,7 @@ fun parseViewAccent(text: String): Int? {
 }
 
 /** 计算两个不透明 ARGB 颜色的 WCAG 2.1 对比度（1.0 .. 21.0）。 */
-fun viewContrastRatio(a: Int, b: Int): Double {
-    val la = relativeLuminance(a) + 0.05
-    val lb = relativeLuminance(b) + 0.05
-    return if (la >= lb) la / lb else lb / la
-}
+fun viewContrastRatio(a: Int, b: Int): Double = luminanceContrast(relativeLuminance(a), relativeLuminance(b))
 
 /**
  * 为给定不透明背景色 [bgArgb] 选择对比度更高的前景色（默认在深墨 `#0E1418` 与纯白 `#FFFFFF` 间自动择优；
@@ -371,29 +358,16 @@ fun bestOnColor(
     val opaqueBg = bgArgb or 0xFF000000.toInt()
     val opaqueLight = lightArgb or 0xFF000000.toInt()
     val opaqueDark = darkArgb or 0xFF000000.toInt()
-    val preferred = if (viewContrastRatio(opaqueLight, opaqueBg) >= viewContrastRatio(opaqueDark, opaqueBg)) {
-        opaqueLight
+    val background = relativeLuminance(opaqueBg)
+    val lightRatio = luminanceContrast(relativeLuminance(opaqueLight), background)
+    val darkRatio = luminanceContrast(relativeLuminance(opaqueDark), background)
+    if (maxOf(lightRatio, darkRatio) >= 4.5) return if (lightRatio >= darkRatio) opaqueLight else opaqueDark
+    return if (luminanceContrast(1.0, background) >= luminanceContrast(0.0, background)) {
+        0xFFFFFFFF.toInt()
     } else {
-        opaqueDark
+        0xFF000000.toInt()
     }
-    var best = preferred
-    var bestRatio = viewContrastRatio(preferred, opaqueBg)
-    if (bestRatio >= 4.5) return preferred
-    val white = 0xFFFFFFFF.toInt()
-    val whiteRatio = viewContrastRatio(white, opaqueBg)
-    if (whiteRatio > bestRatio) {
-        best = white
-        bestRatio = whiteRatio
-    }
-    val black = 0xFF000000.toInt()
-    val blackRatio = viewContrastRatio(black, opaqueBg)
-    if (blackRatio > bestRatio) {
-        best = black
-    }
-    return best
 }
-
-private fun relativeLuminance(argb: Int): Double = FloatRgb.fromArgb(argb or 0xFF000000.toInt()).luminance()
 
 private fun ensureViewContrast(initial: Int, background: Int, target: Int, minRatio: Double = 4.5): Int =
     ensureRgbContrast(
@@ -409,20 +383,25 @@ fun clearViewColors(accent: ViewAccent, dark: Boolean, highContrast: Boolean = f
     val opp = accent.arrayFor(!dark)
     val minRatio = if (highContrast) 7.0 else 4.5
     val heroColor = accent.hero(dark)
-    val onHeroColor = accent.onHero(dark)
     val onHeroSecondaryColor = accent.onHeroSecondary(dark)
     val effectiveOnHero = if (highContrast) {
-        val p = bestOnColor(heroColor, darkArgb = 0xFF000000.toInt(), lightArgb = 0xFFFFFFFF.toInt())
-        if (viewContrastRatio(p, heroColor) > viewContrastRatio(onHeroColor, heroColor)) p else onHeroColor
+        bestOnColor(heroColor, 0xFF000000.toInt(), 0xFFFFFFFF.toInt())
     } else {
-        onHeroColor
+        accent.onHero(dark)
+    }
+    // 中间亮度的底色即使用纯黑或纯白文字也可能达不到 7:1。
+    val effectiveHero = if (highContrast && viewContrastRatio(effectiveOnHero, heroColor) < 7.0) {
+        val target = if (effectiveOnHero == 0xFFFFFFFF.toInt()) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+        ensureViewContrast(heroColor, effectiveOnHero, target, minRatio = 7.0)
+    } else {
+        heroColor
     }
     val effectiveOnHeroSecondary = if (highContrast) {
-        ensureViewContrast(onHeroSecondaryColor, heroColor, effectiveOnHero, minRatio = 7.0)
+        ensureViewContrast(onHeroSecondaryColor, effectiveHero, effectiveOnHero, minRatio = 7.0)
     } else {
         onHeroSecondaryColor
     }
-    val heroLiveDot = computeViewHeroLiveDotColor(heroColor, effectiveOnHero)
+    val heroLiveDot = computeViewHeroLiveDotColor(effectiveHero, effectiveOnHero)
     return if (dark) {
         val inverseBg = 0xFFECEDEE.toInt()
         val surface = 0xFF18191B.toInt()
@@ -472,7 +451,7 @@ fun clearViewColors(accent: ViewAccent, dark: Boolean, highContrast: Boolean = f
             highlight = 0xFF5C4A12.toInt(),
             heroLiveDotColor = heroLiveDot,
             preview = ClearViewPreviewPalette.Dark,
-            hero = heroColor,
+            hero = effectiveHero,
             onHero = effectiveOnHero,
             onHeroSecondary = effectiveOnHeroSecondary,
         )
@@ -525,7 +504,7 @@ fun clearViewColors(accent: ViewAccent, dark: Boolean, highContrast: Boolean = f
             highlight = 0xFFFBE7A6.toInt(),
             heroLiveDotColor = heroLiveDot,
             preview = ClearViewPreviewPalette.Light,
-            hero = heroColor,
+            hero = effectiveHero,
             onHero = effectiveOnHero,
             onHeroSecondary = effectiveOnHeroSecondary,
         )

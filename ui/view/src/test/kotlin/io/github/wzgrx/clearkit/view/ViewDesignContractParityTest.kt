@@ -104,22 +104,31 @@ class ViewDesignContractParityTest {
         val hcFloor = floors.dbl("highContrastMinRatio")
 
         val presets = colorsNode.obj("accentPresets")
-        for ((name, accent) in listOf("Teal" to ViewAccent.Teal, "Rose" to ViewAccent.Rose)) {
+        val accents = mapOf("Teal" to ViewAccent.Teal, "Rose" to ViewAccent.Rose, "Copper" to ViewAccent.Copper)
+        for ((name, accent) in accents) {
             val p = presets.obj(name)
             assertArgbEquals("$name.lightAccent", p.str("lightAccent"), accent.light[0])
             assertArgbEquals("$name.lightOnAccent", p.str("lightOnAccent"), accent.light[1])
             assertArgbEquals("$name.lightAccentSoft", p.str("lightAccentSoft"), accent.light[2])
             assertArgbEquals("$name.lightAccentInk", p.str("lightAccentInk"), accent.light[3])
+            assertArgbEquals("$name.lightHero", p.str("lightHero"), accent.light[4])
+            assertArgbEquals("$name.lightOnHero", p.str("lightOnHero"), accent.light[5])
+            assertArgbEquals("$name.lightOnHeroSecondary", p.str("lightOnHeroSecondary"), accent.light[6])
             assertArgbEquals("$name.darkAccent", p.str("darkAccent"), accent.dark[0])
             assertArgbEquals("$name.darkOnAccent", p.str("darkOnAccent"), accent.dark[1])
             assertArgbEquals("$name.darkAccentSoft", p.str("darkAccentSoft"), accent.dark[2])
             assertArgbEquals("$name.darkAccentInk", p.str("darkAccentInk"), accent.dark[3])
+            assertArgbEquals("$name.darkHero", p.str("darkHero"), accent.dark[4])
+            assertArgbEquals("$name.darkOnHero", p.str("darkOnHero"), accent.dark[5])
+            assertArgbEquals("$name.darkOnHeroSecondary", p.str("darkOnHeroSecondary"), accent.dark[6])
         }
 
         val seeds = colorsNode.strList("seedContrastVectors")
         assertTrue(seeds.size >= 7)
-        for (hex in seeds) {
-            val accent = ViewAccent.fromHex(hex)
+        val vectors = colorsNode.obj("paletteArgb")
+        val columns = vectors.strList("columns")
+        val derived = seeds.associateWith { ViewAccent.fromHex(it) }
+        for ((hex, accent) in accents + derived) {
             for (dark in listOf(false, true)) {
                 val normal = clearViewColors(accent, dark = dark, highContrast = false)
                 assertTrue("$hex(dark=$dark) accent/surface ≥ $nonTextFloor", viewContrastRatio(normal.accent, normal.surface) >= nonTextFloor)
@@ -127,10 +136,23 @@ class ViewDesignContractParityTest {
                 assertTrue("$hex(dark=$dark) accentInk/surface ≥ $textFloor", viewContrastRatio(normal.accentInk, normal.surface) >= textFloor)
                 assertTrue("$hex(dark=$dark) accentInk/accentSoft ≥ $textFloor", viewContrastRatio(normal.accentInk, normal.accentSoft) >= textFloor)
                 assertTrue("$hex(dark=$dark) onHero/hero ≥ $textFloor", viewContrastRatio(normal.onHero, normal.hero) >= textFloor)
+                assertTrue("$hex(dark=$dark) onHeroSecondary/hero ≥ $textFloor", viewContrastRatio(normal.onHeroSecondary, normal.hero) >= textFloor)
 
                 val hc = clearViewColors(accent, dark = dark, highContrast = true)
                 assertTrue("$hex(dark=$dark, HC) text/surface ≥ $hcFloor", viewContrastRatio(hc.text, hc.surface) >= hcFloor)
                 assertTrue("$hex(dark=$dark, HC) accentInk/surface ≥ $hcFloor", viewContrastRatio(hc.accentInk, hc.surface) >= hcFloor)
+                assertTrue("$hex(dark=$dark, HC) onHero/hero ≥ $hcFloor", viewContrastRatio(hc.onHero, hc.hero) >= hcFloor)
+                assertTrue("$hex(dark=$dark, HC) onHeroSecondary/hero ≥ $hcFloor", viewContrastRatio(hc.onHeroSecondary, hc.hero) >= hcFloor)
+
+                val key = "$hex.${if (dark) "dark" else "light"}"
+                val expected = vectors.strList(key)
+                val actual = listOf(
+                    normal.accent, normal.onAccent, normal.accentSoft, normal.accentInk, normal.hero, normal.onHero,
+                    normal.onHeroSecondary, normal.heroLiveDotColor, normal.inverseAccent, normal.onInverseAccent,
+                    hc.accentInk, hc.hero, hc.onHero, hc.onHeroSecondary, hc.heroLiveDotColor, hc.inverseAccent, hc.onInverseAccent,
+                )
+                assertEquals(key, expected.size, actual.size)
+                actual.forEachIndexed { j, color -> assertArgbEquals("$key.${columns[j]}", expected[j], color) }
             }
         }
 
@@ -150,6 +172,31 @@ class ViewDesignContractParityTest {
             assertArgbEquals("${hue.name}.lightFg", h.str("lightFg"), hue.fg(dark = false))
             assertArgbEquals("${hue.name}.darkBg", h.str("darkBg"), hue.bg(dark = true))
             assertArgbEquals("${hue.name}.darkFg", h.str("darkFg"), hue.fg(dark = true))
+        }
+    }
+
+    @Test
+    fun inverseAccentUsesCustomInverseSurface() {
+        for (dark in listOf(false, true)) with(clearViewColors(ViewAccent.Teal, dark)) {
+            val bg = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+            val direct = ClearViewColors(
+                accent, onAccent, accentSoft, bg, ground, surface, muted, surface, textSecondary, textTertiary,
+                textDisabled, line, seg, segOn, outline, switchOff, chipBorder, ok, okSoft, warn, warnSoft,
+                onWarnSoft, danger, dangerSoft, onDangerSoft, scrim, handle, pressed, dark, inverseSurface = bg,
+            )
+            assertArgbEquals("inverseAccent", if (dark) "#FF727678" else "#FF757575", direct.inverseAccent)
+        }
+    }
+
+    @Test
+    fun legacyAccentMatchesExplicitHeroDefaults() {
+        val light = ViewAccent.Teal.light.copyOf(4)
+        val dark = ViewAccent.Teal.dark.copyOf(4)
+        fun IntArray.withHero() = this + intArrayOf(this[0], this[1], this[1])
+        val legacy = ViewAccent(light, dark)
+        val explicit = ViewAccent(light.withHero(), dark.withHero())
+        for (night in listOf(false, true)) for (hc in listOf(false, true)) {
+            assertEquals(clearViewColors(explicit, night, hc), clearViewColors(legacy, night, hc))
         }
     }
 

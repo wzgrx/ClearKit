@@ -3,6 +3,7 @@ package io.github.wzgrx.clearkit.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import io.github.wzgrx.clearkit.ui.theme.ClearAccent
+import io.github.wzgrx.clearkit.ui.theme.ClearColors
 import io.github.wzgrx.clearkit.ui.theme.ClearHue
 import io.github.wzgrx.clearkit.ui.theme.ClearPreviewPalette
 import io.github.wzgrx.clearkit.ui.theme.ClearType
@@ -122,24 +123,35 @@ class DesignContractParityTest {
         val hcFloor = floors.dbl("highContrastMinRatio")
 
         val presets = colorsNode.obj("accentPresets")
-        for ((name, accent) in listOf("Teal" to ClearAccent.Teal, "Rose" to ClearAccent.Rose)) {
+        val accents = mapOf("Teal" to ClearAccent.Teal, "Rose" to ClearAccent.Rose, "Copper" to ClearAccent.Copper)
+        for ((name, accent) in accents) {
             val p = presets.obj(name)
             assertHexEquals("$name.lightAccent", p.str("lightAccent"), accent.light.accent)
             assertHexEquals("$name.lightOnAccent", p.str("lightOnAccent"), accent.light.onAccent)
             assertHexEquals("$name.lightAccentSoft", p.str("lightAccentSoft"), accent.light.accentSoft)
             assertHexEquals("$name.lightAccentInk", p.str("lightAccentInk"), accent.light.accentInk)
+            assertHexEquals("$name.lightHero", p.str("lightHero"), accent.light.hero)
+            assertHexEquals("$name.lightOnHero", p.str("lightOnHero"), accent.light.onHero)
+            assertHexEquals("$name.lightOnHeroSecondary", p.str("lightOnHeroSecondary"), accent.light.onHeroSecondary)
             assertHexEquals("$name.darkAccent", p.str("darkAccent"), accent.dark.accent)
             assertHexEquals("$name.darkOnAccent", p.str("darkOnAccent"), accent.dark.onAccent)
             assertHexEquals("$name.darkAccentSoft", p.str("darkAccentSoft"), accent.dark.accentSoft)
             assertHexEquals("$name.darkAccentInk", p.str("darkAccentInk"), accent.dark.accentInk)
+            assertHexEquals("$name.darkHero", p.str("darkHero"), accent.dark.hero)
+            assertHexEquals("$name.darkOnHero", p.str("darkOnHero"), accent.dark.onHero)
+            assertHexEquals("$name.darkOnHeroSecondary", p.str("darkOnHeroSecondary"), accent.dark.onHeroSecondary)
         }
 
         val seeds = colorsNode.strList("seedContrastVectors")
         assertTrue("契约种子向量不应为空", seeds.size >= 7)
-        for (hex in seeds) {
+        val vectors = colorsNode.obj("paletteArgb")
+        val columns = vectors.strList("columns")
+        val derived = seeds.associateWith { hex ->
             val seed = parseAccent(hex)
             assertNotNull("契约种子 $hex 应合法可解析", seed)
-            val accent = ClearAccent.from(seed ?: Color.Black)
+            ClearAccent.from(seed ?: Color.Black)
+        }
+        for ((hex, accent) in accents + derived) {
             for (dark in listOf(false, true)) {
                 val normal = clearColors(accent, dark = dark, highContrast = false)
                 assertTrue("$hex(dark=$dark) accent/surface ≥ $nonTextFloor", contrastRatio(normal.accent, normal.surface) >= nonTextFloor)
@@ -147,10 +159,23 @@ class DesignContractParityTest {
                 assertTrue("$hex(dark=$dark) accentInk/surface ≥ $textFloor", contrastRatio(normal.accentInk, normal.surface) >= textFloor)
                 assertTrue("$hex(dark=$dark) accentInk/accentSoft ≥ $textFloor", contrastRatio(normal.accentInk, normal.accentSoft) >= textFloor)
                 assertTrue("$hex(dark=$dark) onHero/hero ≥ $textFloor", contrastRatio(normal.onHero, normal.hero) >= textFloor)
+                assertTrue("$hex(dark=$dark) onHeroSecondary/hero ≥ $textFloor", contrastRatio(normal.onHeroSecondary, normal.hero) >= textFloor)
 
                 val hc = clearColors(accent, dark = dark, highContrast = true)
                 assertTrue("$hex(dark=$dark, HC) text/surface ≥ $hcFloor", contrastRatio(hc.text, hc.surface) >= hcFloor)
                 assertTrue("$hex(dark=$dark, HC) accentInk/surface ≥ $hcFloor", contrastRatio(hc.accentInk, hc.surface) >= hcFloor)
+                assertTrue("$hex(dark=$dark, HC) onHero/hero ≥ $hcFloor", contrastRatio(hc.onHero, hc.hero) >= hcFloor)
+                assertTrue("$hex(dark=$dark, HC) onHeroSecondary/hero ≥ $hcFloor", contrastRatio(hc.onHeroSecondary, hc.hero) >= hcFloor)
+
+                val key = "$hex.${if (dark) "dark" else "light"}"
+                val expected = vectors.strList(key)
+                val actual = listOf(
+                    normal.accent, normal.onAccent, normal.accentSoft, normal.accentInk, normal.hero, normal.onHero,
+                    normal.onHeroSecondary, normal.heroLiveDotColor, normal.inverseAccent, normal.onInverseAccent,
+                    hc.accentInk, hc.hero, hc.onHero, hc.onHeroSecondary, hc.heroLiveDotColor, hc.inverseAccent, hc.onInverseAccent,
+                )
+                assertEquals(key, expected.size, actual.size)
+                actual.forEachIndexed { j, color -> assertHexEquals("$key.${columns[j]}", expected[j], color) }
             }
         }
 
@@ -170,6 +195,20 @@ class DesignContractParityTest {
             assertHexEquals("${hue.name}.lightFg", h.str("lightFg"), hue.fg(dark = false))
             assertHexEquals("${hue.name}.darkBg", h.str("darkBg"), hue.bg(dark = true))
             assertHexEquals("${hue.name}.darkFg", h.str("darkFg"), hue.fg(dark = true))
+        }
+    }
+
+    @Test
+    fun inverseAccentUsesCustomInverseSurface() {
+        for (dark in listOf(false, true)) with(clearColors(ClearAccent.Teal, dark)) {
+            val bg = if (dark) Color.White else Color.Black
+            val direct = ClearColors(
+                accent, onAccent, accentSoft, bg, ground, surface, muted, surface, textSecondary, textTertiary,
+                textDisabled, line, ok, okSoft, warn, danger, seg, segOn, outline, switchOff, chipBorder, warnSoft,
+                onWarnSoft, dangerSoft, onDangerSoft, hero, onHero, onHeroSecondary, glass, glassLine, scrim,
+                dark, inverseSurface = bg,
+            )
+            assertHexEquals("inverseAccent", if (dark) "#FF727678" else "#FF757575", direct.inverseAccent)
         }
     }
 
