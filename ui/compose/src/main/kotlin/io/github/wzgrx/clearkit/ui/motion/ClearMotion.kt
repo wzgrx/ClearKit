@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -149,6 +150,32 @@ private fun readSystemUiEffects(context: Context, view: View): ClearSystemUiEffe
     )
 }
 
+/** 各监听独立注册，先断开已排队通知持有的刷新回调，再逐项注销。 */
+internal fun registerSystemUiListeners(
+    refresh: () -> Unit,
+    vararg listeners: (notify: () -> Unit) -> () -> Unit,
+): () -> Unit {
+    var callback: (() -> Unit)? = refresh
+    val notify: () -> Unit = { callback?.invoke() }
+    val cleanups = listeners.mapNotNull { register ->
+        try {
+            register(notify)
+        } catch (_: Exception) {
+            null
+        }
+    }
+    return {
+        callback = null
+        for (unregister in cleanups) {
+            try {
+                unregister()
+            } catch (_: Exception) {
+                // 某项注销失败时仍需释放其余监听。
+            }
+        }
+    }
+}
+
 /**
  * 自动监听系统动画缩放（`ANIMATOR_DURATION_SCALE`）、系统触觉反馈开关与省电模式（v2.5.0）：
  * 在前台切换系统设置或从系统设置返回时即时刷新，离开组合自动注销全部监听，零内存泄漏。
@@ -168,62 +195,34 @@ fun rememberSystemUiEffects(): ClearSystemUiEffects {
 
     DisposableEffect(context, view) {
         val resolver = context.contentResolver
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) = refresh()
-        }
-        val observing = try {
-            resolver.registerContentObserver(
-                Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
-                false,
-                observer,
-            )
-            @Suppress("DEPRECATION")
-            resolver.registerContentObserver(
-                Settings.System.getUriFor(Settings.System.HAPTIC_FEEDBACK_ENABLED),
-                false,
-                observer,
-            )
-            true
-        } catch (_: Exception) {
-            try {
-                resolver.unregisterContentObserver(observer)
-            } catch (_: Exception) {
-                // 忽略清理异常
+        val handler = Handler(Looper.getMainLooper())
+        fun observe(uri: Uri, notify: () -> Unit): () -> Unit {
+            val observer = object : ContentObserver(handler) {
+                override fun onChange(selfChange: Boolean) = notify()
             }
-            false
+            resolver.registerContentObserver(uri, false, observer)
+            return { resolver.unregisterContentObserver(observer) }
         }
 
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) = refresh()
-        }
-        val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        val receiving = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                context.registerReceiver(receiver, filter)
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
-
-        onDispose {
-            if (observing) {
-                try {
-                    resolver.unregisterContentObserver(observer)
-                } catch (_: Exception) {
-                    // 忽略清理异常
+        @Suppress("DEPRECATION")
+        val dispose = registerSystemUiListeners(
+            refresh,
+            { observe(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), it) },
+            { observe(Settings.System.getUriFor(Settings.System.HAPTIC_FEEDBACK_ENABLED), it) },
+            { notify ->
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(ctx: Context?, intent: Intent?) = notify()
                 }
-            }
-            if (receiving) {
-                try {
-                    context.unregisterReceiver(receiver)
-                } catch (_: Exception) {
-                    // 忽略清理异常
+                val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    context.registerReceiver(receiver, filter)
                 }
-            }
-        }
+                { context.unregisterReceiver(receiver) }
+            },
+        )
+        onDispose(dispose)
     }
 
     return effects

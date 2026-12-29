@@ -34,6 +34,7 @@ import io.github.wzgrx.clearkit.ui.components.validateBatchRuleDraft
 import io.github.wzgrx.clearkit.ui.components.validateNumberInput
 import io.github.wzgrx.clearkit.ui.components.validateSingleRuleDraft
 import io.github.wzgrx.clearkit.ui.shell.Navigator
+import io.github.wzgrx.clearkit.ui.shell.UnsavedEntry
 import io.github.wzgrx.clearkit.ui.theme.ClearShapes
 import io.github.wzgrx.clearkit.ui.theme.Radius
 import org.junit.Assert.assertEquals
@@ -84,6 +85,46 @@ class ClearKitV26Test {
         assertTrue(nav.hasResult("empty"))
         assertNull(nav.consumeResultTyped<String>("empty"))
         assertFalse(nav.hasResult("empty"))
+    }
+
+    @Test
+    fun navigator_popWithResultCommitsBeforeReentrantDrop() {
+        lateinit var nav: Navigator
+        nav = Navigator(mutableStateListOf("home", "pick"), onExit = null) {
+            assertEquals("home", nav.top)
+            assertNull(nav.consumeResultTyped<String>("pick"))
+            assertEquals(42, nav.consumeResultTyped<Int>("pick"))
+            nav.setResult("pick", 43)
+        }
+        nav.popWithResult("pick", 42)
+        assertEquals(43, nav.consumeResultTyped<Int>("pick"))
+    }
+
+    @Test
+    fun unsavedGuard_tracksEntryAndRevisionAcrossSameFramePushAndPop() {
+        val nav = Navigator(mutableListOf("edit"), onExit = null)
+        val edit = UnsavedEntry(nav)
+        val id = nav.topEntryId
+        val revision = nav.revision
+        nav.guard = { false }
+        nav.open("child")
+        assertFalse(edit.isTop())
+        assertEquals(id, nav.entryIdAt(0))
+        val child = nav.entryIdAt(1)
+        assertNotNull(child)
+        nav.force()
+        assertNull(nav.guard)
+        assertEquals(revision + 2, nav.revision)
+        assertTrue(edit.isTop())
+        assertNull(nav.entryIdAt(1))
+        assertNull(nav.entryIdAt(-1))
+        nav.open("child")
+        assertFalse(nav.forceIfTopEntry(child, 2, "child"))
+        assertTrue(nav.forceIfTopEntry(nav.topEntryId, 2, "child"))
+        nav.replace("edit")
+        assertFalse(edit.isTop())
+        assertFalse(edit.leave())
+        assertEquals(1, nav.depth)
     }
 
     @Test

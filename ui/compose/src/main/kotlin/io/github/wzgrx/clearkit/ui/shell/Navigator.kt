@@ -2,6 +2,7 @@ package io.github.wzgrx.clearkit.ui.shell
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import io.github.wzgrx.clearkit.ui.components.ClearConfirmSheet
@@ -29,6 +31,7 @@ class Navigator(
 ) {
     /** 可观察栈版本号：即使调用方传入普通 `MutableList`，组合内读取 [top]/[depth] 也能稳定触发重组。 */
     private var stackRevision by mutableIntStateOf(0)
+    internal val revision: Int get() = stackRevision
 
     /** 栈条目单调递增唯一标识，用于区分同深度、同路由替换后的页面所有权。 */
     private var nextEntryId = 1L
@@ -57,13 +60,17 @@ class Navigator(
             return stack.size
         }
 
-    internal val topEntryId: Long?
-        get() {
-            val ignored = stackRevision
-            syncEntryIds()
-            return entryIds.lastOrNull()
-        }
+    @get:Synchronized
+    internal val topEntryId: Long? get() = entryIdAt(stack.lastIndex)
 
+    @Synchronized
+    internal fun entryIdAt(index: Int): Long? {
+        val ignored = stackRevision
+        syncEntryIds()
+        return entryIds.getOrNull(index)
+    }
+
+    @Synchronized
     internal fun isStillTopEntry(
         expectedEntryId: Long?,
         expectedDepth: Int,
@@ -76,6 +83,19 @@ class Navigator(
         return entryIds.lastOrNull() == expectedEntryId
     }
 
+    internal fun forceIfTopEntry(
+        expectedEntryId: Long?,
+        expectedDepth: Int,
+        expectedRoute: String?,
+    ): Boolean {
+        val dropped = synchronized(this) {
+            if (!isStillTopEntry(expectedEntryId, expectedDepth, expectedRoute)) return false
+            popEntry()
+        }
+        finishPop(dropped)
+        return true
+    }
+
     /** 从卡片打开的页：卡片在屏幕上的位置（根布局坐标、像素）与圆角半径（dp），转场从那里展开、返回时缩回去。 */
     private val origins = HashMap<String, Rect>()
     private val originCorners = HashMap<String, Float>()
@@ -84,6 +104,7 @@ class Navigator(
     private val results = mutableStateMapOf<String, Any?>()
 
     /** 压一页；[origin] 是点的那张卡片的位置（见 [Modifier.cardOrigin]），给了就从卡片展开，不给就从右边滑进来。默认禁止对栈顶同路由重复压栈。 */
+    @Synchronized
     fun open(
         route: String,
         origin: Rect? = null,
@@ -130,15 +151,18 @@ class Navigator(
 
     /** 退回栈底（页签页）：先完成返回栈清空再派发 [onDrop]，避免回调重入导致越界。 */
     fun clear() {
-        guard = null
-        if (stack.isEmpty()) return
-        val droppedKeys = ArrayList<String>(stack.size)
-        while (stack.isNotEmpty()) {
-            droppedKeys += pageKey(stack.size, stack.last())
-            stack.removeAt(stack.lastIndex)
+        val droppedKeys = synchronized(this) {
+            guard = null
+            if (stack.isEmpty()) return
+            val keys = ArrayList<String>(stack.size)
+            while (stack.isNotEmpty()) {
+                keys += pageKey(stack.size, stack.last())
+                stack.removeAt(stack.lastIndex)
+            }
+            entryIds.clear()
+            stackRevision++
+            keys
         }
-        entryIds.clear()
-        stackRevision++
         droppedKeys.forEach(::drop)
     }
 
@@ -150,19 +174,22 @@ class Navigator(
      * - 先完成全部栈移除再派发 [onDrop]，防止回调重入越界。
      */
     fun popUpTo(route: String, inclusive: Boolean = false): Boolean {
-        val idx = stack.lastIndexOf(route)
-        if (idx < 0) return false
-        val targetSize = if (inclusive) idx else idx + 1
-        if (targetSize >= stack.size) return true
-        guard = null
-        syncEntryIds()
-        val droppedKeys = ArrayList<String>(stack.size - targetSize)
-        while (stack.size > targetSize) {
-            droppedKeys += pageKey(stack.size, stack.last())
-            stack.removeAt(stack.lastIndex)
-            if (entryIds.isNotEmpty()) entryIds.removeAt(entryIds.lastIndex)
+        val droppedKeys = synchronized(this) {
+            val idx = stack.lastIndexOf(route)
+            if (idx < 0) return false
+            val targetSize = if (inclusive) idx else idx + 1
+            if (targetSize >= stack.size) return true
+            guard = null
+            syncEntryIds()
+            val keys = ArrayList<String>(stack.size - targetSize)
+            while (stack.size > targetSize) {
+                keys += pageKey(stack.size, stack.last())
+                stack.removeAt(stack.lastIndex)
+                entryIds.removeAt(entryIds.lastIndex)
+            }
+            stackRevision++
+            keys
         }
-        stackRevision++
         droppedKeys.forEach(::drop)
         if (onExit != null && stack.isEmpty()) {
             onExit.invoke()
@@ -172,30 +199,39 @@ class Navigator(
 
     /** 换掉当前页（不留在返回栈里）；先完成栈替换再派发 [onDrop]，避免重入越界。 */
     fun replace(route: String) {
-        guard = null
-        syncEntryIds()
-        if (stack.isEmpty()) {
-            stack += route
-            entryIds += nextEntryId++
-            stackRevision++
-        } else {
-            val oldKey = pageKey(stack.size, stack.last())
+        val oldKey = synchronized(this) {
+            guard = null
+            syncEntryIds()
+            if (stack.isEmpty()) {
+                stack += route
+                entryIds += nextEntryId++
+                stackRevision++
+                return
+            }
+            val key = pageKey(stack.size, stack.last())
             stack[stack.lastIndex] = route
             entryIds[entryIds.lastIndex] = nextEntryId++
             stackRevision++
-            drop(oldKey)
+            key
         }
+        drop(oldKey)
     }
 
     /** 写入一条可供上层页面消费的结果载荷。 */
+    @Synchronized
     fun setResult(key: String, value: Any?) {
         results[key] = value
     }
 
     /** 写入结果并立即退出当前页（跳过离开守卫，适合二级筛选/选择页回传结果）。 */
     fun popWithResult(key: String, value: Any?) {
-        results[key] = value
-        force()
+        val dropped = synchronized(this) {
+            Snapshot.withMutableSnapshot {
+                results[key] = value
+                popEntry()
+            }
+        }
+        finishPop(dropped)
     }
 
     /**
@@ -203,14 +239,15 @@ class Navigator(
      * 因 JVM 泛型擦除无法在函数内执行运行时类型校验，需安全校验类型时请优先使用 [consumeResult]`(key, clazz)` 或 [consumeResultTyped]。
      */
     @Suppress("UNCHECKED_CAST")
-    fun <T> consumeResult(key: String): T? =
-        if (results.containsKey(key)) results.remove(key) as? T else null
+    @Synchronized
+    fun <T> consumeResult(key: String): T? = results.remove(key) as T?
 
     /**
      * 类型安全地读取并消费 [key] 对应的页面回传结果（v2.6.0）：
      * - 值存在且符合 [clazz]（自动兼容基本类型与装箱类）时移除并返回；
      * - 类型不匹配时**保留原值不删除**并返回 `null`，避免错误消费导致载荷丢失或 `ClassCastException`。
      */
+    @Synchronized
     fun <T : Any> consumeResult(key: String, clazz: Class<T>): T? {
         if (!results.containsKey(key)) return null
         val raw = results[key]
@@ -242,18 +279,23 @@ class Navigator(
 
     /** 不经过离开确认直接返回（确认“放弃修改”之后用）；先移栈再派发 [onDrop] 防重入越界。 */
     fun force() {
+        finishPop(synchronized(this) { popEntry() })
+    }
+
+    /** 持锁更新栈和条目标识，释放锁并提交快照后再通知调用方。 */
+    private fun popEntry(): String? {
         guard = null
-        // 单页入口：退到入口页再返回就结束，回到宿主
-        if (onExit != null && stack.size <= 1) {
-            onExit.invoke()
-        } else if (stack.isNotEmpty()) {
-            syncEntryIds()
-            val key = pageKey(stack.size, stack.last())
-            stack.removeAt(stack.lastIndex)
-            if (entryIds.isNotEmpty()) entryIds.removeAt(entryIds.lastIndex)
-            stackRevision++
-            drop(key)
-        }
+        if (stack.isEmpty() || (onExit != null && stack.size == 1)) return null
+        syncEntryIds()
+        val key = pageKey(stack.size, stack.last())
+        stack.removeAt(stack.lastIndex)
+        entryIds.removeAt(entryIds.lastIndex)
+        stackRevision++
+        return key
+    }
+
+    private fun finishPop(key: String?) {
+        if (key != null) drop(key) else onExit?.invoke()
     }
 
     private fun drop(key: String) {
@@ -291,6 +333,16 @@ val LocalPageDepth = staticCompositionLocalOf { 0 }
 /** 页面栈已经给这一页画了整屏底色：页面骨架（[PageFrame] / [LazyPageFrame]）不用再画一遍（多填一整屏，GPU 每帧白做）。 */
 val LocalPageGroundDrawn = staticCompositionLocalOf { false }
 
+/** 每次询问单独记录条目，同路由替换后旧弹窗的回调也会失效。 */
+internal class UnsavedEntry(private val nav: Navigator) {
+    private val entryId = nav.topEntryId
+    private val depth = nav.depth
+    private val route = nav.top
+
+    fun isTop(): Boolean = nav.isStillTopEntry(entryId, depth, route)
+    fun leave(): Boolean = nav.forceIfTopEntry(entryId, depth, route)
+}
+
 /**
  * 未保存修改：页面有没保存的改动时，返回（页头箭头、系统返回）先弹出底部确认抽屉（[ClearConfirmSheet]）。
  * [dirty] 为 false 时直接返回；选择“放弃修改”时会先执行 [onDiscard] 回滚草稿再退出；点击遮罩或“继续编辑”安全留在当前页。
@@ -313,10 +365,13 @@ fun UnsavedGuard(
     val topEntryId = nav.topEntryId
     val isTop = nav.depth == myDepth && nav.top == myRoute
     val scope = rememberCoroutineScope()
-    var asking by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    DisposableEffect(nav, dirty, isTop, topEntryId) {
-        val myGuard: (() -> Boolean)? = if (dirty && isTop) ({ asking = true; false }) else null
+    var asking by remember(nav) { mutableStateOf<UnsavedEntry?>(null) }
+    var saving by remember(nav) { mutableStateOf(false) }
+    DisposableEffect(nav, dirty, isTop, topEntryId, nav.revision) {
+        val myGuard: (() -> Boolean)? = if (dirty && isTop) ({
+            if (!saving) asking = synchronized(nav) { UnsavedEntry(nav) }
+            false
+        }) else null
         if (myGuard != null) {
             nav.guard = myGuard
         }
@@ -326,85 +381,71 @@ fun UnsavedGuard(
             }
         }
     }
-    if (asking) {
-        val hasSave = onSaveAsync != null || onSave != null
-        if (hasSave) {
-            ClearConfirmSheet(
-                title = title,
-                message = message,
-                onDismiss = { if (!saving) asking = false },
-                confirmText = if (saving) "保存中…" else "保存并离开",
-                onConfirm = {
-                    if (saving) return@ClearConfirmSheet
-                    val expectedEntryId = nav.topEntryId
-                    val expectedDepth = nav.depth
-                    val expectedRoute = nav.top
-                    if (onSaveAsync != null) {
-                        saving = true
-                        scope.launch {
-                            try {
-                                val ok = try {
-                                    onSaveAsync()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    false
-                                }
-                                asking = false
-                                if (ok && nav.isStillTopEntry(expectedEntryId, expectedDepth, expectedRoute)) {
-                                    nav.force()
-                                }
-                            } finally {
-                                saving = false
+    val request = asking ?: return
+    if (!saving && !request.isTop()) {
+        SideEffect { if (asking === request) asking = null }
+        return
+    }
+    fun canAct() = !saving && asking === request && request.isTop()
+    fun dismiss() {
+        if (!saving && asking === request) asking = null
+    }
+    fun discard() {
+        if (!canAct()) return
+        asking = null
+        onDiscard?.invoke()
+        request.leave()
+    }
+    if (onSaveAsync != null || onSave != null) {
+        ClearConfirmSheet(
+            title = title,
+            message = message,
+            onDismiss = ::dismiss,
+            confirmText = if (saving) "保存中…" else "保存并离开",
+            onConfirm = {
+                if (!canAct()) return@ClearConfirmSheet
+                if (onSaveAsync != null) {
+                    saving = true
+                    scope.launch {
+                        try {
+                            val ok = try {
+                                onSaveAsync()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                false
                             }
-                        }
-                    } else {
-                        asking = false
-                        onSave?.invoke()
-                        if (nav.isStillTopEntry(expectedEntryId, expectedDepth, expectedRoute)) {
-                            nav.force()
+                            asking = null
+                            if (ok) request.leave()
+                        } finally {
+                            saving = false
                         }
                     }
-                },
-                confirmStyle = PillStyle.Primary,
-                secondaryText = "放弃修改",
-                onSecondary = {
-                    if (saving) return@ClearConfirmSheet
-                    val expectedEntryId = nav.topEntryId
-                    val expectedDepth = nav.depth
-                    val expectedRoute = nav.top
-                    asking = false
-                    onDiscard?.invoke()
-                    if (nav.isStillTopEntry(expectedEntryId, expectedDepth, expectedRoute)) {
-                        nav.force()
-                    }
-                },
-                secondaryStyle = PillStyle.Danger,
-                cancelText = "继续编辑",
-                icon = ClearIcons.Alert,
-                iconTone = Tone.WARN,
-            )
-        } else {
-            ClearConfirmSheet(
-                title = title,
-                message = message,
-                onDismiss = { asking = false },
-                confirmText = "放弃并离开",
-                onConfirm = {
-                    val expectedEntryId = nav.topEntryId
-                    val expectedDepth = nav.depth
-                    val expectedRoute = nav.top
-                    asking = false
-                    onDiscard?.invoke()
-                    if (nav.isStillTopEntry(expectedEntryId, expectedDepth, expectedRoute)) {
-                        nav.force()
-                    }
-                },
-                confirmStyle = PillStyle.Danger,
-                cancelText = "继续编辑",
-                icon = ClearIcons.Alert,
-                iconTone = Tone.WARN,
-            )
-        }
+                } else {
+                    asking = null
+                    onSave?.invoke()
+                    request.leave()
+                }
+            },
+            confirmStyle = PillStyle.Primary,
+            secondaryText = "放弃修改",
+            onSecondary = ::discard,
+            secondaryStyle = PillStyle.Danger,
+            cancelText = "继续编辑",
+            icon = ClearIcons.Alert,
+            iconTone = Tone.WARN,
+        )
+    } else {
+        ClearConfirmSheet(
+            title = title,
+            message = message,
+            onDismiss = ::dismiss,
+            confirmText = "放弃并离开",
+            onConfirm = ::discard,
+            confirmStyle = PillStyle.Danger,
+            cancelText = "继续编辑",
+            icon = ClearIcons.Alert,
+            iconTone = Tone.WARN,
+        )
     }
 }

@@ -23,6 +23,7 @@ import io.github.wzgrx.clearkit.ui.components.normalizeSwatchOutput
 import io.github.wzgrx.clearkit.ui.components.parseSwatchColor
 import io.github.wzgrx.clearkit.ui.components.toggleOrderSelection
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscroll
+import io.github.wzgrx.clearkit.ui.motion.registerSystemUiListeners
 import io.github.wzgrx.clearkit.ui.preview.snapCapsulePreviewToRight
 import io.github.wzgrx.clearkit.ui.shell.ClearFoldPosture
 import io.github.wzgrx.clearkit.ui.shell.ClearShellController
@@ -55,6 +56,33 @@ import org.junit.Test
  * 覆盖 P0-2、P0-4、P0-7、P1-1、P1-8、P1-12、P1-13、P1-14、P2-1、P2-2、P2-3、P2-4、P2-6 及 CK-2.3 全部纯逻辑。
  */
 class ClearKitV25HardenTest {
+
+    @Test
+    fun systemListeners_isolateFailuresAndDetachQueuedCallbacksBeforeCleanup() {
+        var refreshes = 0
+        lateinit var queued: () -> Unit
+        val removed = mutableListOf<String>()
+        val dispose = registerSystemUiListeners(
+            { refreshes++ },
+            { notify ->
+                queued = notify
+                {
+                    notify()
+                    removed += "scale"
+                    throw SecurityException()
+                }
+            },
+            { throw SecurityException("触觉开关受限") },
+            { { removed += "power" } },
+        )
+        assertTrue(removed.isEmpty())
+        queued()
+        assertEquals(1, refreshes)
+        dispose()
+        queued()
+        assertEquals(1, refreshes)
+        assertEquals(listOf("scale", "power"), removed)
+    }
 
     @Test
     fun p0_2_dynamicTabKeyResolutionHandlesEmptyAndShrunkListsWithoutDuplicates() {
