@@ -1,13 +1,13 @@
 # 10 · 开发环境（从一台空电脑开始）
 
 照着从上往下做，每一步都有“检查”命令，检查通过再做下一步。系统用 Linux 或 Windows 的 WSL2（Ubuntu）。
-版本号以模板里的 `gradle/libs.versions.toml` 和 `gradle/wrapper/gradle-wrapper.properties` 为准；下面写的是 2026-11-26 验证的组合。
+版本号以模板里的 `gradle/libs.versions.toml` 和 `gradle/wrapper/gradle-wrapper.properties` 为准；下面写的是 2026-12-29 验证的组合。
 
 | 东西 | 版本（验证过） | 干什么用 |
 |---|---|---|
 | JDK | Temurin 27.0.1.1；依赖源码构建使用 JDK 17 | 跑 Gradle |
 | Android SDK | platform `android-37.2`、build-tools `37.0.0`、platform-tools | 编译、adb |
-| Gradle | 9.9.2（仓库自带 `./gradlew`，不用装） | 构建 |
+| Gradle | 9.9.4（仓库自带 `./gradlew`，不用装） | 构建 |
 | DexAdapt | `gradle/dexadapt.commit` 里记的提交 | 符号查询库，和项目并排放 |
 | jadx | 1.5 以上 | 反编译宿主找 Hook 点 |
 | Python | 3.10 以上 | 生成脚本、SVG 转换 |

@@ -149,14 +149,14 @@ python3 tools/svg2vector.py --batch-dir icons/svg -o app/src/main/res/drawable -
 
 ## 工具链与环境
 
-详细配置说明见 [docs/10-environment.md](docs/10-environment.md)，历史基线见 [docs/TOOLCHAIN-2026-11-26.md](docs/TOOLCHAIN-2026-11-26.md)。
+详细配置说明见 [docs/10-environment.md](docs/10-environment.md)。
 
 | 类别 | 当前锁定版本 |
 |---|---|
-| **构建工具链** | Gradle `9.9.4` · AGP `9.5.3` · Kotlin `2.5.0` · KSP `2.3.15` |
+| **构建工具链** | Gradle `9.9.4` · AGP `9.5.3` · Kotlin `2.5.0` |
 | **Android SDK** | `compileSdk 37.2` · `buildTools 37.0.0` · `minSdk 28` |
-| **Compose 与 UI** | Compose BOM `2026.12.00` · Lifecycle `2.11.1` · Backdrop `2.0.1` · Kyant Shapes `1.2.1` |
-| **模块与适配生态** | DexAdapt `0.21.0`（`starter/gradle/dexadapt.commit`）· DexKit `2.3.1` · libxposed API `102.0.0` |
+| **Compose 与 UI** | Compose BOM `2026.12.00` · Activity Compose `1.13.1` · Lifecycle `2.11.1` · Backdrop `2.0.2` · Kyant Shapes `1.2.1` |
+| **模块与适配生态** | DexAdapt `0.23.0`（`starter/gradle/dexadapt.commit`）· DexKit `2.3.1` · libxposed API `102.0.0` |
 
 ---
 

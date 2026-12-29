@@ -1,4 +1,5 @@
 # 宿主端纯 View 套件基线配置（安装时 AOT 编译高频弹簧物理、G² 圆角、上下文隔离、触摸闸门、多窗叠加、矢量图标、悬浮/导航容器与色板方法）
+HSPLio/github/wzgrx/clearkit/view/ClearViewColors;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/ClearViewColorsKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/ClearViewPreviewPalette*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/ViewAccent*;->**(**)**
@@ -6,13 +7,20 @@ HSPLio/github/wzgrx/clearkit/view/ViewMotion*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/SmoothCorner*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/SmoothRoundRectDrawable;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostContextIsolation*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostInsets*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostMotionPolicy*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostIcons*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostVectorDrawable;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostIconView;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostActivityDestroyWatcher*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostWindowLifetime*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostAsyncTaskRunner*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostProgressCoordinator*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostBackDispatcherCompat*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostBackRegistration*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostOverlayStack*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostTouchGate*;->**(**)**
+HSPLio/github/wzgrx/clearkit/view/HostTouchRegistry*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostDecorLayers*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostPinyinMatcher*;->**(**)**
 HSPLio/github/wzgrx/clearkit/view/HostWallpaperPalette*;->**(**)**

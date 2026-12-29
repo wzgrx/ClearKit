@@ -4,13 +4,18 @@ HSPLio/github/wzgrx/clearkit/ui/theme/**;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/motion/**;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/shell/**;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/preview/**;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/icons/ClearIcons*;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/AdaptiveTextLayoutKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/CardFlow*;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/CardsKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/FieldsKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/SurfacesKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/RowsKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/SliderKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/SheetsKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/ControlsKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/ToastKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/ClearToastState*;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/HomeKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/HeroCarouselKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/ButtonsKt;->**(**)**
@@ -20,7 +25,7 @@ HSPLio/github/wzgrx/clearkit/ui/components/DiagnosticsKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/SteppersKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/PickersKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/ChipGroupKt;->**(**)**
-HSPLio/github/wzgrx/clearkit/ui/components/PinyinMatcherKt;->**(**)**
+HSPLio/github/wzgrx/clearkit/ui/components/ClearPinyinMatcher*;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/ConfirmHostKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/RestartBarKt;->**(**)**
 HSPLio/github/wzgrx/clearkit/ui/components/HideTilesKt;->**(**)**
