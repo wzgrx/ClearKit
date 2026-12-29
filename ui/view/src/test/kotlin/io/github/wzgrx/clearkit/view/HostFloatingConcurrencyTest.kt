@@ -1,13 +1,18 @@
 package io.github.wzgrx.clearkit.view
 
+import android.app.Activity
+import android.app.Application
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.Closeable
+import java.io.IOException
 import java.lang.ref.WeakReference
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -16,6 +21,159 @@ import java.util.concurrent.atomic.AtomicInteger
  * CK28-05 `HostFloatingLifecycleTracker` / `HostFloatingColdStart` / `HostCallbackScheduler` 并发与泄漏回归单测。
  */
 class HostFloatingConcurrencyTest {
+    @Test
+    fun failedSweepReleasesOnlyTentativeClaims() {
+        val tracker = HostFloatingLifecycleTracker<String>()
+        val queue = ArrayDeque<() -> Unit>()
+        val cold = HostFloatingColdStart(tracker) { _, task -> queue.addLast(task) }
+        var attempts = 0
+        val gen = cold.sweep("key", longArrayOf(0, 1, 2)) {
+            assertTrue(tracker.claimAttach("key", it))
+            when (++attempts) {
+                2 -> throw IOException()
+                3 -> assertTrue(tracker.confirmAttached("key", it))
+            }
+            false
+        }
+        queue.removeFirst()()
+        assertThrows(IOException::class.java) { queue.removeFirst()() }
+        queue.removeFirst()()
+        assertEquals(3, attempts)
+        assertFalse(tracker.releaseAttachClaim("key", gen))
+        assertEquals(HostFloatingLifecycleTracker.State.ATTACHED, tracker.stateOf("key"))
+    }
+
+    @OptIn(ClearExperimentalApi::class)
+    @Test
+    fun managedTokenRetryClosesOnlySupersededInstance() {
+        val tracker = HostFloatingLifecycleTracker<String>()
+        val cold = HostFloatingColdStart(tracker) { _, task -> task() }
+        for (immediate in listOf(true, false)) {
+            var checks = 0
+            var closed = 0
+            val gen = tracker.requestAttach("key")
+            cold.retryForWindowTokenManaged("key", gen, isReady = { immediate || ++checks > 1 }) {
+                val next = tracker.requestAttach("key")
+                assertTrue(tracker.confirmAttached("key", next))
+                Closeable { closed++ }
+            }
+            assertEquals(1, closed)
+            assertEquals(HostFloatingLifecycleTracker.State.ATTACHED, tracker.stateOf("key"))
+        }
+    }
+
+    @Test
+    fun exhaustedAndRejectedBatchesUnregisterCancelHooks() {
+        val tracker = HostFloatingLifecycleTracker<String>()
+        val queue = ArrayDeque<() -> Unit>()
+        val cold = HostFloatingColdStart(tracker) { _, task -> queue.addLast(task) }
+        cold.retryForWindowToken("key", tracker.requestAttach("key"), longArrayOf(1, 2), { false }) {}
+        queue.removeFirst()()
+        assertEquals(1, tracker.cancelHookCountForTest("key"))
+        queue.removeFirst()()
+        assertEquals(0, tracker.cancelHookCountForTest("key"))
+        // JVM 的 Android 桩对 Handler.postAtTime 返回 false。
+        HostFloatingColdStart(tracker).sweep("key") { error("投递被拒绝") }
+        assertEquals(0, tracker.cancelHookCountForTest("key"))
+    }
+
+    @Test
+    fun resetDuringMapCopyPreventsStaleWrite() {
+        val dir = Files.createTempDirectory("positions").toFile()
+        try {
+            val store = HostFloatingPositionStore(dir.resolve("pos"))
+            val revision = store.load().resetRevision
+            val stale = mapOf("old" to HostFloatingPosition())
+            val changes = object : Map<String, HostFloatingPosition> by stale {
+                override val entries get() = stale.entries.also { store.resetAll() }
+            }
+            val result = store.mergeSave(changes, expectedResetRevision = revision)
+            assertEquals(HostPositionSnapshot(resetRevision = revision + 1), result)
+            assertEquals(result, store.load())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptRevisionAndSymlinksNeverPermitOverwrite() {
+        val dir = Files.createTempDirectory("positions")
+        try {
+            val file = dir.resolve("pos").toFile()
+            val store = HostFloatingPositionStore(file)
+            val changes = mapOf("old" to HostFloatingPosition())
+            val corrupt = listOf("bad", "a=L,0.3", "_reset=x", "_reset=-1", "_reset=4\n_reset=x", "_reset=0\nbroken")
+            for (raw in corrupt) {
+                file.writeText(raw)
+                assertThrows(IllegalStateException::class.java) { store.mergeSave(changes, 0L) }
+                assertThrows(IllegalStateException::class.java) { store.resetAll() }
+                assertEquals(raw, file.readText())
+            }
+            file.writeText("_reset=0")
+            for (name in listOf("data", "lock.lock")) {
+                val link = Files.createSymbolicLink(dir.resolve(name), file.toPath())
+                val linked = HostFloatingPositionStore(dir.resolve(name.substringBefore('.')).toFile())
+                assertThrows(IOException::class.java) { linked.mergeSave(changes) }
+                assertTrue(Files.isSymbolicLink(link))
+                assertEquals("_reset=0", file.readText())
+            }
+        } finally {
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun destroyDuringRegistrationAndHandleDisposalCleanUpOnce() {
+        var destroyed = false
+        val activity = object : Activity() {
+            override fun isDestroyed() = destroyed
+        }
+        val app = object : Application() {
+            var destroyOnRegister = true
+            var callback: ActivityLifecycleCallbacks? = null
+            override fun registerActivityLifecycleCallbacks(cb: ActivityLifecycleCallbacks) {
+                callback = cb
+                destroyed = destroyOnRegister
+            }
+            override fun unregisterActivityLifecycleCallbacks(cb: ActivityLifecycleCallbacks) {
+                callback = null
+            }
+        }
+        val watcher = HostActivityDestroyWatcher
+        var calls = 0
+        val first = watcher.watch(activity, app) { calls++ }
+        assertEquals(1, calls)
+        assertNull(app.callback)
+        first()
+        destroyed = false
+        app.destroyOnRegister = false
+        val handle = watcher.watch(activity, app) { calls++ }
+        System.gc()
+        assertEquals(1, watcher.activeWatcherCountForTest(activity))
+        val callback = checkNotNull(app.callback)
+        handle()
+        callback.onActivityDestroyed(activity)
+        assertEquals(1, calls)
+        assertNull(app.callback)
+        assertEquals(0, watcher.activeWatcherCountForTest(activity))
+    }
+
+    @Test
+    fun disposedIsTerminalAndCleanupRunsOutsideLock() {
+        val lifetime = HostWindowLifetime()
+        val done = CountDownLatch(1)
+        lifetime.addCleanup("并发离窗") {
+            Thread {
+                lifetime.markAttached()
+                lifetime.markDetached()
+                lifetime.addCleanup("补清") { done.countDown() }
+            }.start()
+            assertTrue(done.await(2, TimeUnit.SECONDS))
+        }
+        lifetime.dispose()
+        assertEquals(HostWindowLifetime.State.DISPOSED, lifetime.state)
+    }
+
     @Test
     fun concurrent100SweepCallbacksInSameGenerationAttachExactlyOnce() {
         val tracker = HostFloatingLifecycleTracker<String>()

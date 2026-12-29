@@ -6,6 +6,7 @@ import android.os.SystemClock
 import java.io.Closeable
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /** 捕获默认参数 Lambda 的运行时单例/类身份：R8 混淆改名后仍 100% 精确识别默认调度器。 */
 private val DEFAULT_FLOATING_SCHEDULER_REF: Any by lazy {
@@ -30,7 +31,7 @@ class HostFloatingLifecycleTracker<K : Any> {
         var state: State = State.DETACHED,
         var generation: Long = 0L,
         var attemptingThread: Thread? = null,
-        var attemptCount: Int = 0,
+        var tentativeClaim: Boolean = false,
         val cancelHooks: MutableList<() -> Unit> = ArrayList(),
     )
 
@@ -76,6 +77,17 @@ class HostFloatingLifecycleTracker<K : Any> {
         return registered
     }
 
+    internal fun unregisterCancelHook(key: K, generation: Long, hook: () -> Unit) {
+        synchronized(lock) {
+            val slot = slots[key]
+            if (slot?.generation == generation) slot.cancelHooks.remove(hook)
+        }
+    }
+
+    internal fun cancelHookCountForTest(key: K): Int = synchronized(lock) {
+        slots[key]?.cancelHooks?.size ?: 0
+    }
+
     /** 申请附着：切入 [State.PENDING_ATTACH] 并返回最新世代号，自动取消同 key 旧世代在途回调。 */
     fun requestAttach(key: K): Long {
         val hooks: List<() -> Unit>
@@ -86,7 +98,7 @@ class HostFloatingLifecycleTracker<K : Any> {
             slot.state = State.PENDING_ATTACH
             slot.generation = next
             slot.attemptingThread = null
-            slot.attemptCount = 0
+            slot.tentativeClaim = false
             next
         }
         runCancelHooks(hooks)
@@ -104,13 +116,12 @@ class HostFloatingLifecycleTracker<K : Any> {
         if (slot.generation != generation || slot.state != State.PENDING_ATTACH) return@synchronized false
         if (slot.attemptingThread != null) return@synchronized false
         slot.attemptingThread = Thread.currentThread()
-        slot.attemptCount = 1
         true
     }
 
     /**
      * 结束一次独占尝试（B1-P1-11-R1）：
-     * - 修改尝试计数前严格校验世代与当前持有线程/所有者，防止旧尝试干扰新世代；
+     * - 释放尝试权前严格校验世代与当前持有线程/所有者，防止旧尝试干扰新世代；
      * - 若 [attached] 为 `true` 且世代与所有者匹配，则确认切入 [State.ATTACHED] 并取消剩余重试；
      * - 若 [attached] 为 `true` 但世代已被推进/离窗或所有者不匹配，返回 `false` 通知调用方立即回滚刚挂载的浮层；
      * - 若 [attached] 为 `false`，释放独占尝试权，允许后续重试继续。
@@ -124,12 +135,11 @@ class HostFloatingLifecycleTracker<K : Any> {
                 return@synchronized false
             }
             val isCurrentGen = slot.generation == generation
-            val isOwner = isCurrentGen && slot.attemptingThread === Thread.currentThread() && slot.attemptCount > 0
+            val isOwner = isCurrentGen && slot.attemptingThread === Thread.currentThread()
             if (isOwner) {
-                slot.attemptCount = (slot.attemptCount - 1).coerceAtLeast(0)
-                if (slot.attemptCount == 0) {
-                    slot.attemptingThread = null
-                }
+                slot.attemptingThread = null
+                if (!attached && slot.tentativeClaim) slot.state = State.PENDING_ATTACH
+                slot.tentativeClaim = false
             }
             if (!attached) {
                 hooks = emptyList()
@@ -162,6 +172,7 @@ class HostFloatingLifecycleTracker<K : Any> {
         if (holder != null && holder !== Thread.currentThread()) {
             return@synchronized false
         }
+        slot.tentativeClaim = true
         slot.state = State.ATTACHED
         true
     }
@@ -169,7 +180,8 @@ class HostFloatingLifecycleTracker<K : Any> {
     /** 挂载失败时在同世代内原子回退为 [State.PENDING_ATTACH]，允许后续重试重新认领。 */
     fun releaseAttachClaim(key: K, generation: Long): Boolean = synchronized(lock) {
         val slot = slots[key] ?: return@synchronized false
-        if (slot.generation != generation || slot.state != State.ATTACHED) return@synchronized false
+        if (slot.generation != generation || !slot.tentativeClaim) return@synchronized false
+        slot.tentativeClaim = false
         slot.state = State.PENDING_ATTACH
         true
     }
@@ -183,6 +195,7 @@ class HostFloatingLifecycleTracker<K : Any> {
                 hooks = emptyList()
                 return@synchronized false
             }
+            slot.tentativeClaim = false
             slot.state = State.ATTACHED
             hooks = drainCancelHooksLocked(slot)
             true
@@ -201,7 +214,7 @@ class HostFloatingLifecycleTracker<K : Any> {
             slot.state = State.DETACHED
             slot.generation = next
             slot.attemptingThread = null
-            slot.attemptCount = 0
+            slot.tentativeClaim = false
             next
         }
         runCancelHooks(hooks)
@@ -269,26 +282,39 @@ class HostFloatingColdStart<K : Any> @JvmOverloads constructor(
         if (delaysSnapshot.isEmpty()) return
         val cancelToken = Any()
         val tasks = ArrayList<HostCallbackScheduler.WeakKeyTask<K>>(delaysSnapshot.size)
+        val remaining = AtomicInteger(delaysSnapshot.size)
+        val cancel: () -> Unit = {
+            for (task in tasks) task.clear()
+            if (usesDefaultScheduler) HostCallbackScheduler.cancelToken(cancelToken)
+        }
+        val runAttempt: (K) -> Unit = { target ->
+            try {
+                body(target)
+            } finally {
+                if (remaining.decrementAndGet() == 0) tracker.unregisterCancelHook(target, generation, cancel)
+            }
+        }
         for (i in delaysSnapshot.indices) {
-            tasks.add(HostCallbackScheduler.WeakKeyTask(key, body))
+            tasks.add(HostCallbackScheduler.WeakKeyTask(key, runAttempt))
         }
-        val active = tracker.registerCancelHook(key, generation) {
-            for (i in tasks.indices) {
-                tasks[i].clear()
-            }
-            if (usesDefaultScheduler) {
-                HostCallbackScheduler.cancelToken(cancelToken)
-            }
-        }
-        if (!active) return
+        if (!tracker.registerCancelHook(key, generation, cancel)) return
 
-        for (i in delaysSnapshot.indices) {
-            val task = tasks[i]
-            val delay = delaysSnapshot[i].coerceAtLeast(0L)
-            if (usesDefaultScheduler) {
-                HostCallbackScheduler.postClearable(cancelToken, delay, task)
-            } else {
-                scheduleDelay(delay) { task.run() }
+        var scheduled = false
+        try {
+            for (i in delaysSnapshot.indices) {
+                val task = tasks[i]
+                val delay = delaysSnapshot[i].coerceAtLeast(0L)
+                if (usesDefaultScheduler) {
+                    if (!HostCallbackScheduler.postClearable(cancelToken, delay, task)) return
+                } else {
+                    scheduleDelay(delay) { task.run() }
+                }
+            }
+            scheduled = true
+        } finally {
+            if (!scheduled) {
+                tracker.unregisterCancelHook(key, generation, cancel)
+                cancel()
             }
         }
     }
@@ -382,42 +408,51 @@ class HostFloatingColdStart<K : Any> @JvmOverloads constructor(
         isReady: () -> Boolean,
         onReady: () -> Unit,
     ) {
+        retryWhenReady(key, generation, delaysMs, isReady, onReady) {}
+    }
+
+    /** 返回本次挂载的句柄，返回 null 可继续重试。挂载期间若已换代，仅关闭本次创建的实例。 */
+    @ClearExperimentalApi
+    fun retryForWindowTokenManaged(
+        key: K,
+        generation: Long,
+        delaysMs: LongArray = TOKEN_RETRY_DELAYS_MS,
+        isReady: () -> Boolean,
+        onReady: () -> Closeable?,
+    ) {
+        retryWhenReady(key, generation, delaysMs, isReady, onReady) { it.close() }
+    }
+
+    private fun <T : Any> retryWhenReady(
+        key: K,
+        generation: Long,
+        delaysMs: LongArray,
+        isReady: () -> Boolean,
+        onReady: () -> T?,
+        rollback: (T) -> Unit,
+    ) {
+        fun attach(target: K) {
+            if (!tracker.claimAttach(target, generation)) return
+            var instance: T? = null
+            try {
+                instance = onReady()
+            } finally {
+                if (instance == null) {
+                    tracker.releaseAttachClaim(target, generation)
+                } else if (!tracker.confirmAttached(target, generation)) {
+                    rollback(instance)
+                }
+            }
+        }
+
         if (!tracker.isGenerationCurrent(key, generation)) return
         if (isReady()) {
-            if (tracker.claimAttach(key, generation)) {
-                var succeeded = false
-                try {
-                    onReady()
-                    succeeded = true
-                } finally {
-                    // B1-P1-10-R1：统一在 finally 按 succeeded 结算，覆盖 RuntimeException、受检异常及 Error，绝不永久占用 ATTACHED。
-                    if (succeeded) {
-                        tracker.confirmAttached(key, generation)
-                    } else {
-                        tracker.releaseAttachClaim(key, generation)
-                    }
-                }
-            }
+            attach(key)
             return
         }
-        val snapshot = delaysMs.copyOf()
-        scheduleWithLifecycle(key, generation, snapshot) { target ->
+        scheduleWithLifecycle(key, generation, delaysMs.copyOf()) { target ->
             if (tracker.stateOf(target) != HostFloatingLifecycleTracker.State.PENDING_ATTACH) return@scheduleWithLifecycle
-            if (!tracker.isGenerationCurrent(target, generation)) return@scheduleWithLifecycle
-            if (isReady() && tracker.claimAttach(target, generation)) {
-                var succeeded = false
-                try {
-                    onReady()
-                    succeeded = true
-                } finally {
-                    // B1-P1-10-R1：统一在 finally 按 succeeded 结算，覆盖 RuntimeException、受检异常及 Error，绝不永久占用 ATTACHED。
-                    if (succeeded) {
-                        tracker.confirmAttached(target, generation)
-                    } else {
-                        tracker.releaseAttachClaim(target, generation)
-                    }
-                }
-            }
+            if (tracker.isGenerationCurrent(target, generation) && isReady()) attach(target)
         }
     }
 

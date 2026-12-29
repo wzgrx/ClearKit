@@ -1,11 +1,17 @@
 package io.github.wzgrx.clearkit.view
 
 import java.io.File
-import java.io.FileOutputStream
-import java.io.RandomAccessFile
-import java.nio.channels.FileLock
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.CREATE_NEW
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.Locale
 
 /** 单个页面场景的悬浮胶囊停靠坐标（v2.5.0）。 */
@@ -22,12 +28,12 @@ data class HostPositionSnapshot(
 
 /**
  * 多进程安全的悬浮胶囊位置原子持久化存储（v2.5.0，纯 JVM 可单测）：
- * - 通过伴随 `.lock` 文件的 `RandomAccessFile` + `FileChannel.lock()` 与固定 64 槽分段互斥锁实现进程内外写互斥；
- * - 拒绝符号链接（`Files.isSymbolicLink`）与超大文件（封顶 [MAX_FILE_BYTES] = 64KiB）防恶意/异常污染；
+ * - 通过伴随 `.lock` 文件的 `FileChannel.lock()` 与固定 64 槽分段互斥锁实现进程内外写互斥；
+ * - 拒绝符号链接（`NOFOLLOW_LINKS`）与超大文件（封顶 [MAX_FILE_BYTES] = 64KiB）防恶意/异常污染；
  * - 区分“文件首次不存在”与“已有文件读取/超容异常”：读异常绝不覆盖原文件；
  * - 场景键采用可逆百分号编码（`%` / `#` / `=` / `\r` / `\n`），完整保留 `#` 前缀键且杜绝 `a=b` 与 `a_b` 碰撞；
  * - 维护 `_reset` 修订号与 `Long.MAX_VALUE` 防溢出保护：若用户执行过 [resetAll]，滞后旧快照的增量合并不会覆盖重置后的干净状态；
- * - 写入采用同目录临时文件 + `fd.sync()` + `ATOMIC_MOVE`（不支持原子移动时平滑回退 `REPLACE_EXISTING`）。
+ * - 写入采用同目录临时文件 + `FileChannel.force(true)` + `ATOMIC_MOVE`（不支持原子移动时平滑回退 `REPLACE_EXISTING`）。
  */
 class HostFloatingPositionStore(private val storeFile: File) {
     private val lockFile = File(storeFile.parentFile, "${storeFile.name}.lock")
@@ -51,23 +57,22 @@ class HostFloatingPositionStore(private val storeFile: File) {
     fun mergeSave(
         changed: Map<String, HostFloatingPosition>,
         expectedResetRevision: Long = Long.MAX_VALUE,
-    ): HostPositionSnapshot = withFileLock {
-        val current = readLockedStrict()
-        if (current.resetRevision > expectedResetRevision) {
-            return@withFileLock current
-        }
-        val merged = LinkedHashMap<String, HostFloatingPosition>(current.entries.size + changed.size)
-        merged.putAll(current.entries)
+    ): HostPositionSnapshot {
+        val changes = LinkedHashMap<String, HostFloatingPosition>()
         for ((k, pos) in changed) {
             val safeKey = sanitizeKey(k) ?: continue
-            merged[safeKey] = HostFloatingPosition(
+            changes[safeKey] = HostFloatingPosition(
                 rightEdge = pos.rightEdge,
                 yFraction = if (pos.yFraction.isFinite()) pos.yFraction.coerceIn(0.05f, 0.95f) else 0.62f,
             )
         }
-        val next = HostPositionSnapshot(resetRevision = current.resetRevision, entries = merged)
-        writeLocked(next)
-        next
+        return withFileLock {
+            val current = readLockedStrict()
+            if (current.resetRevision > expectedResetRevision) return@withFileLock current
+            val next = HostPositionSnapshot(resetRevision = current.resetRevision, entries = current.entries + changes)
+            writeLocked(next)
+            next
+        }
     }
 
     /** 清空全部已保存位置并递增 `_reset` 修订号，阻止其他进程陈旧缓存回写（防 `Long.MAX_VALUE` 溢出）。 */
@@ -82,55 +87,45 @@ class HostFloatingPositionStore(private val storeFile: File) {
     }
 
     private fun readLockedStrict(): HostPositionSnapshot {
-        if (isSymlink(storeFile)) {
-            throw SecurityException("拒绝读取符号链接位置文件：${storeFile.name}")
+        val file = try {
+            FileChannel.open(storeFile.toPath(), READ, NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) {
+            return HostPositionSnapshot()
         }
-        if (!storeFile.exists()) return HostPositionSnapshot()
-        val len = storeFile.length()
-        check(len in 1L..MAX_FILE_BYTES) {
-            "悬浮位置文件长度异常（$len 字节，上限 $MAX_FILE_BYTES）"
+        return file.use {
+            val len = it.size()
+            check(len in 1L..MAX_FILE_BYTES) {
+                "悬浮位置文件长度异常（$len 字节，上限 $MAX_FILE_BYTES）"
+            }
+            val bytes = ByteBuffer.allocate(len.toInt())
+            while (bytes.hasRemaining()) check(it.read(bytes) > 0) { "悬浮位置文件读取不完整" }
+            bytes.flip()
+            parseSnapshot(Charsets.UTF_8.newDecoder().decode(bytes).toString(), strict = true)
         }
-        val raw = storeFile.readText(Charsets.UTF_8)
-        return parseSnapshot(raw)
     }
 
     private fun writeLocked(snapshot: HostPositionSnapshot) {
-        val parent = storeFile.parentFile
-        if (parent != null && !parent.exists()) {
-            parent.mkdirs()
-        }
-        if (isSymlink(storeFile)) {
-            throw SecurityException("拒绝写入符号链接位置文件：${storeFile.name}")
-        }
         val payload = formatSnapshot(snapshot).toByteArray(Charsets.UTF_8)
         if (payload.size > MAX_FILE_BYTES) {
             throw IllegalStateException("悬浮位置数据超出容量上限（${payload.size} > $MAX_FILE_BYTES）")
         }
         val tmp = File(storeFile.parentFile, "${storeFile.name}.${System.nanoTime()}.tmp")
-        if (isSymlink(tmp)) {
-            throw SecurityException("临时文件不可为符号链接：${tmp.name}")
-        }
+        val channel = FileChannel.open(tmp.toPath(), CREATE_NEW, WRITE, NOFOLLOW_LINKS)
         try {
-            FileOutputStream(tmp).use { fos ->
-                fos.write(payload)
-                fos.flush()
-                fos.fd.sync()
+            channel.use {
+                val buffer = ByteBuffer.wrap(payload)
+                while (buffer.hasRemaining()) it.write(buffer)
+                it.force(true)
             }
-            moveAtomically(tmp, storeFile)
+            val src = tmp.toPath()
+            val dst = storeFile.toPath()
+            try {
+                Files.move(src, dst, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING)
+            }
         } finally {
-            if (tmp.exists()) {
-                tmp.delete()
-            }
-        }
-    }
-
-    private fun moveAtomically(src: File, dst: File) {
-        val srcPath = src.toPath()
-        val dstPath = dst.toPath()
-        try {
-            Files.move(srcPath, dstPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: Exception) {
-            Files.move(srcPath, dstPath, StandardCopyOption.REPLACE_EXISTING)
+            Files.deleteIfExists(tmp.toPath())
         }
     }
 
@@ -139,31 +134,11 @@ class HostFloatingPositionStore(private val storeFile: File) {
         if (parent != null && !parent.exists()) {
             parent.mkdirs()
         }
-        if (isSymlink(lockFile)) {
-            throw SecurityException("拒绝使用符号链接锁文件：${lockFile.name}")
-        }
-        val mutex = mutexFor(lockFile)
-        return synchronized(mutex) {
-            RandomAccessFile(lockFile, "rw").use { raf ->
-                var lock: FileLock? = null
-                try {
-                    lock = raf.channel.lock()
-                    block()
-                } finally {
-                    try {
-                        lock?.release()
-                    } catch (_: Exception) {
-                        // 锁释放异常忽略，避免掩盖主异常。
-                    }
-                }
+        return synchronized(mutexFor(lockFile)) {
+            FileChannel.open(lockFile.toPath(), CREATE, WRITE, NOFOLLOW_LINKS).use { channel ->
+                channel.lock().use { block() }
             }
         }
-    }
-
-    private fun isSymlink(file: File): Boolean = try {
-        Files.isSymbolicLink(file.toPath())
-    } catch (_: Exception) {
-        false
     }
 
     private fun sanitizeKey(raw: String): String? {
@@ -172,9 +147,10 @@ class HostFloatingPositionStore(private val storeFile: File) {
         return raw
     }
 
-    internal fun parseSnapshot(text: String): HostPositionSnapshot {
-        var resetRev = 0L
-        var hasValidReset = false
+    internal fun parseSnapshot(text: String): HostPositionSnapshot = parseSnapshot(text, strict = false)
+
+    private fun parseSnapshot(text: String, strict: Boolean): HostPositionSnapshot {
+        var resetRev: Long? = null
         var encodedKeys = false
         var seenContent = false
         val map = LinkedHashMap<String, HostFloatingPosition>()
@@ -190,34 +166,34 @@ class HostFloatingPositionStore(private val storeFile: File) {
             }
             seenContent = true
             val sep = trimmed.indexOf('=')
-            if (sep <= 0) continue
+            if (sep <= 0) {
+                check(!strict) { "悬浮位置记录缺少键或分隔符" }
+                continue
+            }
             val rawKey = trimmed.substring(0, sep).trim()
             val value = trimmed.substring(sep + 1).trim()
             if (rawKey == RESET_KEY) {
-                val parsed = value.toLongOrNull()
-                if (parsed != null && parsed >= 0L) {
-                    if (!hasValidReset || parsed > resetRev) {
-                        resetRev = parsed
-                        hasValidReset = true
-                    }
-                }
+                val parsed = value.toLongOrNull()?.takeIf { it >= 0L }
+                if (strict) check(parsed != null && resetRev == null) { "悬浮位置重置版本无效或重复" }
+                if (parsed != null) resetRev = maxOf(resetRev ?: 0L, parsed)
                 continue
             }
             val decodedKey = if (encodedKeys) decodeKey(rawKey) else rawKey
-            if (decodedKey.isEmpty() || decodedKey == RESET_KEY || decodedKey.length > MAX_KEY_LENGTH) continue
-            val comma = value.indexOf(',')
-            if (comma <= 0) continue
-            val side = value.substring(0, comma).trim()
-            val rightEdge = when (side) {
-                "L" -> false
-                "R" -> true
-                else -> continue
+            if (strict) {
+                check(sanitizeKey(decodedKey) != null && decodedKey !in map &&
+                    (!encodedKeys || encodeKey(decodedKey) == rawKey)) { "悬浮位置场景键无效或重复" }
             }
-            val y = value.substring(comma + 1).trim().toFloatOrNull() ?: continue
-            if (!y.isFinite()) continue
-            map[decodedKey] = HostFloatingPosition(rightEdge = rightEdge, yFraction = y.coerceIn(0.05f, 0.95f))
+            if (decodedKey.isEmpty() || decodedKey == RESET_KEY || decodedKey.length > MAX_KEY_LENGTH) continue
+            val side = value.substringBefore(',').trim()
+            val y = value.substringAfter(',', "").trim().toFloatOrNull()
+            if (side != "L" && side != "R" || y == null || !y.isFinite()) {
+                check(!strict) { "悬浮位置方向或坐标无效" }
+                continue
+            }
+            map[decodedKey] = HostFloatingPosition(rightEdge = side == "R", yFraction = y.coerceIn(0.05f, 0.95f))
         }
-        return HostPositionSnapshot(resetRevision = resetRev, entries = map)
+        check(!strict || resetRev != null) { "悬浮位置文件缺少重置版本" }
+        return HostPositionSnapshot(resetRevision = resetRev ?: 0L, entries = map)
     }
 
     internal fun formatSnapshot(snapshot: HostPositionSnapshot): String = buildString {

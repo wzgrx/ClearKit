@@ -11,8 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 纯平台 API 的 Activity 销毁监听绑定（v2.8.0，CK28-06，零 AndroidX 依赖）：
  * - `Application.ActivityLifecycleCallbacks` 仅弱引用目标 [Activity] 与业务监听记录 [WatchRecord]，
  *   杜绝 `Application -> LifecycleCallbacks -> onDestroy 闭包 -> Dialog/View -> Activity` 反向强持有环；
- * - 活跃记录挂载于按 [Activity] 弱键索引的页面锚点表 [recordsByActivity]，保证组件正常展示期间不被提前 GC，
- *   并在手动解除、Activity 销毁或 GC 回收时幂等注销底层回调并立即清空业务闭包。
+ * - 调用方在监听期间保留返回的解除句柄，由它强持有记录。页面索引仅保留弱引用，
+ *   避免清理闭包经由 Dialog 或 View 反向持有弱键。
  */
 internal object HostActivityDestroyWatcher {
     private class WatchRecord(
@@ -36,10 +36,14 @@ internal object HostActivityDestroyWatcher {
     }
 
     private val lock = Any()
-    private val recordsByActivity = WeakHashMap<Activity, MutableSet<WatchRecord>>()
+    private val recordsByActivity = WeakHashMap<Activity, MutableSet<WeakReference<WatchRecord>>>()
 
     fun watch(activity: Activity, onDestroy: () -> Unit): () -> Unit {
         val app = activity.application ?: return {}
+        return watch(activity, app, onDestroy)
+    }
+
+    internal fun watch(activity: Activity, app: Application, onDestroy: () -> Unit): () -> Unit {
         if (activity.isDestroyed) {
             try {
                 onDestroy()
@@ -50,12 +54,13 @@ internal object HostActivityDestroyWatcher {
         }
 
         val record = WatchRecord(onDestroy)
-        synchronized(lock) {
-            recordsByActivity.getOrPut(activity) { LinkedHashSet() }.add(record)
-        }
-
         val activityRef = WeakReference(activity)
         val recordRef = WeakReference(record)
+        synchronized(lock) {
+            val records = recordsByActivity.getOrPut(activity) { LinkedHashSet() }
+            records.removeAll { it.get() == null }
+            records.add(recordRef)
+        }
         val unregistered = AtomicBoolean(false)
 
         lateinit var callbacks: Application.ActivityLifecycleCallbacks
@@ -68,12 +73,11 @@ internal object HostActivityDestroyWatcher {
                 // 宿主 Application 异常时忽略。
             }
             val act = activityRef.get()
-            val rec = recordRef.get()
-            if (act != null && rec != null) {
+            if (act != null) {
                 synchronized(lock) {
                     val set = recordsByActivity[act]
                     if (set != null) {
-                        set.remove(rec)
+                        set.remove(recordRef)
                         if (set.isEmpty()) recordsByActivity.remove(act)
                     }
                 }
@@ -109,28 +113,22 @@ internal object HostActivityDestroyWatcher {
             }
         }
 
-        return try {
+        try {
             app.registerActivityLifecycleCallbacks(callbacks)
-            val dispose: () -> Unit = {
-                record.clear()
-                unregisterCallbacksSafe()
-            }
-            dispose
+            if (activity.isDestroyed) callbacks.onActivityDestroyed(activity)
         } catch (_: Exception) {
             record.clear()
-            synchronized(lock) {
-                recordsByActivity[activity]?.remove(record)
-                if (recordsByActivity[activity]?.isEmpty() == true) {
-                    recordsByActivity.remove(activity)
-                }
-            }
-            val noop: () -> Unit = {}
-            noop
+            unregisterCallbacksSafe()
+            return {}
+        }
+        return {
+            record.clear()
+            unregisterCallbacksSafe()
         }
     }
 
     /** 供单测核验指定 Activity 活跃销毁监听计数（回收后应归零）。 */
     internal fun activeWatcherCountForTest(activity: Activity): Int = synchronized(lock) {
-        recordsByActivity[activity]?.size ?: 0
+        recordsByActivity[activity]?.count { it.get() != null } ?: 0
     }
 }

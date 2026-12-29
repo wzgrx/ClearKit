@@ -1,7 +1,5 @@
 package io.github.wzgrx.clearkit.view
 
-import java.util.concurrent.atomic.AtomicBoolean
-
 /**
  * 宿主浮层/弹窗统一生命周期清理器（v2.8.0，CK28-06，零 AndroidX 依赖）：
  * - 维护一次性幂等终止标志与有序释放步骤队列；
@@ -18,22 +16,21 @@ internal class HostWindowLifetime {
 
     private val lock = Any()
     private val steps = ArrayList<Pair<String, () -> Unit>>()
-    private val disposed = AtomicBoolean(false)
 
     @Volatile
     var state: State = State.PENDING_ATTACH
         private set
 
-    val isDisposed: Boolean get() = disposed.get()
+    val isDisposed: Boolean get() = state == State.DISPOSED
 
-    fun markAttached() {
-        if (!disposed.get() && state == State.PENDING_ATTACH) {
+    fun markAttached() = synchronized(lock) {
+        if (state == State.PENDING_ATTACH) {
             state = State.ATTACHED
         }
     }
 
-    fun markDetached() {
-        if (!disposed.get()) {
+    fun markDetached() = synchronized(lock) {
+        if (!isDisposed) {
             state = State.DETACHED
         }
     }
@@ -41,7 +38,7 @@ internal class HostWindowLifetime {
     /** 注册一个清理步骤；若生命周期已释放则立即在当前调用安全执行一次。 */
     fun addCleanup(name: String, step: () -> Unit) {
         val runNow = synchronized(lock) {
-            if (disposed.get()) {
+            if (isDisposed) {
                 true
             } else {
                 steps.add(name to step)
@@ -62,9 +59,9 @@ internal class HostWindowLifetime {
      * 并返回收集到的非致命异常列表供单测/诊断观测。
      */
     fun dispose(): List<Throwable> {
-        if (!disposed.compareAndSet(false, true)) return emptyList()
-        state = State.DISPOSED
         val snapshot = synchronized(lock) {
+            if (isDisposed) return emptyList()
+            state = State.DISPOSED
             val copy = ArrayList(steps)
             steps.clear()
             copy
