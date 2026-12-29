@@ -2,7 +2,6 @@ package io.github.wzgrx.clearkit.view
 
 import android.view.Window
 import java.io.Closeable
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 预测返回生命周期状态机（v2.8.0，CK28-11 / B1-P1-12-R1，100% 纯 JVM 可单测，零 AndroidX 依赖）：
@@ -136,7 +135,7 @@ internal class HostPredictiveBackStateMachine(
 
 /**
  * View 侧统一预测返回注册入口（v2.8.0，CK28-11，纯平台 API 零 AndroidX）：
- * 返回幂等 [Closeable] 句柄，关闭时立即终止状态机并解绑系统 `OnBackInvokedDispatcher` 回调。
+ * 返回幂等 [Closeable] 句柄，关闭时立即拦截回调，并在主线程解绑系统 `OnBackInvokedDispatcher` 回调。
  */
 internal fun registerHostBack(
     window: Window,
@@ -145,32 +144,12 @@ internal fun registerHostBack(
     onCancelled: () -> Unit,
     onInvoked: () -> Unit,
 ): Closeable {
-    val sm = HostPredictiveBackStateMachine()
-    val startedNotified = AtomicBoolean(false)
-    val decor = window.decorView
-    val unregister = HostBackDispatcherCompat.register(
-        targetView = decor,
-        onProgress = { progress, _ ->
-            if (startedNotified.compareAndSet(false, true)) {
-                if (sm.onStarted()) onStarted()
-            }
-            val safe = sm.onProgress(progress)
-            if (safe != null) onProgress(safe)
-        },
-        onCancel = {
-            startedNotified.set(false)
-            if (sm.onCancelled()) onCancelled()
-        },
-        onBack = {
-            startedNotified.set(false)
-            if (sm.onAnimationCallbackInvoked()) onInvoked()
-        },
-    )
-    val closed = AtomicBoolean(false)
-    return Closeable {
-        if (!closed.compareAndSet(false, true)) return@Closeable
-        sm.dispose()
-        startedNotified.set(false)
-        unregister()
-    }
+    val unregister = HostBackRegistration(
+        dedup = HostBackDedup(),
+        onProgress = { progress, _ -> onProgress(progress) },
+        onCancel = onCancelled,
+        onBack = onInvoked,
+        onStarted = onStarted,
+    ).register(window.decorView, null)
+    return Closeable(unregister)
 }

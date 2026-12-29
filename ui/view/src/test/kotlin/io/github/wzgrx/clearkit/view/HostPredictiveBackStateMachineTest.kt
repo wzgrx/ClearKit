@@ -1,5 +1,12 @@
 package io.github.wzgrx.clearkit.view
 
+import android.app.Activity
+import android.os.SystemClock
+import android.view.View
+import android.window.BackEvent
+import android.window.OnBackAnimationCallback
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,6 +17,94 @@ import org.junit.Test
  * CK28-11 预测返回状态机防重复提交、取消复位与解绑阻断单测。
  */
 class HostPredictiveBackStateMachineTest {
+    private class Dispatcher : OnBackInvokedDispatcher {
+        var callback: OnBackInvokedCallback? = null
+        override fun registerOnBackInvokedCallback(priority: Int, callback: OnBackInvokedCallback) {
+            check(this.callback == null)
+            this.callback = callback
+        }
+        override fun unregisterOnBackInvokedCallback(callback: OnBackInvokedCallback) {
+            check(this.callback === callback)
+            this.callback = null
+        }
+    }
+
+    private class BackView : View(Activity()) {
+        var dispatcher = Dispatcher()
+        val activity = object : Activity() {
+            override fun getOnBackInvokedDispatcher() = dispatcher
+        }
+        var listener: OnAttachStateChangeListener? = null
+        override fun isAttachedToWindow() = true
+        override fun addOnAttachStateChangeListener(listener: OnAttachStateChangeListener) {
+            this.listener = listener
+        }
+        override fun removeOnAttachStateChangeListener(listener: OnAttachStateChangeListener) {
+            check(this.listener === listener)
+            this.listener = null
+        }
+    }
+
+    @Test
+    fun reattachReplacesDispatcherAndRejectsLateCallbacks() {
+        val view = BackView()
+        val old = view.dispatcher
+        var backs = 0
+        val unregister = HostBackRegistration(null, null, null, { backs++ }, sdkInt = 33)
+            .register(view, view.activity) { it() }
+        val stale = old.callback!!
+        view.listener!!.onViewDetachedFromWindow(view)
+        assertNull(old.callback)
+        view.dispatcher = Dispatcher()
+        view.listener!!.onViewAttachedToWindow(view)
+        stale.onBackInvoked()
+        view.dispatcher.callback!!.onBackInvoked()
+        assertEquals(1, backs)
+        unregister()
+        assertNull(view.listener)
+        assertNull(view.dispatcher.callback)
+    }
+
+    @Test
+    fun backgroundUnregisterDuringStartBlocksProgressAndQueuedEventsBeforeCleanup() {
+        val view = BackView()
+        val dedup = HostBackDedup()
+        lateinit var cleanup: () -> Unit
+        lateinit var unregister: () -> Unit
+        var calls = 0
+        unregister = HostBackRegistration(
+            dedup, { _, _ -> calls++ }, { calls++ }, { calls++ },
+            onStarted = { Thread(unregister).apply { start() }.join() }, sdkInt = 34,
+        ).register(view, view.activity) { cleanup = it }
+        val callback = view.dispatcher.callback as OnBackAnimationCallback
+        val event = BackEvent(0f, 0f, 0.4f, BackEvent.EDGE_LEFT)
+        callback.onBackStarted(event)
+        callback.onBackProgressed(event)
+        callback.onBackCancelled()
+        callback.onBackInvoked()
+        assertTrue(dedup.isRepeated(SystemClock.uptimeMillis()))
+        assertEquals(0, calls)
+        cleanup()
+        assertNull(view.dispatcher.callback)
+    }
+
+    @Test
+    fun predictiveAndLegacyBackShareOneWindowInEitherOrder() {
+        val view = BackView()
+        val dedup = HostBackDedup()
+        var backs = 0
+        val unregister = HostBackRegistration(dedup, null, {}, { backs++ }, sdkInt = 34)
+            .register(view, view.activity) { it() }
+        val callback = view.dispatcher.callback as OnBackAnimationCallback
+        callback.onBackInvoked()
+        assertTrue(dedup.isRepeated(SystemClock.uptimeMillis()))
+        dedup.reset()
+        assertFalse(dedup.isRepeated(SystemClock.uptimeMillis()))
+        callback.onBackInvoked()
+        assertEquals(1, backs)
+        unregister()
+    }
+
     @Test
     fun stateMachineEnforcesCancelRestoreAndSingleCommit() {
         val sm = HostPredictiveBackStateMachine()

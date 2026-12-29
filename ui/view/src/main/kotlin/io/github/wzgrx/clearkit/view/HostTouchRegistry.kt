@@ -1,6 +1,5 @@
 package io.github.wzgrx.clearkit.view
 
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -23,7 +22,7 @@ internal class HostTouchRegistry<T : Any, O : Any>(
     class TargetEntry<T : Any>(
         val target: T,
         val orderSeq: Long,
-        var cachedLayer: Int,
+        @Volatile var cachedLayer: Int,
     ) {
         @Volatile
         var active: Boolean = true
@@ -44,38 +43,40 @@ internal class HostTouchRegistry<T : Any, O : Any>(
     private val lock = Any()
     private val nextRegistrationId = AtomicLong(0L)
     private var nextOrderSeq = 0L
+    private var gestureSequence = 0L
 
     private val targetEntries = ArrayList<TargetEntry<T>>()
     private val observerEntries = ArrayList<ObserverEntry<O>>()
     private val handleToTarget = HashMap<Long, TargetEntry<T>>()
     private val handleToObserver = HashMap<Long, ObserverEntry<O>>()
 
-    @Volatile
     private var sortedTargetSnapshot: Array<TargetEntry<T>> = emptyArray()
 
-    @Volatile
     private var observerSnapshot: Array<ObserverEntry<O>> = emptyArray()
 
     /** 仅测试观测排序重建次数，验证连续 DOWN 路径零重复排序分配。 */
     var rebuildCountForTest: Int = 0
+        get() = synchronized(lock) { field }
         private set
 
-    @Volatile
     var gesturePhase: GesturePhase = GesturePhase.IDLE
+        get() = synchronized(lock) { field }
         private set
 
-    @Volatile
     var gestureOwner: TargetEntry<T>? = null
+        get() = synchronized(lock) { field }
         private set
 
-    @Volatile
     var tapOwner: ObserverEntry<O>? = null
+        get() = synchronized(lock) { field }
         private set
 
     var callbackGeneration: Long = 1L
+        get() = synchronized(lock) { field }
         private set
 
     var tapSequence: Long = 0L
+        get() = synchronized(lock) { field }
         private set
 
     val targetCount: Int get() = synchronized(lock) { targetEntries.size }
@@ -266,7 +267,7 @@ internal class HostTouchRegistry<T : Any, O : Any>(
 
     /** DOWN 热路径读取预排序快照：仅当动态 `layer` 实际变化时才锁外采样并重建顺序，稳态零列表分配（B1-P1-09）。 */
     fun pickTargetOnDown(claims: (T) -> Boolean): TargetEntry<T>? {
-        var snap = sortedTargetSnapshot
+        var snap = synchronized(lock) { sortedTargetSnapshot }
         if (snap.isEmpty()) return null
         var layerChanged = false
         for (i in snap.indices) {
@@ -310,7 +311,13 @@ internal class HostTouchRegistry<T : Any, O : Any>(
     }
 
     fun pickTapObserverOnDown(eligible: (O) -> Boolean): ObserverEntry<O>? {
-        val snap = observerSnapshot
+        val sequence: Long
+        val generation: Long
+        val snap = synchronized(lock) {
+            sequence = gestureSequence
+            generation = callbackGeneration
+            observerSnapshot
+        }
         for (i in snap.lastIndex downTo 0) {
             val e = snap[i]
             if (!e.active) continue
@@ -321,6 +328,7 @@ internal class HostTouchRegistry<T : Any, O : Any>(
             }
             if (ok) {
                 val committed = synchronized(lock) {
+                    if (sequence != gestureSequence || generation != callbackGeneration) return null
                     if (e.active && observerEntries.any { it === e }) {
                         tapOwner = e
                         true
@@ -332,7 +340,7 @@ internal class HostTouchRegistry<T : Any, O : Any>(
             }
         }
         synchronized(lock) {
-            tapOwner = null
+            if (sequence == gestureSequence && generation == callbackGeneration) tapOwner = null
         }
         return null
     }
@@ -350,20 +358,27 @@ internal class HostTouchRegistry<T : Any, O : Any>(
     /**
      * 路由一次手势事件（B1-P1-07 统一同步边界）：
      * 返回 `(targetToDeliver, consumeWithoutDeliver)`。
-     * - `ACTION_DOWN` 在锁外执行 `pickOnDown()`，回到统一锁内原子验证 `picked.active` 与在册身份后再认领；
-     *   彻底消除跨线程注销与 DOWN 认领的数据竞争；
+     * - `ACTION_DOWN` 在锁外执行 `pickOnDown()`，回锁后校验手势序号、闸门世代和在册身份。
+     *   过期的 DOWN 静默消费，避免继续交给观察者或宿主；
      * - `OWNED` 期间返回 `(owner.target, false)`；
      * - 手势中途 owner 被移除后处于 `DRAINING`，返回 `(null, true)` 吞掉尾事件直至 UP/CANCEL；
      * - 否则返回 `(null, false)` 交还宿主或观察者。
      */
     fun routeGesture(actionMasked: Int, pickOnDown: () -> TargetEntry<T>?): Pair<T?, Boolean> {
         if (actionMasked == HostGestureOwner.ACTION_DOWN) {
-            synchronized(lock) {
+            val generation: Long
+            val sequence = synchronized(lock) {
                 gestureOwner = null
                 gesturePhase = GesturePhase.IDLE
+                tapOwner = null
+                generation = callbackGeneration
+                ++gestureSequence
             }
             val picked = pickOnDown()
             return synchronized(lock) {
+                if (sequence != gestureSequence || generation != callbackGeneration) {
+                    return@synchronized null to true
+                }
                 if (picked != null && picked.active && targetEntries.any { it === picked }) {
                     gestureOwner = picked
                     gesturePhase = GesturePhase.OWNED
@@ -375,6 +390,7 @@ internal class HostTouchRegistry<T : Any, O : Any>(
         }
         val isTerminal = actionMasked == HostGestureOwner.ACTION_UP || actionMasked == HostGestureOwner.ACTION_CANCEL
         return synchronized(lock) {
+            if (isTerminal) gestureSequence++
             when (gesturePhase) {
                 GesturePhase.IDLE -> null to false
                 GesturePhase.DRAINING -> {
@@ -403,6 +419,7 @@ internal class HostTouchRegistry<T : Any, O : Any>(
 
     /** B1-P1-08：目标投递异常时，非终止事件转入 DRAINING 吞尾防点穿宿主，仅终止事件归 IDLE。 */
     fun onDeliveryError(isTerminal: Boolean) = synchronized(lock) {
+        gestureSequence++
         gestureOwner = null
         gesturePhase = if (isTerminal) GesturePhase.IDLE else GesturePhase.DRAINING
         tapOwner = null
@@ -410,6 +427,7 @@ internal class HostTouchRegistry<T : Any, O : Any>(
 
     /** B1-P1-08：闸门被外层替换迁移时保留共享吞尾保护，绝不提前归 IDLE 放行尾事件给宿主。 */
     fun onGateSuperseded() = synchronized(lock) {
+        gestureSequence++
         if (gesturePhase == GesturePhase.OWNED) {
             gestureOwner = null
             gesturePhase = GesturePhase.DRAINING

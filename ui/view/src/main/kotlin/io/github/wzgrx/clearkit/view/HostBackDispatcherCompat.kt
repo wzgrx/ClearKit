@@ -19,8 +19,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 class HostBackDedup(private val windowMs: Long = DEFAULT_WINDOW_MS) {
     private var lastHandledMs: Long = Long.MIN_VALUE
 
-    /** 记录一次返回消费；若在去重窗口内重复到达则返回 true（调用方应忽略）。 */
+    // 未接入分发器时仍可单独去重。接入后，按键兜底只在有活跃注册时放行。
+    private var registrations: MutableSet<AtomicBoolean>? = null
+
+    @Synchronized
+    internal fun setActive(invalidated: AtomicBoolean, active: Boolean) {
+        val flags = registrations ?: mutableSetOf<AtomicBoolean>().also { registrations = it }
+        if (active && !invalidated.get()) flags.add(invalidated) else flags.remove(invalidated)
+    }
+
+    /** 注册已失效或在去重窗口内重复到达时返回 true，调用方应忽略本次返回。 */
+    @Synchronized
     fun isRepeated(nowMs: Long): Boolean {
+        if (registrations?.all { it.get() } == true) return true
         val prev = lastHandledMs
         if (prev != Long.MIN_VALUE && nowMs - prev in 0L until windowMs) {
             return true
@@ -29,6 +40,7 @@ class HostBackDedup(private val windowMs: Long = DEFAULT_WINDOW_MS) {
         return false
     }
 
+    @Synchronized
     fun reset() {
         lastHandledMs = Long.MIN_VALUE
     }
@@ -50,7 +62,7 @@ object HostBackDispatcherCompat {
 
     /**
      * 向 [activity] 的 `OnBackInvokedDispatcher` 注册高优先级浮层返回回调，返回幂等解绑函数。
-     * 低版本（API 28–32）返回空解绑函数，由宿主浮层的 `dispatchKeyEvent(KEYCODE_BACK)` 兜底。
+     * 低版本（API 28–32）仅由宿主浮层的 `dispatchKeyEvent(KEYCODE_BACK)` 兜底。
      */
     @JvmOverloads
     fun register(
@@ -59,20 +71,12 @@ object HostBackDispatcherCompat {
         onProgress: ((progress: Float, swipeEdge: Int) -> Unit)? = null,
         onCancel: (() -> Unit)? = null,
         onBack: () -> Unit,
-    ): () -> Unit {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return {}
-        val dispatcher = try {
-            activity.onBackInvokedDispatcher
-        } catch (_: Exception) {
-            null
-        } ?: return {}
-        return registerOnDispatcher(dispatcher, dedup, onProgress, onCancel, onBack)
-    }
+    ): () -> Unit = HostBackRegistration(dedup, onProgress, onCancel, onBack).register(null, activity)
 
     /**
      * 向 [targetView] 实际所属窗口（如顶层 Dialog 的 `DecorView`）的 `OnBackInvokedDispatcher` 注册高优先级浮层返回回调：
      * - API 33+ 优先使用 `targetView.findOnBackInvokedDispatcher()`，仅当取不到时回退至 [activity]；
-     * - 若 [targetView] 尚未附着到窗口，则挂接 `OnAttachStateChangeListener` 待附着后自动注册，并在解绑时配对移除监听。
+     * - 离窗时解绑旧分发器，再次附着时重新查找所属窗口，直到显式注销。
      */
     @JvmOverloads
     fun register(
@@ -82,147 +86,127 @@ object HostBackDispatcherCompat {
         onProgress: ((progress: Float, swipeEdge: Int) -> Unit)? = null,
         onCancel: (() -> Unit)? = null,
         onBack: () -> Unit,
+    ): () -> Unit = HostBackRegistration(dedup, onProgress, onCancel, onBack).register(targetView, activity)
+}
+
+/** 一份注册跨越多次挂窗，每个窗口独享手势状态机。 */
+internal class HostBackRegistration(
+    private val dedup: HostBackDedup?,
+    private val onProgress: ((Float, Int) -> Unit)?,
+    private val onCancel: (() -> Unit)?,
+    private val onBack: () -> Unit,
+    private val onStarted: (() -> Unit)? = null,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
+) {
+    private val invalidated = AtomicBoolean(false)
+    private var activeCleanup: (() -> Unit)? = null
+
+    fun register(
+        targetView: View?,
+        activity: Activity?,
+        runOnMain: (() -> Unit) -> Unit = HostCallbackScheduler::runOnMain,
     ): () -> Unit {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return {}
+        val listener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = bind(v, activity)
 
-        val unregistered = AtomicBoolean(false)
-        var activeCleanup: (() -> Unit)? = null
-        var attachListener: View.OnAttachStateChangeListener? = null
-
-        fun tryBind() {
-            if (unregistered.get() || activeCleanup != null) return
-            val dispatcher = try {
-                targetView.findOnBackInvokedDispatcher()
-            } catch (_: Exception) {
-                null
-            } ?: if (activity != null) {
-                try {
-                    activity.onBackInvokedDispatcher
-                } catch (_: Exception) {
-                    null
-                }
-            } else {
-                null
-            } ?: return
-            activeCleanup = registerOnDispatcher(dispatcher, dedup, onProgress, onCancel, onBack)
-        }
-
-        if (targetView.isAttachedToWindow) {
-            tryBind()
-        } else {
-            val listener = object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {
-                    v.removeOnAttachStateChangeListener(this)
-                    if (attachListener === this) attachListener = null
-                    tryBind()
-                }
-
-                override fun onViewDetachedFromWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                dedup?.setActive(invalidated, false)
+                unbind()
             }
-            attachListener = listener
-            targetView.addOnAttachStateChangeListener(listener)
+        }
+        targetView?.addOnAttachStateChangeListener(listener)
+        if (targetView == null || targetView.isAttachedToWindow) {
+            bind(targetView, activity)
+        } else {
+            dedup?.setActive(invalidated, false)
         }
 
         return {
-            if (unregistered.compareAndSet(false, true)) {
-                val detachAndClean = {
-                    attachListener?.let { l ->
-                        try {
-                            targetView.removeOnAttachStateChangeListener(l)
-                        } catch (_: Exception) {
-                            // 忽略解绑异常。
-                        }
-                    }
-                    attachListener = null
-                    activeCleanup?.invoke()
-                    activeCleanup = null
-                }
-                if (HostCallbackScheduler.isMainThread()) {
-                    detachAndClean()
-                } else {
-                    HostCallbackScheduler.postOnMain(action = detachAndClean)
+            if (invalidated.compareAndSet(false, true)) {
+                dedup?.setActive(invalidated, false)
+                runOnMain {
+                    unbind()
+                    targetView?.removeOnAttachStateChangeListener(listener)
                 }
             }
         }
     }
 
+    private fun unbind() {
+        val cleanup = activeCleanup
+        activeCleanup = null
+        cleanup?.invoke()
+    }
+
     @SuppressLint("UseRequiresApi")
     @TargetApi(Build.VERSION_CODES.TIRAMISU)
-    private fun registerOnDispatcher(
-        dispatcher: OnBackInvokedDispatcher,
-        dedup: HostBackDedup?,
-        onProgress: ((progress: Float, swipeEdge: Int) -> Unit)?,
-        onCancel: (() -> Unit)?,
-        onBack: () -> Unit,
-    ): () -> Unit {
-        val sm = HostPredictiveBackStateMachine()
-        fun invokePredictiveSafely() {
-            // B1-P1-12-R1：由状态机原子处理有界滞后防重窗口：
-            // 窗口内拦截 CANCELLED 后滞后提交与重复 INVOKED；超窗后自动归 IDLE 放行后续合法独立返回；dispose 后永久拒绝。
-            if (!sm.onAnimationCallbackInvoked()) return
-            if (dedup != null && dedup.isRepeated(SystemClock.uptimeMillis())) return
-            onBack()
-        }
+    private fun bind(targetView: View?, activity: Activity?) {
+        if (invalidated.get() || activeCleanup != null) return
+        dedup?.setActive(invalidated, true)
+        if (sdkInt < Build.VERSION_CODES.TIRAMISU) return
+        val dispatcher = try {
+            targetView?.findOnBackInvokedDispatcher()
+        } catch (_: Exception) {
+            null
+        } ?: try {
+            activity?.onBackInvokedDispatcher
+        } catch (_: Exception) {
+            null
+        } ?: return
 
-        fun invokeStandaloneSafely() {
-            if (!sm.onStandaloneInvoked()) return
-            if (dedup != null && dedup.isRepeated(SystemClock.uptimeMillis())) return
-            onBack()
+        val sm = HostPredictiveBackStateMachine()
+        fun invokeBack(predictive: Boolean) {
+            if (invalidated.get()) return
+            val accepted = if (predictive) sm.onAnimationCallbackInvoked() else sm.onStandaloneInvoked()
+            if (!accepted || dedup?.isRepeated(SystemClock.uptimeMillis()) == true) return
+            if (!invalidated.get()) onBack()
         }
 
         val callback: OnBackInvokedCallback =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (onProgress != null || onCancel != null)) {
+            if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (onProgress != null || onCancel != null)) {
                 object : OnBackAnimationCallback {
                     override fun onBackStarted(backEvent: BackEvent) {
-                        if (!sm.onStarted()) return
-                        val p = sm.onProgress(backEvent.progress) ?: return
-                        onProgress?.invoke(p, backEvent.swipeEdge)
+                        if (invalidated.get() || !sm.onStarted()) return
+                        onBackProgressed(backEvent)
                     }
 
                     override fun onBackProgressed(backEvent: BackEvent) {
+                        if (invalidated.get()) return
+                        val first = onStarted != null && sm.currentPhase != HostPredictiveBackStateMachine.Phase.PROGRESS
                         val p = sm.onProgress(backEvent.progress) ?: return
-                        onProgress?.invoke(p, backEvent.swipeEdge)
+                        if (first) {
+                            if (invalidated.get()) return
+                            onStarted()
+                            // onStarted 可能同步触发离窗，旧窗口的进度到此为止。
+                            if (sm.currentPhase != HostPredictiveBackStateMachine.Phase.PROGRESS) return
+                        }
+                        if (!invalidated.get()) onProgress?.invoke(p, backEvent.swipeEdge)
                     }
 
-                    override fun onBackInvoked() {
-                        invokePredictiveSafely()
-                    }
+                    override fun onBackInvoked() = invokeBack(predictive = true)
 
                     override fun onBackCancelled() {
-                        if (sm.onCancelled()) {
-                            onCancel?.invoke()
-                        }
+                        if (invalidated.get() || !sm.onCancelled()) return
+                        if (!invalidated.get()) onCancel?.invoke()
                     }
                 }
             } else {
-                OnBackInvokedCallback { invokeStandaloneSafely() }
+                OnBackInvokedCallback { invokeBack(predictive = false) }
             }
 
-        return try {
+        try {
             dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
-            val unregistered = AtomicBoolean(false)
-            val cleanup: () -> Unit = {
-                if (unregistered.compareAndSet(false, true)) {
-                    sm.dispose()
-                    val doUnregister = {
-                        try {
-                            dispatcher.unregisterOnBackInvokedCallback(callback)
-                        } catch (_: Exception) {
-                            // 宿主页面或弹窗已销毁时静默忽略。
-                        }
-                    }
-                    if (HostCallbackScheduler.isMainThread()) {
-                        doUnregister()
-                    } else {
-                        HostCallbackScheduler.postOnMain(action = doUnregister)
-                    }
-                }
-            }
-            cleanup
         } catch (_: Exception) {
             sm.dispose()
-            val noop: () -> Unit = {}
-            noop
+            return
+        }
+        activeCleanup = {
+            sm.dispose()
+            try {
+                dispatcher.unregisterOnBackInvokedCallback(callback)
+            } catch (_: Exception) {
+                // 宿主页面或弹窗可能已销毁。
+            }
         }
     }
 }

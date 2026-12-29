@@ -7,6 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * CK28-03 & CK28-04 `HostTouchRegistry` 句柄独立注销、零分配预排序快照、动态 layer、重入修改与手势吞尾单测。
@@ -182,7 +184,36 @@ class HostTouchGateHandleTest {
         assertNull("已被后台线程注销的目标绝不得被后续 DOWN 认领（B1-P1-07）", downTarget)
         assertFalse(downSilent)
         assertNull("未成为 owner 时不产生虚假 CANCEL", bgCancelTarget.get())
+        assertEquals(0, reg.targetCount)
+        assertNull(reg.pickTargetOnDown { true })
         assertEquals(HostTouchRegistry.GesturePhase.IDLE, reg.gesturePhase)
+        assertNull(reg.gestureOwner)
+    }
+
+    @Test
+    fun staleDownCannotReplaceReentrantOwnerOrClaimAfterGateMigration() {
+        val reg = HostTouchRegistry<String, String> { 0 }
+        reg.registerLegacyTarget("old")
+        reg.registerLegacyTarget("new")
+        reg.registerLegacyObserver("tap")
+        val stale = reg.routeGesture(HostGestureOwner.ACTION_DOWN) {
+            val old = reg.pickTargetOnDown { it == "old" }
+            reg.routeGesture(HostGestureOwner.ACTION_DOWN) { reg.pickTargetOnDown { it == "new" } }
+            val snapshot = CompletableFuture.supplyAsync {
+                Triple(reg.targetCount, reg.observerCount, reg.gestureOwner?.target)
+            }
+            assertEquals(Triple(2, 1, "new"), snapshot.get(3, TimeUnit.SECONDS))
+            old
+        }
+        assertEquals(null to true, stale)
+        assertEquals("new", reg.gestureOwner?.target)
+
+        val migrated = reg.routeGesture(HostGestureOwner.ACTION_DOWN) {
+            val picked = reg.pickTargetOnDown { true }
+            reg.advanceCallbackGeneration()
+            picked
+        }
+        assertEquals(null to true, migrated)
         assertNull(reg.gestureOwner)
     }
 
