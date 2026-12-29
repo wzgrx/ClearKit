@@ -11,7 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -33,6 +32,7 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -50,6 +50,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -149,6 +150,9 @@ class CardOrigin(
 /** 让 [origin] 一直记着这块的位置。 */
 fun Modifier.cardOrigin(origin: CardOrigin): Modifier = this.onGloballyPositioned { origin.rect = it.boundsInRoot() }
 
+/** 由 `ClearShell` 注入的栈条目身份查询器，用于将 `PageStoreKey` 按条目 `entryId` 隔离。 */
+internal val LocalPageEntryIdProvider = staticCompositionLocalOf<((Int) -> Long?)?> { null }
+
 /** 栈里的一页（不可变快照，彻底兼容 Compose 1.10 Pausable Composition）。 */
 internal data class StackEntry(
     val key: String,
@@ -157,7 +161,10 @@ internal data class StackEntry(
     val origin: Rect?,
     val cornerRadiusDp: Float = 20f,
     val leaving: Boolean = false,
-)
+    val entryId: Long = 0L,
+) {
+    val storeKeyId: String get() = if (entryId > 0L) "entry:$entryId" else key
+}
 
 /** 不可变页面栈快照：纯函数计算、SideEffect 提交，组合中断回滚不污染内部状态。 */
 internal data class PresentedSnapshot(
@@ -166,6 +173,8 @@ internal data class PresentedSnapshot(
     val leaving: List<StackEntry>,
     val combined: List<StackEntry>,
     val snapFrom: Float?,
+    val nextEntryId: Long = 1L,
+    val lastEntryIds: List<Long> = emptyList(),
 )
 
 /** 纯函数计算页面栈的下一帧展示列表（无副作用，可 JVM 单测且完全兼容 Pausable Composition）。 */
@@ -174,14 +183,31 @@ internal fun computePresentedSnapshot(
     stack: List<String>,
     originOf: (String) -> Rect?,
     cornerRadiusOf: (String) -> Float = { 20f },
+    entryIds: List<Long?>? = null,
 ): PresentedSnapshot {
     val desired = stack.mapIndexed { i, r -> pageKey(i + 1, r) to r }
-    if (prev != null && desired == prev.last) return prev
     val prevEntries = prev?.entries ?: emptyList()
     val prevLeaving = prev?.leaving ?: emptyList()
-    val known = (prevEntries + prevLeaving).associateBy { it.key }
+    val prevActiveByKey = prevEntries.associateBy { it.key }
+    var nextId = prev?.nextEntryId ?: 1L
+    val desiredIds = desired.mapIndexed { i, (k, _) ->
+        val supplied = entryIds?.getOrNull(i)
+        when {
+            supplied != null && supplied > 0L -> {
+                if (supplied >= nextId) nextId = supplied + 1L
+                supplied
+            }
+            else -> {
+                val activeId = prevActiveByKey[k]?.entryId
+                if (activeId != null && activeId > 0L) activeId else nextId++
+            }
+        }
+    }
+    if (prev != null && desired == prev.last && desiredIds == prev.lastEntryIds) return prev
+    val knownActive = prevEntries.associateBy { it.key to it.entryId }
     val next = desired.mapIndexed { i, (k, r) ->
-        val old = known[k]
+        val id = desiredIds[i]
+        val old = knownActive[k to id]
         StackEntry(
             key = k,
             route = r,
@@ -189,11 +215,12 @@ internal fun computePresentedSnapshot(
             origin = old?.origin ?: originOf(k),
             cornerRadiusDp = old?.cornerRadiusDp ?: cornerRadiusOf(k),
             leaving = false,
+            entryId = id,
         )
     }
-    val nextKeys = next.mapTo(HashSet()) { it.key }
-    val keptLeaving = prevLeaving.filter { it.key !in nextKeys }
-    val removedRaw = prevEntries.filter { it.key !in nextKeys }
+    val nextIdentities = next.mapTo(HashSet()) { it.key to it.entryId }
+    val keptLeaving = prevLeaving.filter { (it.key to it.entryId) !in nextIdentities }
+    val removedRaw = prevEntries.filter { (it.key to it.entryId) !in nextIdentities }
     val replaced = prev != null && removedRaw.size == 1 && next.size == prevEntries.size && removedRaw[0].index == next.size
     val removed = removedRaw.map { entry ->
         entry.copy(
@@ -209,6 +236,8 @@ internal fun computePresentedSnapshot(
         leaving = allLeaving,
         combined = combined,
         snapFrom = if (replaced) next.size - 1f else prev?.snapFrom,
+        nextEntryId = nextId,
+        lastEntryIds = desiredIds,
     )
 }
 
@@ -365,8 +394,11 @@ fun PageStack(
     val c = Clear.colors
     val holder = remember { PresentedHolder() }
     var version by remember { mutableIntStateOf(0) }
-    val snapshot = remember(stack.toList(), version) {
-        computePresentedSnapshot(holder.committed, stack, originOf, originCornerRadiusOf)
+    val entryIdProvider = LocalPageEntryIdProvider.current
+    val currentStack = stack.toList()
+    val currentEntryIds = entryIdProvider?.let { provider -> List(currentStack.size) { i -> provider(i) } }
+    val snapshot = remember(currentStack, currentEntryIds, version) {
+        computePresentedSnapshot(holder.committed, currentStack, originOf, originCornerRadiusOf, currentEntryIds)
     }
     SideEffect {
         holder.committed = snapshot
@@ -404,11 +436,14 @@ fun PageStack(
     fun dropLeaving() {
         val current = holder.committed ?: return
         if (current.leaving.isEmpty()) return
-        val keys = current.leaving.map { it.key }
+        val leavingSnapshot = current.leaving
+        val activeKeys = current.entries.mapTo(HashSet()) { it.key }
         holder.committed = current.copy(leaving = emptyList(), combined = current.entries, snapFrom = null)
-        keys.forEach { k ->
-            stores.clear(storeKeyFor(k))
-            onDropOrigin(k)
+        leavingSnapshot.forEach { entry ->
+            stores.clear(storeKeyFor(entry.storeKeyId))
+            if (entry.key !in activeKeys) {
+                onDropOrigin(entry.key)
+            }
         }
         version++
     }
@@ -520,8 +555,8 @@ fun PageStack(
         entries.forEach { entry ->
             // 离栈顶太远的页放掉组合，状态留在 saved 里
             if (entry.index >= target - KEEP || entry.leaving) {
-                val scopedStoreKey = storeKeyFor(entry.key)
-                val saveableKey = saveableKeyFor(entry.key)
+                val scopedStoreKey = storeKeyFor(entry.storeKeyId)
+                val saveableKey = saveableKeyFor(entry.storeKeyId)
                 key(scopedStoreKey) {
                     val (placed, shown) = rememberLayerState(entry.index, top, targetState, gestureState)
                     val pageContent = remember(saveableKey, entry.route, entry.index, saved, page) {
@@ -625,8 +660,12 @@ private fun PageHost(
         }.collect { owner.moveTo(it) }
     }
     DisposableEffect(owner) { onDispose { owner.moveTo(Lifecycle.State.DESTROYED) } }
-    // 120Hz 转场滑移裁剪优先使用硬件原生 Outline.Rounded，避免全屏 Outline.Generic(Path) 每帧模板重绘（静止态 clip=false 视觉完全一致）
-    val slide = remember(corner) { RoundedCornerShape(corner) }
+    // 转场滑移裁剪使用 G² 连续曲率圆角，对齐全局 Clear.shapes（静止态 clip=false 零额外开销）
+    val shapes = Clear.shapes
+    val localDensity = LocalDensity.current
+    val slide = remember(shapes, corner, localDensity) {
+        if (corner > 0f) shapes.rounded(with(localDensity) { corner.toDp() }) else shapes.segmentMiddle
+    }
     Box(
         Modifier
             .fillMaxSize()

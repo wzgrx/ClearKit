@@ -2,6 +2,7 @@ package io.github.wzgrx.clearkit.ui.motion
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.UiModeManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -30,6 +31,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.wzgrx.clearkit.ui.ClearExperimentalApi
 
 /**
  * 净界家族共用的动效参数（规范 v2.5）：页面之间的转场在页面栈里（见 shell 的 PageStack、PageMotion：照 HyperOS 系统转场，
@@ -231,3 +233,67 @@ fun rememberSystemUiEffects(): ClearSystemUiEffects {
 /** 快捷监听系统是否关闭动画或开启无障碍“移除动画”（v2.5.0）。 */
 @Composable
 fun rememberSystemReduceMotion(): Boolean = rememberSystemUiEffects().reduceMotion
+
+internal fun isSystemHighContrast(contrast: Float): Boolean =
+    contrast.isFinite() && contrast >= 0.5f
+
+private fun readSystemHighContrast(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+    return try {
+        val uiMode = context.getSystemService(UiModeManager::class.java) ?: return false
+        isSystemHighContrast(uiMode.contrast)
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/**
+ * 监听系统高对比度无障碍偏好（Android 14+ `UiModeManager.contrast >= 0.5f`，v2.10.0）：
+ * 与宿主 Pure View 端 `HostThemeResolver.isHighContrast(context)` 语义对齐，前台恢复与系统动态切换时即时刷新。
+ */
+@ClearExperimentalApi
+@Composable
+fun rememberSystemHighContrast(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+    val context = LocalContext.current.applicationContext ?: LocalContext.current
+    var highContrast by remember(context) { mutableStateOf(readSystemHighContrast(context)) }
+
+    LifecycleResumeEffect(context) {
+        highContrast = readSystemHighContrast(context)
+        onPauseOrDispose { }
+    }
+
+    DisposableEffect(context) {
+        var onContrastChange: ((Float) -> Unit)? = { value -> highContrast = isSystemHighContrast(value) }
+        val uiMode = try {
+            context.getSystemService(UiModeManager::class.java)
+        } catch (_: Exception) {
+            null
+        }
+        val listener = UiModeManager.ContrastChangeListener { contrast ->
+            onContrastChange?.invoke(contrast)
+        }
+        val registered = if (uiMode != null) {
+            try {
+                uiMode.addContrastChangeListener(context.mainExecutor, listener)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        } else {
+            false
+        }
+        onDispose {
+            onContrastChange = null
+            if (registered && uiMode != null) {
+                try {
+                    uiMode.removeContrastChangeListener(listener)
+                } catch (_: Exception) {
+                    // 忽略清理异常
+                }
+            }
+        }
+    }
+
+    return highContrast
+}

@@ -55,6 +55,9 @@ data class ClearShapeTokens(
     val r9: RoundedRectangularShape = RoundedRectangle(9.dp, style)
     val r10: RoundedRectangularShape = RoundedRectangle(10.dp, style)
     val r13: RoundedRectangularShape = RoundedRectangle(13.dp, style)
+    private val rTile32: RoundedRectangularShape = RoundedRectangle(32.dp * 0.31f, style)
+    private val rTile36: RoundedRectangularShape = RoundedRectangle(36.dp * 0.31f, style)
+    private val rTile40: RoundedRectangularShape = RoundedRectangle(40.dp * 0.31f, style)
     private val r28: RoundedRectangularShape = RoundedRectangle(Radius.sheet, style)
 
     /** 任意圆角半径的连续曲率矩形（高频标准半径命中预分配单例，零重组分配）。 */
@@ -65,8 +68,11 @@ data class ClearShapeTokens(
         7.dp -> r7
         Radius.block -> block
         9.dp -> r9
+        32.dp * 0.31f -> rTile32
         10.dp -> r10
+        36.dp * 0.31f -> rTile36
         Radius.icon -> icon
+        40.dp * 0.31f -> rTile40
         13.dp -> r13
         Radius.field -> field
         Radius.small -> small

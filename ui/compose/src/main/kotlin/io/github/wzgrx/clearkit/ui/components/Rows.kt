@@ -457,7 +457,9 @@ fun Badge(text: String, tone: Tone = Tone.WARN, accent: Boolean = false) {
 @Composable
 fun HueTile(icon: ImageVector, hue: ClearHue, size: Dp = 36.dp) {
     val dark = Clear.colors.isDark
-    Box(Modifier.size(size).clip(Clear.shapes.rounded(size * 0.31f)).background(hue.bg(dark)), contentAlignment = Alignment.Center) {
+    val shapes = Clear.shapes
+    val shape = remember(shapes, size) { shapes.rounded(size * 0.31f) }
+    Box(Modifier.size(size).clip(shape).background(hue.bg(dark)), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = hue.fg(dark), modifier = Modifier.size(size * 0.53f))
     }
 }
@@ -466,7 +468,9 @@ fun HueTile(icon: ImageVector, hue: ClearHue, size: Dp = 36.dp) {
 @Composable
 fun IconTile(icon: ImageVector, size: Dp = 32.dp) {
     val c = Clear.colors
-    Box(Modifier.size(size).clip(Clear.shapes.rounded(size * 0.31f)).background(c.muted), contentAlignment = Alignment.Center) {
+    val shapes = Clear.shapes
+    val shape = remember(shapes, size) { shapes.rounded(size * 0.31f) }
+    Box(Modifier.size(size).clip(shape).background(c.muted), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = c.text, modifier = Modifier.size(size * 0.56f))
     }
 }

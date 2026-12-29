@@ -448,8 +448,10 @@ fun ClearShell(
     val toastBottom = (if (showBottomTabBar) dynamicTabSpace + navBar + 4.dp else navBar + 16.dp) + dockInset
     val activeTabKey = if (single || tabsSnapshot.isEmpty()) null else tabsSnapshot[safeCurrent].key
 
+    val entryIdProvider = remember(nav) { { idx: Int -> nav.entryIdAt(idx) } }
     CompositionLocalProvider(
         LocalNavigator provides nav,
+        LocalPageEntryIdProvider provides entryIdProvider,
         LocalScrollBackdropBudget provides scrollBudget,
         LocalClearToast provides resolvedToast,
         LocalClearConfirm provides resolvedConfirm,

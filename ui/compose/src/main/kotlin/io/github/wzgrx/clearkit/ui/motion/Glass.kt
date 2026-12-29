@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -62,86 +63,99 @@ val LocalGlassBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 /** 低功耗 / 低端机降级开关：为 true 时自动关闭实时玻璃取景与微折射，仅保留半透明质感与细边。 */
 val LocalClearLowPower = staticCompositionLocalOf { false }
 
+/** 由 `ClearTheme` 在主题根节点统一监听并共享的实时液态玻璃可用态（`null` 表示脱离 `ClearTheme` 独立调用）。 */
+internal val LocalGlassAvailable = staticCompositionLocalOf<Boolean?> { null }
+
 object Glass {
     /** 设备支不支持取背景做模糊（Android 12+）。 */
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 }
 
+private fun readSystemPowerSave(context: Context): Boolean = try {
+    context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+} catch (_: Exception) {
+    false
+}
+
+private fun readCrossWindowBlurEnabled(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        try {
+            context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled ?: true
+        } catch (_: Exception) {
+            true
+        }
+    } else {
+        false
+    }
+
 /**
- * 动态感知当前窗口与设备是否可安全启用实时液态玻璃（v2.5.0）：
- * 综合检查 API 31+ 硬件支持、主题 [Clear.glass]、低功耗 [LocalClearLowPower]、系统省电模式
- * 与 `WindowManager.isCrossWindowBlurEnabled`（并在状态切换时自动刷新）。
+ * 在单一作用域（默认 `ClearTheme` 根部）统一监听系统省电模式与窗口跨窗模糊状态：
+ * - 使用 `applicationContext` 注册广播接收器，避免持有 Activity 引用；
+ * - 切回前台时经 `LifecycleResumeEffect` 同步最新状态，释放时清空回调引用。
  */
 @Composable
-fun rememberGlassAvailable(): Boolean {
-    val baseAllowed = Glass.supported && Clear.glass && !LocalClearLowPower.current
+internal fun observeGlassAvailable(
+    glass: Boolean,
+    lowPower: Boolean,
+): Boolean {
+    val baseAllowed = Glass.supported && glass && !lowPower
     if (!baseAllowed) return false
-    val context = LocalContext.current
-    var powerSave by remember(context) {
-        val initial = try {
-            context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
-        } catch (_: Exception) {
-            false
-        }
-        mutableStateOf(initial)
+    val hostContext = LocalContext.current
+    val appContext = hostContext.applicationContext ?: hostContext
+    var powerSave by remember(appContext) { mutableStateOf(readSystemPowerSave(appContext)) }
+    var crossWindowBlur by remember(hostContext) { mutableStateOf(readCrossWindowBlurEnabled(hostContext)) }
+
+    LifecycleResumeEffect(appContext, hostContext) {
+        powerSave = readSystemPowerSave(appContext)
+        crossWindowBlur = readCrossWindowBlurEnabled(hostContext)
+        onPauseOrDispose { }
     }
-    DisposableEffect(context) {
+
+    DisposableEffect(appContext) {
+        var onUpdate: ((Boolean) -> Unit)? = { powerSave = it }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                powerSave = try {
-                    context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
-                } catch (_: Exception) {
-                    false
-                }
+                onUpdate?.invoke(readSystemPowerSave(appContext))
             }
         }
         val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
         val registered = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
+                @SuppressLint("UnspecifiedRegisterReceiverFlag")
                 @Suppress("DEPRECATION")
-                context.registerReceiver(receiver, filter)
+                appContext.registerReceiver(receiver, filter)
             }
             true
         } catch (_: Exception) {
             false
         }
         onDispose {
+            onUpdate = null
             if (registered) {
                 try {
-                    context.unregisterReceiver(receiver)
+                    appContext.unregisterReceiver(receiver)
                 } catch (_: Exception) {
                     // 忽略重复或已失效接收器解绑异常
                 }
             }
         }
     }
-    if (powerSave) return false
-    var crossWindowBlur by remember(context) {
-        val initial = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            try {
-                context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled ?: true
-            } catch (_: Exception) {
-                true
-            }
-        } else {
-            false
-        }
-        mutableStateOf(initial)
-    }
+
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        DisposableEffect(context) {
+        DisposableEffect(hostContext) {
+            var onBlurUpdate: ((Boolean) -> Unit)? = { crossWindowBlur = it }
             val wm = try {
-                context.getSystemService(WindowManager::class.java)
+                hostContext.getSystemService(WindowManager::class.java)
             } catch (_: Exception) {
                 null
             }
-            val listener = Consumer<Boolean> { enabled -> crossWindowBlur = enabled }
+            val listener = Consumer<Boolean> { enabled -> onBlurUpdate?.invoke(enabled) }
             val registered = if (wm != null) {
                 try {
-                    wm.addCrossWindowBlurEnabledListener(context.mainExecutor, listener)
+                    wm.addCrossWindowBlurEnabledListener(hostContext.mainExecutor, listener)
                     true
                 } catch (_: Exception) {
                     false
@@ -150,6 +164,7 @@ fun rememberGlassAvailable(): Boolean {
                 false
             }
             onDispose {
+                onBlurUpdate = null
                 if (registered && wm != null) {
                     try {
                         wm.removeCrossWindowBlurEnabledListener(listener)
@@ -160,7 +175,21 @@ fun rememberGlassAvailable(): Boolean {
             }
         }
     }
-    return crossWindowBlur
+    return !powerSave && crossWindowBlur
+}
+
+/**
+ * 动态感知当前窗口与设备是否可安全启用实时液态玻璃（v2.5.0 / v2.10.0 共享观测）：
+ * 综合检查 API 31+ 硬件支持、主题 [Clear.glass]、低功耗 [LocalClearLowPower]、系统省电模式
+ * 与 `WindowManager.isCrossWindowBlurEnabled`。在 `ClearTheme` 内直接复用根部共享状态，零重复系统监听注册。
+ */
+@Composable
+fun rememberGlassAvailable(): Boolean {
+    val baseAllowed = Glass.supported && Clear.glass && !LocalClearLowPower.current
+    if (!baseAllowed) return false
+    val shared = LocalGlassAvailable.current
+    if (shared != null) return shared
+    return observeGlassAvailable(glass = Clear.glass, lowPower = LocalClearLowPower.current)
 }
 
 /**

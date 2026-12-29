@@ -15,12 +15,22 @@ import io.github.wzgrx.clearkit.ui.motion.LocalClearHaptics
 import io.github.wzgrx.clearkit.ui.motion.LocalClearHapticsEnabled
 import io.github.wzgrx.clearkit.ui.motion.LocalClearLowPower
 import io.github.wzgrx.clearkit.ui.motion.LocalClearMotion
+import io.github.wzgrx.clearkit.ui.motion.LocalGlassAvailable
 import io.github.wzgrx.clearkit.ui.motion.PressIndication
 import io.github.wzgrx.clearkit.ui.motion.RubberBandOverscrollFactory
 import io.github.wzgrx.clearkit.ui.motion.StaticPressIndication
+import io.github.wzgrx.clearkit.ui.motion.observeGlassAvailable
 import io.github.wzgrx.clearkit.ui.motion.rememberClearHaptics
 
 private val DefaultClearType = ClearType()
+private val ReduceMotionProviders = arrayOf(
+    LocalIndication provides StaticPressIndication,
+    LocalOverscrollFactory provides null,
+)
+private val DefaultMotionProviders = arrayOf(
+    LocalIndication provides PressIndication,
+    LocalOverscrollFactory provides RubberBandOverscrollFactory,
+)
 
 val LocalClearColors = staticCompositionLocalOf { clearColors(ClearAccent.Teal, dark = false) }
 val LocalClearType = staticCompositionLocalOf { DefaultClearType }
@@ -64,18 +74,9 @@ fun ClearTheme(
     motion: ClearMotionScheme = ClearMotionScheme.Standard,
     content: @Composable () -> Unit,
 ) {
-    val motionProviders = if (reduceMotion) {
-        arrayOf(
-            LocalIndication provides StaticPressIndication,
-            LocalOverscrollFactory provides null,
-        )
-    } else {
-        arrayOf(
-            LocalIndication provides PressIndication,
-            LocalOverscrollFactory provides RubberBandOverscrollFactory,
-        )
-    }
+    val motionProviders = if (reduceMotion) ReduceMotionProviders else DefaultMotionProviders
     val hapticPerformer = rememberClearHaptics(enabled = haptics && !reduceMotion)
+    val glassAvailable = observeGlassAvailable(glass = glass, lowPower = lowPower)
     val scheme = remember(colors) { materialScheme(colors) }
     CompositionLocalProvider(
         LocalClearColors provides colors,
@@ -85,6 +86,7 @@ fun ClearTheme(
         LocalClearReduceMotion provides reduceMotion,
         LocalClearGlass provides glass,
         LocalClearLowPower provides lowPower,
+        LocalGlassAvailable provides glassAvailable,
         LocalClearHapticsEnabled provides haptics,
         LocalClearHaptics provides hapticPerformer,
         LocalClearMotion provides motion,
