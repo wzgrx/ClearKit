@@ -12,8 +12,19 @@ android {
     }
     buildToolsVersion = libs.versions.buildTools.get()
 
-    val verParts = rootProject.file("VERSION").readText().trim().substringBefore('-').split('.').mapNotNull { it.toIntOrNull() }
-    val computedVersionCode = (verParts.getOrElse(0) { 2 } * 10000) + (verParts.getOrElse(1) { 0 } * 100) + verParts.getOrElse(2) { 0 }
+    val clearKitVersion = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.map { it.trim() }
+    val computedVersionCode = clearKitVersion.map { version ->
+        val parts = version.substringBefore('-').split('.')
+        val major = parts.getOrNull(0)?.toIntOrNull()
+        val minor = parts.getOrNull(1)?.toIntOrNull()
+        val patch = parts.getOrNull(2)?.toIntOrNull()
+        if (parts.size != 3 || major == null || major < 0 || minor == null || minor !in 0..99 || patch == null || patch !in 0..99) {
+            throw GradleException("VERSION 格式错误：$version，主版本号须非负，次版本号和补丁号须在 0..99 范围内")
+        }
+        val code = major * 10000L + minor * 100 + patch
+        if (code > Int.MAX_VALUE) throw GradleException("VERSION 超出 versionCode 范围：$version")
+        code.toInt()
+    }
 
     val selectedTestBuildType = providers
         .gradleProperty("clearkit.androidTestBuildType")
@@ -24,8 +35,8 @@ android {
         applicationId = "io.github.wzgrx.clearkit.catalog"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = computedVersionCode
-        versionName = rootProject.file("VERSION").readText().trim()
+        versionCode = computedVersionCode.get()
+        versionName = clearKitVersion.get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // B2-P1-06：严格隔离 Debug 功能测试与 Perf 性能测试，防止 Debug 性能报告混入正式验收
         if (selectedTestBuildType == "perf") {
@@ -80,16 +91,14 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            val catalogDir = projectDir.absolutePath
+            val recordGoldens = providers.gradleProperty("clearkit.recordGoldens").orElse("false").get()
+            val recordOnly = providers.gradleProperty("clearkit.recordOnly").orElse("").get()
             all {
-                it.systemProperty(
-                    "clearkit.recordGoldens",
-                    providers.gradleProperty("clearkit.recordGoldens").orElse("false").get(),
-                )
-                it.systemProperty(
-                    "clearkit.recordOnly",
-                    providers.gradleProperty("clearkit.recordOnly").orElse("").get(),
-                )
-                it.systemProperty("clearkit.projectDir", projectDir.absolutePath)
+                it.jvmArgs("--enable-native-access=ALL-UNNAMED")
+                it.systemProperty("clearkit.recordGoldens", recordGoldens)
+                it.systemProperty("clearkit.recordOnly", recordOnly)
+                it.systemProperty("clearkit.projectDir", catalogDir)
             }
         }
     }

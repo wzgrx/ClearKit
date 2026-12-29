@@ -2,8 +2,10 @@ import com.android.build.api.dsl.LibraryExtension
 import org.gradle.api.GradleException
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 import java.io.File
+import java.io.IOException
 import java.util.zip.ZipFile
 
 plugins {
@@ -12,11 +14,38 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
 }
 
-val clearKitVersion = file("VERSION").readText().trim()
+val clearKitVersion = providers.fileContents(layout.projectDirectory.file("VERSION")).asText.map { it.trim() }
+val enableWerror = providers.gradleProperty("clearkit.werror")
+    .map { !it.equals("false", ignoreCase = true) }
+    .orElse(true)
+val enableMetrics = providers.gradleProperty("clearkit.composeMetrics")
+    .map { !it.equals("false", ignoreCase = true) }
+    .orElse(true)
+
+/** 清理外部消费者隔离临时 Maven 仓库，确保 Gradle 入口亦无旧同版本产物残留。 */
+val cleanTmpConsumerMaven = tasks.register<Delete>("cleanTmpConsumerMaven") {
+    group = "verification"
+    description = "清空 build/tmp-consumer-maven 防止同版本旧制品残留"
+    delete(layout.buildDirectory.dir("tmp-consumer-maven"))
+}
 
 subprojects {
     group = "io.github.wzgrx.clearkit"
-    version = clearKitVersion
+    version = clearKitVersion.get()
+
+    if (name in setOf("clearkit-ui", "clearkit-view", "catalog")) {
+        tasks.withType(KotlinCompilationTask::class.java).configureEach {
+            compilerOptions.allWarningsAsErrors.set(enableWerror)
+        }
+    }
+
+    if (name in setOf("clearkit-bom", "clearkit-ui", "clearkit-view")) {
+        tasks.withType<PublishToMavenRepository>().configureEach {
+            if (name.endsWith("ToTmpConsumerMavenRepository")) {
+                mustRunAfter(cleanTmpConsumerMaven)
+            }
+        }
+    }
 
     // 为 :clearkit-ui 与 :clearkit-view 挂载标准 Maven 发布（publishToMavenLocal / 私有仓库 / Maven Central），
     // 不写进 ui/*/build.gradle.kts，保持下游通过 projectDir 直接源码引入时零插件耦合。
@@ -37,7 +66,7 @@ subprojects {
                             from(components["release"])
                             groupId = "io.github.wzgrx.clearkit"
                             artifactId = project.name
-                            version = clearKitVersion
+                            version = clearKitVersion.get()
                             pom {
                                 name.set("ClearKit ${project.name}")
                                 description.set("ClearKit unified 120Hz Compose & zero-dependency host View UI library.")
@@ -77,14 +106,13 @@ subprojects {
     // 仅绑定 Release 正式编译任务写入独立目录，避免并行构建下 Debug/UnitTest 覆盖正式稳定性报告；
     // 外部可通过 -Pclearkit.composeMetrics=false 关闭。
     if (name == "clearkit-ui") {
-        val enableMetrics = providers.gradleProperty("clearkit.composeMetrics")
-            .map { !it.equals("false", ignoreCase = true) }
-            .orElse(true)
         pluginManager.withPlugin("org.jetbrains.kotlin.plugin.compose") {
             val metricsDir = layout.buildDirectory.dir("compose-metrics/release")
             val reportsDir = layout.buildDirectory.dir("compose-reports/release")
             tasks.withType(KotlinCompilationTask::class.java).configureEach {
                 if (name == "compileReleaseKotlin" && enableMetrics.get()) {
+                    outputs.dir(metricsDir)
+                    outputs.dir(reportsDir)
                     compilerOptions.freeCompilerArgs.addAll(
                         listOf(
                             "-P",
@@ -99,23 +127,21 @@ subprojects {
     }
 }
 
-/**
- * CK28-09：5 个历史非稳定类（CardFlowRowState / SliderDragTracker / PageStores / PageOwner / CardExpandShapes）
- * 已在源码层完成语义安全稳定态重构，门禁收紧为 0 unstable（100% stable）+ 100% skippable，不再豁免上述类。
- */
-val composeStabilityAllowlist = emptySet<String>()
+abstract class VerifyComposeStabilityTask : DefaultTask() {
+    @get:Input
+    abstract val metricsEnabled: Property<Boolean>
 
-/** 校验 `:clearkit-ui` Release 编译产出的 Compose Compiler 稳定性报告（零侵入根任务，CK28-09 严苛版）。 */
-tasks.register("verifyComposeStability") {
-    group = "verification"
-    description = "校验 :clearkit-ui 的 Compose 编译器稳定性与可跳过率（要求 100% stable 且 100% skippable）"
-    dependsOn(":clearkit-ui:compileReleaseKotlin")
+    @get:Optional
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val reportsDirectory: DirectoryProperty
 
-    val reportsDir = layout.projectDirectory.dir("ui/compose/build/compose-reports/release").asFile
-    doLast {
-        if (!reportsDir.isDirectory) {
-            throw GradleException("未找到 Compose 编译器报告目录：$reportsDir（请确认未禁用 clearkit.composeMetrics）")
+    @TaskAction
+    fun verify() {
+        if (!metricsEnabled.get()) {
+            throw GradleException("verifyComposeStability 需要编译器报告，请移除 -Pclearkit.composeMetrics=false")
         }
+        val reportsDir = reportsDirectory.get().asFile
         val classesFiles = reportsDir.listFiles { f -> f.name.endsWith("-classes.txt") }?.sortedBy { it.name }.orEmpty()
         val csvFiles = reportsDir.listFiles { f -> f.name.endsWith("-composables.csv") }?.sortedBy { it.name }.orEmpty()
 
@@ -123,7 +149,6 @@ tasks.register("verifyComposeStability") {
             throw GradleException("Compose 报告文件缺失：$reportsDir")
         }
 
-        val unstableRegex = Regex("""^(unstable|runtime)\s+class\s+(\S+)\s*\{""")
         val unstableViolations = mutableListOf<String>()
         var totalClasses = 0
         var stableClasses = 0
@@ -137,11 +162,7 @@ tasks.register("verifyComposeStability") {
                     }
                     line.startsWith("unstable class ") || line.startsWith("runtime class ") -> {
                         totalClasses++
-                        val clsName = unstableRegex.find(line)?.groupValues?.getOrNull(2).orEmpty()
-                        val simple = clsName.substringAfterLast('.')
-                        if (simple !in composeStabilityAllowlist && !simple.endsWith("Node") && !simple.endsWith("Element")) {
-                            unstableViolations += "$line (${file.name})"
-                        }
+                        unstableViolations += "$line (${file.name})"
                     }
                 }
             }
@@ -152,7 +173,12 @@ tasks.register("verifyComposeStability") {
         var skippable = 0
         val unskippableFunctions = mutableListOf<String>()
         for (file in csvFiles) {
-            file.readLines(Charsets.UTF_8).drop(1).forEach { raw ->
+            val lines = file.readLines(Charsets.UTF_8)
+            val header = "package,name,composable,skippable,restartable,readonly,inline,isLambda"
+            if (lines.firstOrNull()?.split(',')?.take(8)?.joinToString(",") != header) {
+                throw GradleException("Compose CSV 表头不符合预期：$file，前八列应为 $header")
+            }
+            lines.drop(1).forEach { raw ->
                 val cols = raw.split(',')
                 if (cols.size < 8) return@forEach
                 val pkg = cols[0].trim()
@@ -172,7 +198,10 @@ tasks.register("verifyComposeStability") {
             }
         }
 
-        val skipRate = if (restartable == 0) 100.0 else (skippable * 100.0 / restartable)
+        if (totalClasses == 0 || restartable == 0) {
+            throw GradleException("Compose 报告缺少有效数据：类数=$totalClasses，可重启函数数=$restartable")
+        }
+        val skipRate = skippable * 100.0 / restartable
         logger.lifecycle(
             "Compose 稳定性报告：stable=$stableClasses/$totalClasses，skippable=$skippable/$restartable (${String.format("%.1f", skipRate)}%)"
         )
@@ -182,11 +211,21 @@ tasks.register("verifyComposeStability") {
                     unstableViolations.joinToString("\n") { "  - $it" }
             )
         }
-        if (restartable > 0 && skippable < restartable) {
+        if (skippable < restartable) {
             throw GradleException(
                 "Compose 可跳过率未达 100%：$skippable/$restartable（不可跳过示例：${unskippableFunctions.take(15).joinToString(", ")}）"
             )
         }
+    }
+}
+
+tasks.register<VerifyComposeStabilityTask>("verifyComposeStability") {
+    group = "verification"
+    description = "校验 :clearkit-ui 的 Compose 编译器稳定性与可跳过率（要求 100% stable 且 100% skippable）"
+    metricsEnabled.set(enableMetrics)
+    if (enableMetrics.get()) {
+        dependsOn(":clearkit-ui:compileReleaseKotlin")
+        reportsDirectory.set(project(":clearkit-ui").layout.buildDirectory.dir("compose-reports/release"))
     }
 }
 
@@ -196,16 +235,22 @@ tasks.register("verifyComposeStability") {
  * 插件的 Android Library 自动注册；因此在根构建中直接针对发货 Release AAR 字节码实施 ABI 守卫（绝不修改 `ui/compose/build.gradle.kts` 与 `ui/view/build.gradle.kts`），
  * 待 Kotlin 2.5.20+ 开放原生衔接后可直接切换为 `abiValidation { enabled.set(true) }`。
  */
-fun extractReleaseAarBinaryAbi(aarFile: File, internalMangleSuffix: String): String {
-    if (!aarFile.isFile) {
-        throw GradleException("未找到 Release AAR：$aarFile")
-    }
-    val tmpDir = File.createTempFile("clearkit-abi-", "").apply {
-        delete()
-        mkdirs()
-    }
-    try {
-        val classesJar = File(tmpDir, "classes.jar")
+abstract class BinaryAbiTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val uiAar: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val viewAar: RegularFileProperty
+
+    protected fun snapshots() = mapOf(
+        "clearkit-ui" to extractReleaseAarBinaryAbi(uiAar.get().asFile, "clearkit_ui"),
+        "clearkit-view" to extractReleaseAarBinaryAbi(viewAar.get().asFile, "clearkit_view"),
+    )
+
+    private fun extractReleaseAarBinaryAbi(aarFile: File, internalMangleSuffix: String): String {
+        val classesJar = File(temporaryDir, "classes.jar")
         ZipFile(aarFile).use { zip ->
             val entry = zip.getEntry("classes.jar")
                 ?: throw GradleException("AAR 内缺少 classes.jar：$aarFile")
@@ -306,86 +351,133 @@ fun extractReleaseAarBinaryAbi(aarFile: File, internalMangleSuffix: String): Str
             }
         }
         return normalized.toString()
-    } finally {
-        tmpDir.deleteRecursively()
     }
 }
 
-val binaryAbiTargets = listOf(
-    Triple("clearkit-ui", "ui/compose/build/outputs/aar/clearkit-ui-release.aar", "clearkit_ui"),
-    Triple("clearkit-view", "ui/view/build/outputs/aar/clearkit-view-release.aar", "clearkit_view"),
-)
+abstract class UpdateBinaryAbiTask : BinaryAbiTask() {
+    @get:OutputDirectory
+    abstract val abiDirectory: DirectoryProperty
 
-tasks.register("updateBinaryAbi") {
-    group = "verification"
-    description = "基于 Release AAR 字节码更新 ui/abi/*.abi 二进制 ABI 基线（兼容 AGP 9.5.3 / KT-83410）"
-    dependsOn(":clearkit-ui:bundleReleaseAar", ":clearkit-view:bundleReleaseAar")
-    val rootDir = layout.projectDirectory.asFile
-    doLast {
-        val abiDir = File(rootDir, "ui/abi").apply { mkdirs() }
-        for ((modName, aarRel, mangleSuffix) in binaryAbiTargets) {
-            val dump = extractReleaseAarBinaryAbi(File(rootDir, aarRel), mangleSuffix)
-            val outFile = File(abiDir, "$modName.abi")
-            outFile.writeText(dump, Charsets.UTF_8)
-            logger.lifecycle("已更新二进制 ABI 基线：${outFile.relativeTo(rootDir)}（${dump.lines().size} 行）")
+    @TaskAction
+    fun update() {
+        for ((module, dump) in snapshots()) {
+            abiDirectory.file("$module.abi").get().asFile.writeText(dump)
+            logger.lifecycle("已更新二进制 ABI 基线：ui/abi/$module.abi（${dump.lines().size} 行）")
         }
     }
 }
 
-tasks.register("checkBinaryAbi") {
-    group = "verification"
-    description = "比对 Release AAR 字节码与 ui/abi/*.abi 二进制基线，拦截隐性二进制破坏（待 Kotlin 2.5.20 切原生）"
-    dependsOn(":clearkit-ui:bundleReleaseAar", ":clearkit-view:bundleReleaseAar")
-    val rootDir = layout.projectDirectory.asFile
-    doLast {
+abstract class CheckBinaryAbiTask : BinaryAbiTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val abiDirectory: DirectoryProperty
+
+    private fun classes(snapshot: String): Map<String, List<String>> {
+        val result = mutableMapOf<String, MutableList<String>>()
+        var members: MutableList<String>? = null
+        for (line in snapshot.lineSequence()) {
+            when {
+                line.startsWith("public ") && line.endsWith("{") -> {
+                    members = result.getOrPut(line) { mutableListOf() }
+                }
+                line == "}" -> members = null
+                line.isNotBlank() -> members?.add(line.trim())
+            }
+        }
+        return result
+    }
+
+    @TaskAction
+    fun checkAbi() {
         val diffs = mutableListOf<String>()
-        for ((modName, aarRel, mangleSuffix) in binaryAbiTargets) {
-            val expectedFile = File(rootDir, "ui/abi/$modName.abi")
-            if (!expectedFile.isFile) {
-                diffs += "缺少二进制 ABI 基线文件：ui/abi/$modName.abi（请先运行 ./gradlew updateBinaryAbi）"
+        for ((module, dump) in snapshots()) {
+            val baseline = abiDirectory.file("$module.abi").get().asFile
+            if (!baseline.isFile) {
+                diffs += "缺少二进制 ABI 基线文件：ui/abi/$module.abi（请先运行 ./gradlew updateBinaryAbi）"
                 continue
             }
-            val actual = extractReleaseAarBinaryAbi(File(rootDir, aarRel), mangleSuffix)
-            val expected = expectedFile.readText(Charsets.UTF_8).replace("\r\n", "\n")
-            if (actual != expected) {
-                val expLines = expected.lines().toSet()
-                val actLines = actual.lines().toSet()
-                val removed = (expLines - actLines).take(20)
-                val added = (actLines - expLines).take(20)
-                diffs += buildString {
-                    appendLine("模块 :$modName 二进制 ABI 与基线不一致（请核查是否为破坏性变更，确认后执行 ./gradlew updateBinaryAbi）：")
-                    removed.forEach { appendLine("  - $it") }
-                    added.forEach { appendLine("  + $it") }
+            val expected = classes(baseline.readText())
+            val actual = classes(dump)
+            if (expected == actual) {
+                logger.lifecycle("✓ :$module Release AAR 二进制 ABI 校验通过（${actual.size} 个公开类）")
+                continue
+            }
+            diffs += buildString {
+                appendLine("模块 :$module 二进制 ABI 与基线不一致（请核查变更，确认后执行 ./gradlew updateBinaryAbi）：")
+                for (header in expected.keys + actual.keys) {
+                    val before = expected[header]
+                    val after = actual[header]
+                    when {
+                        before == null -> appendLine("  + $header")
+                        after == null -> appendLine("  - $header")
+                        before != after -> {
+                            appendLine("  $header")
+                            val added = after.toMutableList()
+                            for (member in before) {
+                                if (!added.remove(member)) appendLine("    - $member")
+                            }
+                            added.forEach { appendLine("    + $it") }
+                        }
+                    }
                 }
-            } else {
-                logger.lifecycle("✓ :$modName Release AAR 二进制 ABI 校验通过（${actual.lines().size} 行完全一致）")
             }
         }
-        if (diffs.isNotEmpty()) {
-            throw GradleException(diffs.joinToString("\n"))
+        if (diffs.isNotEmpty()) throw GradleException(diffs.joinToString("\n"))
+    }
+}
+
+tasks.withType<BinaryAbiTask>().configureEach {
+    group = "verification"
+    dependsOn(":clearkit-ui:bundleReleaseAar", ":clearkit-view:bundleReleaseAar")
+    uiAar.set(project(":clearkit-ui").layout.buildDirectory.file("outputs/aar/clearkit-ui-release.aar"))
+    viewAar.set(project(":clearkit-view").layout.buildDirectory.file("outputs/aar/clearkit-view-release.aar"))
+}
+
+tasks.register<UpdateBinaryAbiTask>("updateBinaryAbi") {
+    description = "基于 Release AAR 字节码更新 ui/abi/*.abi 二进制 ABI 基线"
+    abiDirectory.set(layout.projectDirectory.dir("ui/abi"))
+}
+
+tasks.register<CheckBinaryAbiTask>("checkBinaryAbi") {
+    description = "按公开类比对 Release AAR 字节码与 ui/abi/*.abi 二进制基线"
+    abiDirectory.set(layout.projectDirectory.dir("ui/abi"))
+}
+
+abstract class VerifyExternalConsumersTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val scriptFile: RegularFileProperty
+
+    @get:Internal
+    abstract val workingDirectory: DirectoryProperty
+
+    @TaskAction
+    fun verify() {
+        val candidates = buildList {
+            if (System.getProperty("os.name").startsWith("Windows")) add(listOf("py", "-3"))
+            add(listOf("python3"))
+            add(listOf("python"))
+        }
+        val probe = "import sys; sys.exit(0 if sys.version_info.major == 3 else 1)"
+        val python = candidates.firstOrNull { command ->
+            try {
+                ProcessBuilder(command + listOf("-c", probe)).start().waitFor() == 0
+            } catch (_: IOException) {
+                false
+            }
+        } ?: throw GradleException("未找到可用的 Python 3 以执行 tools/verify_external_consumers.py")
+        val exitCode = ProcessBuilder(python + listOf(scriptFile.get().asFile.absolutePath, "--skip-publish"))
+            .directory(workingDirectory.get().asFile)
+            .inheritIO()
+            .start()
+            .waitFor()
+        if (exitCode != 0) {
+            throw GradleException("独立外部消费者验证失败（退出码 $exitCode）")
         }
     }
 }
 
-/** 清理外部消费者隔离临时 Maven 仓库，确保 Gradle 入口亦无旧同版本产物残留。 */
-val cleanTmpConsumerMaven = tasks.register<Delete>("cleanTmpConsumerMaven") {
-    group = "verification"
-    description = "清空 build/tmp-consumer-maven 防止同版本旧制品残留"
-    delete(layout.buildDirectory.dir("tmp-consumer-maven"))
-}
-
-listOf(
-    ":clearkit-bom:publishAllPublicationsToTmpConsumerMavenRepository",
-    ":clearkit-ui:publishAllPublicationsToTmpConsumerMavenRepository",
-    ":clearkit-view:publishAllPublicationsToTmpConsumerMavenRepository",
-).forEach { pubPath ->
-    gradle.projectsEvaluated {
-        tasks.findByPath(pubPath)?.mustRunAfter(cleanTmpConsumerMaven)
-    }
-}
-
-/** 独立外部 Maven 消费者兼容性校验（CK-04）：发布至隔离临时仓库并构建 3 个独立消费者工程。 */
-tasks.register("verifyExternalConsumers") {
+tasks.register<VerifyExternalConsumersTask>("verifyExternalConsumers") {
     group = "verification"
     description = "清空并发布至 build/tmp-consumer-maven，独立构建默认元数据与 POM-only 外部消费者"
     dependsOn(
@@ -394,25 +486,6 @@ tasks.register("verifyExternalConsumers") {
         ":clearkit-ui:publishAllPublicationsToTmpConsumerMavenRepository",
         ":clearkit-view:publishAllPublicationsToTmpConsumerMavenRepository",
     )
-    val rootDir = layout.projectDirectory.asFile
-    doLast {
-        val isWindows = System.getProperty("os.name").lowercase().contains("win")
-        val pyCandidates = if (isWindows) listOf("python", "python3") else listOf("python3", "python")
-        val pyBin = pyCandidates.firstOrNull { cand ->
-            try {
-                ProcessBuilder(cand, "--version").start().waitFor() == 0
-            } catch (_: Exception) {
-                false
-            }
-        } ?: throw GradleException("未找到可用的 Python 3 以执行 tools/verify_external_consumers.py")
-        val script = File(rootDir, "tools/verify_external_consumers.py")
-        val proc = ProcessBuilder(pyBin, script.absolutePath, "--skip-publish")
-            .directory(rootDir)
-            .inheritIO()
-            .start()
-        val exitCode = proc.waitFor()
-        if (exitCode != 0) {
-            throw GradleException("独立外部消费者验证失败（退出码 $exitCode）")
-        }
-    }
+    workingDirectory.set(layout.projectDirectory)
+    scriptFile.set(layout.projectDirectory.file("tools/verify_external_consumers.py"))
 }

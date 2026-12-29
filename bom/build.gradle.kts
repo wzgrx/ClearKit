@@ -3,10 +3,10 @@ plugins {
     `maven-publish`
 }
 
-val clearKitVersion = rootProject.file("VERSION").readText().trim()
+val clearKitVersion = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.map { it.trim() }
 
 group = "io.github.wzgrx.clearkit"
-version = clearKitVersion
+version = clearKitVersion.get()
 
 dependencies {
     constraints {
@@ -21,7 +21,7 @@ publishing {
             from(components["javaPlatform"])
             groupId = "io.github.wzgrx.clearkit"
             artifactId = "clearkit-bom"
-            version = clearKitVersion
+            version = clearKitVersion.get()
             pom {
                 name.set("ClearKit BOM")
                 description.set("Bill of Materials aligning ClearKit :clearkit-ui and :clearkit-view versions.")
