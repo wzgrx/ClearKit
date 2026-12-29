@@ -77,7 +77,7 @@ class HostTouchGateDeviceTest {
                 var handle: Closeable? = null
                 val target = object : HostTouchTarget {
                     override val layer: Int = 50
-                    override fun claims(x: Float, y: Float, eventTimeMs: Long): Boolean = true
+                    override fun claims(x: Float, y: Float, eventTime: Long): Boolean = true
                     override fun deliver(event: MotionEvent) {
                         if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
                             targetCancelCount.incrementAndGet()

@@ -1,10 +1,16 @@
 package io.github.wzgrx.clearkit.catalog
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import io.github.wzgrx.clearkit.view.HostDialog
 import io.github.wzgrx.clearkit.view.HostFloatingCapsule
 import io.github.wzgrx.clearkit.view.HostToast
@@ -19,8 +25,24 @@ class CatalogActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         setContent {
+            var darkTheme by rememberSaveable { mutableStateOf(false) }
+            DisposableEffect(darkTheme) {
+                val barStyle = if (darkTheme) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle,
+                )
+                onDispose { }
+            }
             DisposableEffect(Unit) {
                 onDispose {
                     activeCapsule?.detach()
@@ -31,6 +53,8 @@ class CatalogActivity : ComponentActivity() {
             }
             CatalogApp(
                 activity = this,
+                initialDark = darkTheme,
+                onDarkModeChanged = { darkTheme = it },
                 onBindCapsule = { next ->
                     activeCapsule?.detach()
                     activeCapsule = next

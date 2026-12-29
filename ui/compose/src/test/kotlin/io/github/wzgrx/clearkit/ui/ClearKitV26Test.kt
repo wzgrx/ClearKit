@@ -19,6 +19,7 @@ import io.github.wzgrx.clearkit.ui.components.SliderDragTracker
 import io.github.wzgrx.clearkit.ui.components.buildHighlightedText
 import io.github.wzgrx.clearkit.ui.components.extractStackHeadline
 import io.github.wzgrx.clearkit.ui.components.hasBatchDraftConflict
+import io.github.wzgrx.clearkit.ui.components.heroHighlightStatColor
 import io.github.wzgrx.clearkit.ui.components.normalizeMetricWeights
 import io.github.wzgrx.clearkit.ui.components.normalizeProgressFraction
 import io.github.wzgrx.clearkit.ui.components.partitionMasonryColumns
@@ -33,10 +34,15 @@ import io.github.wzgrx.clearkit.ui.components.transformAnnotatedString
 import io.github.wzgrx.clearkit.ui.components.validateBatchRuleDraft
 import io.github.wzgrx.clearkit.ui.components.validateNumberInput
 import io.github.wzgrx.clearkit.ui.components.validateSingleRuleDraft
+import io.github.wzgrx.clearkit.ui.motion.isSystemHighContrast
 import io.github.wzgrx.clearkit.ui.shell.Navigator
 import io.github.wzgrx.clearkit.ui.shell.UnsavedEntry
+import io.github.wzgrx.clearkit.ui.shell.computePresentedSnapshot
+import io.github.wzgrx.clearkit.ui.theme.ClearAccent
 import io.github.wzgrx.clearkit.ui.theme.ClearShapes
 import io.github.wzgrx.clearkit.ui.theme.Radius
+import io.github.wzgrx.clearkit.ui.theme.clearColors
+import io.github.wzgrx.clearkit.ui.theme.contrastRatio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -538,5 +544,46 @@ class ClearKitV26Test {
             tiny = next
         }
         assertEquals(1e-5f, tiny, 1e-10f)
+    }
+
+    @Test
+    fun v210_highContrastHeroStatContrastTileSingletonsAndEntryIdIsolation() {
+        // 1) rememberSystemHighContrast 阈值判定与非有限值防呆
+        assertFalse(isSystemHighContrast(0f))
+        assertFalse(isSystemHighContrast(0.49f))
+        assertTrue(isSystemHighContrast(0.5f))
+        assertTrue(isSystemHighContrast(1.0f))
+        assertFalse(isSystemHighContrast(Float.NaN))
+        assertFalse(isSystemHighContrast(Float.POSITIVE_INFINITY))
+
+        // 2) HeroCarousel 高亮数值色在全部预设与极端种子下均满足 WCAG AA >= 4.5
+        val heroes = listOf(
+            clearColors(ClearAccent.Teal, dark = false).hero,
+            clearColors(ClearAccent.Teal, dark = true).hero,
+            clearColors(ClearAccent.Rose, dark = false).hero,
+            clearColors(ClearAccent.Rose, dark = true).hero,
+            clearColors(ClearAccent.Copper, dark = false).hero,
+            Color.White,
+            Color.Black,
+            Color(0xFF777777),
+        )
+        for (hero in heroes) {
+            val fg = heroHighlightStatColor(hero)
+            assertTrue("hero=$hero fg=$fg 对比度必须 >= 4.5", contrastRatio(fg, hero) >= 4.5)
+        }
+
+        // 3) HueTile / IconTile 默认尺寸命中预分配单例，零重组分配
+        assertSame(ClearShapes.rounded(32.dp * 0.31f), ClearShapes.rounded(32.dp * 0.31f))
+        assertSame(ClearShapes.rounded(36.dp * 0.31f), ClearShapes.rounded(36.dp * 0.31f))
+        assertSame(ClearShapes.rounded(40.dp * 0.31f), ClearShapes.rounded(40.dp * 0.31f))
+
+        // 4) PageStack 离场旧页与同路由新压栈页以独立 entryId / storeKeyId 隔离，不互相误清
+        val s1 = computePresentedSnapshot(null, listOf("detail"), originOf = { null })
+        val s2 = computePresentedSnapshot(s1, emptyList(), originOf = { null })
+        val s3 = computePresentedSnapshot(s2, listOf("detail"), originOf = { null })
+        assertEquals(1, s3.entries.size)
+        assertEquals(1, s3.leaving.size)
+        assertNotEquals(s3.entries.single().entryId, s3.leaving.single().entryId)
+        assertNotEquals(s3.entries.single().storeKeyId, s3.leaving.single().storeKeyId)
     }
 }

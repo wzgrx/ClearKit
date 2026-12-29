@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
@@ -128,15 +128,14 @@ class PredictiveBackDeviceTest {
     @Test
     fun pb07_hostBackDispatcherUnregisterBlocksLateCallbacks() {
         val commits = AtomicInteger(0)
-        var unregister: (() -> Unit)? = null
         composeRule.activityRule.scenario.onActivity { act ->
-            unregister = HostBackDispatcherCompat.register(
+            val unregister = HostBackDispatcherCompat.register(
                 targetView = act.window.decorView,
                 activity = act,
                 onBack = { commits.incrementAndGet() },
             )
-            unregister?.invoke()
-            unregister?.invoke()
+            unregister()
+            unregister()
         }
         assertEquals(0, commits.get())
     }

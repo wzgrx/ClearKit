@@ -95,6 +95,7 @@ import org.robolectric.annotation.Config
 class CatalogAccessibilityAuditTest {
 
     // 保留原有调度时序。切到 v2 后，API 35 的外接键盘和弹窗回焦测试丢失焦点。
+    // Robolectric API 35 在 Compose UI Test v2 调度器下存在外接键盘/弹窗焦点回归，保留 v1 规则直至上游修复
     @Suppress("DEPRECATION")
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()

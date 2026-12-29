@@ -35,7 +35,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -182,7 +182,6 @@ import kotlin.math.abs
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xxhdpi")
 class ClearKitParityAndComponentsTest {
 
-    @Suppress("DEPRECATION")
     @get:Rule
     val rule = createComposeRule()
 

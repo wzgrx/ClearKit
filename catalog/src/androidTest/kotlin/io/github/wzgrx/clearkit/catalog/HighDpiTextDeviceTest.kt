@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -137,15 +137,16 @@ class HighDpiTextDeviceTest {
             val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
             if (action != null) {
                 val results = ArrayList<TextLayoutResult>()
-                action.action?.invoke(results)
-                for (r in results) {
-                    checkedTexts++
-                    val ellipsized = (0 until r.lineCount).any { line -> r.isLineEllipsized(line) }
-                    val maxLineW = (0 until r.lineCount).maxOfOrNull { line -> r.getLineRight(line) - r.getLineLeft(line) } ?: 0f
-                    val realHeightOverflow = r.didOverflowHeight && (r.multiParagraph.height - r.size.height > 2f)
-                    val realWidthOverflow = maxLineW - r.size.width > 2f
-                    if (ellipsized || realHeightOverflow || realWidthOverflow) {
-                        overflows += "「${r.layoutInput.text.text}」(lines=${r.lineCount}, maxLines=${r.layoutInput.maxLines}, ellipsis=$ellipsized, lineW=$maxLineW, boxW=${r.size.width})"
+                if (action.action?.invoke(results) == true) {
+                    for (r in results) {
+                        checkedTexts++
+                        val ellipsized = (0 until r.lineCount).any { line -> r.isLineEllipsized(line) }
+                        val maxLineW = (0 until r.lineCount).maxOfOrNull { line -> r.getLineRight(line) - r.getLineLeft(line) } ?: 0f
+                        val realHeightOverflow = r.didOverflowHeight && (r.multiParagraph.height - r.size.height > 2f)
+                        val realWidthOverflow = maxLineW - r.size.width > 2f
+                        if (ellipsized || realHeightOverflow || realWidthOverflow) {
+                            overflows += "「${r.layoutInput.text.text}」(lines=${r.lineCount}, maxLines=${r.layoutInput.maxLines}, ellipsis=$ellipsized, lineW=$maxLineW, boxW=${r.size.width})"
+                        }
                     }
                 }
             }

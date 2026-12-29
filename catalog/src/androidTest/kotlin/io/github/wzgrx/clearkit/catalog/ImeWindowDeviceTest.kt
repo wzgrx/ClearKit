@@ -79,7 +79,7 @@ class ImeWindowDeviceTest {
                     dialog?.dialog?.window?.insetsController?.show(WindowInsets.Type.ime())
                 } else {
                     val imm = it.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                    imm?.showSoftInput(et, InputMethodManager.SHOW_IMPLICIT)
+                    imm?.showSoftInput(et, 0)
                 }
             }
 

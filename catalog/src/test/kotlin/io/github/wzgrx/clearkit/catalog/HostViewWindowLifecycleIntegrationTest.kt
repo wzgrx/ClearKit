@@ -458,8 +458,9 @@ class HostViewWindowLifecycleIntegrationTest {
         // 仅验证当前有效栈顶回调（绝不从对象图任意搜非栈顶回调）
         val topCallback = requireTopBackCallback(activity, decor)
         assertTrue(
-            "栈顶回调必须是 HostBackDispatcherCompat 注册的 OnBackAnimationCallback，实得 ${topCallback.javaClass.name}",
-            topCallback is OnBackAnimationCallback && topCallback.javaClass.name.contains("HostBackDispatcherCompat"),
+            "栈顶回调必须是 HostBackDispatcherCompat / HostBackRegistration 注册的 OnBackAnimationCallback，实得 ${topCallback.javaClass.name}",
+            topCallback is OnBackAnimationCallback &&
+                (topCallback.javaClass.name.contains("HostBackDispatcherCompat") || topCallback.javaClass.name.contains("HostBackRegistration")),
         )
         val animCallback = topCallback as OnBackAnimationCallback
 
@@ -530,7 +531,10 @@ class HostViewWindowLifecycleIntegrationTest {
         assertEquals("减敏模式遮罩应立即到位", 1f, scrim.alpha, 0.01f)
 
         val topCallback = requireTopBackCallback(activity, decor)
-        assertTrue("减敏分支仍应注册 HostBackDispatcherCompat 顶层回调", topCallback.javaClass.name.contains("HostBackDispatcherCompat"))
+        assertTrue(
+            "减敏分支仍应注册 HostBackDispatcherCompat / HostBackRegistration 顶层回调，实得 ${topCallback.javaClass.name}",
+            topCallback.javaClass.name.contains("HostBackDispatcherCompat") || topCallback.javaClass.name.contains("HostBackRegistration"),
+        )
         if (topCallback is OnBackAnimationCallback) {
             topCallback.onBackProgressed(BackEvent(120f, 300f, 0.7f, BackEvent.EDGE_LEFT))
             assertEquals("减敏模式进度回调不应产生跟手位移", 0f, sheetContainer.translationY, 0.01f)

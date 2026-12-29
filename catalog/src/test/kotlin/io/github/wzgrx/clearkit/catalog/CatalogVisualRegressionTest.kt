@@ -5,7 +5,7 @@ import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -39,7 +39,6 @@ import java.io.FileOutputStream
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CatalogVisualRegressionTest {
 
-    @Suppress("DEPRECATION")
     @get:Rule
     val rule = createComposeRule()
 
