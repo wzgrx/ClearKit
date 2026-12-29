@@ -19,9 +19,8 @@ sealed class Setting<T : Any>(
         internal set
 
     /**
-     * 旧模块里对应的键（从别的模块迁移设置时用；新模块不用填）。按它把旧值迁移过来
-     * （见 [LegacySettings]）；没有对应的旧设置为 null。写成 `gate&key` 时，只有旧版的 gate 开关开着才迁移
-     * （旧版很多净化项要先开“启用隐藏功能”才生效）。
+     * 迁移设置时使用的旧模块设置键。没有对应的旧设置时为 `null`。
+     * 格式为 `gate&key` 时，仅在旧版开关 `gate` 开启时迁移 `key` 的值。
      */
     var legacyKey: String? = null
         internal set
