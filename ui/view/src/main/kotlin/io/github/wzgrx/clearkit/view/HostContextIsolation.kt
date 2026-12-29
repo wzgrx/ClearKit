@@ -3,6 +3,7 @@ package io.github.wzgrx.clearkit.view
 import android.app.Activity
 import android.content.Context
 import android.content.res.Resources
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.DisplayMetrics
 import android.view.ContextThemeWrapper
@@ -105,45 +106,54 @@ object HostContextIsolation {
     }
 
     private fun resolveDisplayDensity(context: Context): Float? {
-        val display = resolveDisplay(context) ?: return null
-        // 直接从 Display 读取物理逻辑密度至全新 DisplayMetrics，避免宿主 AutoSize 原地篡改共享 Resources.displayMetrics 后污染基准值。
-        val physicalDensity = try {
-            val dm = DisplayMetrics()
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            resolveModernDisplay({ context.display }) {
+                context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+            }
+        } else {
             @Suppress("DEPRECATION")
-            display.getRealMetrics(dm)
-            dm.density.takeIf { it.isFinite() && it in 0.5f..8f }
-        } catch (_: Exception) {
-            null
-        }
-        if (physicalDensity != null) return physicalDensity
+            val legacy = try {
+                context.getSystemService(WindowManager::class.java)?.defaultDisplay
+            } catch (_: Exception) {
+                null
+            } ?: return null
+            try {
+                val dm = DisplayMetrics()
+                @Suppress("DEPRECATION")
+                legacy.getRealMetrics(dm)
+                if (dm.density in 0.5f..8f) return dm.density
+            } catch (_: Exception) {
+                // 旧系统读取失败时也可使用显示器配置。
+            }
+            legacy
+        } ?: return null
         return try {
             val appCtx = context.applicationContext ?: context
             val displayRes = appCtx.createDisplayContext(display).resources
-            val cfgDpi = displayRes?.configuration?.densityDpi ?: 0
-            if (cfgDpi > 0) {
-                cfgDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
-            } else {
-                displayRes?.displayMetrics?.density
-            }
+            densityFromDisplayConfig(displayRes.configuration.densityDpi, displayRes.displayMetrics.density)
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun resolveDisplay(context: Context): Display? {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                return context.display
-            } catch (_: Exception) {
-                // 非可视化 Context（如 Application）无绑定 Display，继续走回退路径。
-            }
-        }
-        return try {
-            @Suppress("DEPRECATION")
-            context.getSystemService(WindowManager::class.java)?.defaultDisplay
+    // API 30+ 的非可视化上下文可能返回空值或抛出异常，仅此时查询默认屏。
+    internal inline fun <T> resolveModernDisplay(current: () -> T?, fallback: () -> T?): T? {
+        val display = try {
+            current()
         } catch (_: Exception) {
             null
         }
+        return display ?: try {
+            fallback()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // 优先使用目标显示器的配置，避免宿主原地改写 DisplayMetrics.density 污染基准。
+    internal fun densityFromDisplayConfig(densityDpi: Int, metricsDensity: Float): Float {
+        val density = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
+        return if (density in 0.5f..8f) density else metricsDensity
     }
 
     /** 纯函数度量解析与夹紧（100% JVM 可单测）。 */

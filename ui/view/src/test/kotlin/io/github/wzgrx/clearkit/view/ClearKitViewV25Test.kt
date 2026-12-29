@@ -1,5 +1,8 @@
 package io.github.wzgrx.clearkit.view
 
+import android.content.ContextWrapper
+import android.content.Intent
+import android.os.PowerManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -105,6 +108,49 @@ class ClearKitViewV25Test {
             respectHostFontScale = false,
         )
         assertEquals(1.1f, systemScale.fontScale, 0.001f)
+    }
+
+    @Test
+    fun modernDisplayPrefersBoundScreenAndItsConfiguration() {
+        assertEquals(2, HostContextIsolation.resolveModernDisplay({ 2 }) { error("不应查询默认屏") })
+        assertEquals(0, HostContextIsolation.resolveModernDisplay({ null }) { 0 })
+        assertEquals(0, HostContextIsolation.resolveModernDisplay({ error("未绑定显示器") }) { 0 })
+        assertEquals(1f, HostContextIsolation.densityFromDisplayConfig(160, 5f), 0.001f)
+        assertEquals(2.625f, HostContextIsolation.densityFromDisplayConfig(420, 3f), 0.001f)
+        assertEquals(2f, HostContextIsolation.densityFromDisplayConfig(0, 2f), 0.001f)
+    }
+
+    @Test
+    fun blurObserverTracksPowerSaverAndDropsQueuedChangesAfterStop() {
+        val context = ContextWrapper(null)
+        val powerEvent = object : Intent() {
+            override fun getAction() = PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
+        }
+        var powerSave = false
+        var blurEnabled = true
+        val changes = mutableListOf<Boolean>()
+        val observer = HostMotionPolicy.BlurObserver(
+            { HostMotionPolicy.resolveCanUseBlur(33, powerSave, blurEnabled) },
+            changes::add,
+        )
+        observer.accept(true)
+        assertTrue(changes.isEmpty())
+        powerSave = true
+        observer.onReceive(context, powerEvent)
+        observer.accept(true)
+        assertEquals(listOf(false), changes)
+        powerSave = false
+        observer.onReceive(context, powerEvent)
+        assertEquals(listOf(false, true), changes)
+
+        blurEnabled = false
+        observer.accept(false)
+        assertTrue(observer.stop())
+        assertFalse(observer.stop())
+        blurEnabled = true
+        observer.accept(true)
+        observer.onReceive(context, powerEvent)
+        assertEquals(listOf(false, true, false), changes)
     }
 
     @Test

@@ -1,11 +1,16 @@
 package io.github.wzgrx.clearkit.view
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
 
 /**
@@ -57,51 +62,90 @@ object HostMotionPolicy {
     /** 检测当前设备与窗口是否允许安全启用实时背景模糊（API 31+ && 非省电模式 && 系统允许跨窗口模糊）。 */
     fun canUseBlur(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        val powerSave = isPowerSaveMode(context)
-        val crossBlur = try {
-            val wm = context.getSystemService(WindowManager::class.java)
-            wm?.isCrossWindowBlurEnabled ?: false
-        } catch (_: Exception) {
-            false
-        }
-        return resolveCanUseBlur(Build.VERSION.SDK_INT, powerSave, crossBlur)
+        val wm = windowManager(context) ?: return false
+        return canUseBlur(context, wm)
+    }
+
+    private fun windowManager(context: Context): WindowManager? = try {
+        context.getSystemService(WindowManager::class.java)
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun canUseBlur(context: Context, wm: WindowManager): Boolean = try {
+        resolveCanUseBlur(Build.VERSION.SDK_INT, isPowerSaveMode(context), wm.isCrossWindowBlurEnabled)
+    } catch (_: Exception) {
+        false
     }
 
     /**
      * 订阅 Android 12+ 跨窗口模糊动态可用性变化（例如用户切入省电模式或关闭窗口模糊开关），
-     * 返回幂等解绑回调，必须在浮层关闭或离窗时调用以防泄漏。
+     * 仅在可用性变化时通知。返回幂等解绑回调，必须在浮层关闭或离窗时调用以防泄漏。
      */
     fun observeBlurAvailability(context: Context, onChanged: (Boolean) -> Unit): () -> Unit {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return {}
-        val wm = try {
-            context.getSystemService(WindowManager::class.java)
+        val wm = windowManager(context) ?: return {}
+        val app = context.applicationContext ?: context
+        val observer = BlurObserver({ canUseBlur(app, wm) }, onChanged)
+        val listening = try {
+            wm.addCrossWindowBlurEnabledListener(observer)
+            true
         } catch (_: Exception) {
-            null
-        } ?: return {}
-        var lastState = canUseBlur(context)
-        val listener = Consumer<Boolean> { enabled ->
-            val available = resolveCanUseBlur(Build.VERSION.SDK_INT, isPowerSaveMode(context), enabled)
-            if (available != lastState) {
-                lastState = available
-                onChanged(available)
-            }
+            false
         }
-        return try {
-            wm.addCrossWindowBlurEnabledListener(listener)
-            var removed = false
-            {
-                if (!removed) {
-                    removed = true
-                    try {
-                        wm.removeCrossWindowBlurEnabledListener(listener)
-                    } catch (_: Exception) {
-                        // 宿主窗口已销毁时静默忽略。
-                    }
+        @SuppressLint("UnspecifiedRegisterReceiverFlag")
+        val registered = try {
+            val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                app.registerReceiver(observer, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                app.registerReceiver(observer, filter)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+        return {
+            if (observer.stop()) {
+                try {
+                    if (listening) wm.removeCrossWindowBlurEnabledListener(observer)
+                } catch (_: Exception) {
+                    // 窗口销毁后仍需解绑省电广播。
+                }
+                try {
+                    if (registered) app.unregisterReceiver(observer)
+                } catch (_: Exception) {
+                    // 宿主可能已移除接收器。
                 }
             }
-        } catch (_: Exception) {
-            {}
         }
+    }
+
+    // 两个系统回调均在主线程刷新，解绑可来自其他线程。
+    internal class BlurObserver(
+        private val readAvailability: () -> Boolean,
+        private val onChanged: (Boolean) -> Unit,
+    ) : BroadcastReceiver(), Consumer<Boolean> {
+        private val active = AtomicBoolean(true)
+        private var lastState = readAvailability()
+
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) refresh()
+        }
+
+        // 两个事件可能交错排队，统一读取此刻的有效状态。
+        override fun accept(enabled: Boolean) = refresh()
+
+        private fun refresh() {
+            if (!active.get()) return
+            val available = readAvailability()
+            if (available == lastState || !active.get()) return
+            lastState = available
+            onChanged(available)
+        }
+
+        fun stop(): Boolean = active.getAndSet(false)
     }
 
     private fun isPowerSaveMode(context: Context): Boolean = try {
